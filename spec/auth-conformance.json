@@ -1,0 +1,74 @@
+{
+  "cases": [
+    {
+      "name": "valid bearer",
+      "target": "control",
+      "method": "GET",
+      "path": "/whoami",
+      "websocket": false,
+      "scheme": "Bearer",
+      "token": { "aud": "self", "exp_offset_s": 900, "scope": "si:owner", "cnf": false },
+      "expect": { "status": 200, "error": null }
+    },
+    {
+      "name": "dpop scheme gets the plain challenge",
+      "target": "control",
+      "method": "GET",
+      "path": "/whoami",
+      "websocket": false,
+      "scheme": "DPoP",
+      "token": { "aud": "self", "exp_offset_s": 900, "scope": "si:owner", "cnf": false },
+      "expect": { "status": 401, "error": null }
+    },
+    {
+      "name": "bound token refused",
+      "target": "control",
+      "method": "GET",
+      "path": "/whoami",
+      "websocket": false,
+      "scheme": "Bearer",
+      "token": { "aud": "self", "exp_offset_s": 900, "scope": "si:owner", "cnf": true },
+      "expect": { "status": 401, "error": "invalid_token" }
+    },
+    {
+      "name": "other audience refused",
+      "target": "svm",
+      "method": "GET",
+      "path": "/home/user/report.txt",
+      "websocket": false,
+      "scheme": "Bearer",
+      "token": { "aud": "other", "exp_offset_s": 900, "scope": "si:owner", "cnf": false },
+      "expect": { "status": 401, "error": "invalid_token" }
+    },
+    {
+      "name": "expired refused",
+      "target": "control",
+      "method": "GET",
+      "path": "/whoami",
+      "websocket": false,
+      "scheme": "Bearer",
+      "token": { "aud": "self", "exp_offset_s": -61, "scope": "si:owner", "cnf": false },
+      "expect": { "status": 401, "error": "invalid_token" }
+    },
+    {
+      "name": "websocket upgrade accepted",
+      "target": "svm",
+      "method": "GET",
+      "path": "/bin/bash",
+      "websocket": true,
+      "scheme": "Bearer",
+      "token": { "aud": "self", "exp_offset_s": 900, "scope": "si:owner", "cnf": false },
+      "expect": { "status": 200, "error": null }
+    },
+    {
+      "name": "scope below the route refused",
+      "target": "svm",
+      "method": "POST",
+      "path": "/bin/bash",
+      "websocket": false,
+      "scheme": "Bearer",
+      "token": { "aud": "self", "exp_offset_s": 900, "scope": "offline_access", "cnf": false },
+      "expect": { "status": 403, "error": "forbidden" }
+    }
+  ]
+}
