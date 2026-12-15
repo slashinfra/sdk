@@ -29,7 +29,6 @@ const TOKEN_EXCHANGE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:token-
 const JWT_BEARER_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const ACCESS_TOKEN_TYPE: &str = "urn:ietf:params:oauth:token-type:access_token";
 const LOGIN_SCOPE: &str = "offline_access si:owner";
-pub(super) const LOGIN_LIFETIME_SECONDS: u64 = 30 * 24 * 60 * 60;
 const REFRESH_MARGIN_SECONDS: i64 = 60;
 const DEFAULT_EXPIRES_IN: u64 = 900;
 
@@ -54,13 +53,6 @@ impl Timestamp {
 
     pub(super) fn remaining(&self, now: i64) -> u64 {
         u64::try_from(self.0.saturating_sub(now)).unwrap_or(0)
-    }
-
-    pub(super) fn date(&self) -> String {
-        chrono::DateTime::from_timestamp(self.0, 0).map_or_else(
-            || "-".to_owned(),
-            |date| date.format("%Y-%m-%d").to_string(),
-        )
     }
 
     pub(super) fn rfc3339(&self) -> String {
@@ -139,8 +131,6 @@ pub(super) struct Credentials {
     pub(super) access_expires_at: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) refresh_token: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) login_expires_at: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -977,17 +967,7 @@ struct LoginState<'a> {
 }
 
 impl LoginState<'_> {
-    fn check_login_expiry(&self, now: i64) -> Result<()> {
-        if let Some(expires) = &self.credentials.login_expires_at
-            && expires.passed(now)
-        {
-            return Err(expired_login_error());
-        }
-        Ok(())
-    }
-
     fn api_token(&mut self, client: &Client, now: i64) -> Result<String> {
-        self.check_login_expiry(now)?;
         let still_valid = self
             .credentials
             .access_token
@@ -1061,7 +1041,6 @@ impl LoginState<'_> {
     }
 
     fn resource_token(&mut self, client: &Client, resource: &str, now: i64) -> Result<String> {
-        self.check_login_expiry(now)?;
         if let Some(cached) = self.credentials.svm_tokens.get(resource)
             && cached.expires_at.unix().saturating_sub(now) > REFRESH_MARGIN_SECONDS
         {
@@ -1135,15 +1114,6 @@ pub(super) fn kind() -> Result<AuthKind> {
             Source::Login { .. } => AuthKind::Login,
             Source::ApiKey(_) => AuthKind::ApiKey,
             Source::Workload(_) => AuthKind::Workload,
-        })
-    })
-}
-
-pub(super) fn login_expires_at() -> Result<Option<Timestamp>> {
-    with_session(|session| {
-        Ok(match &session.source {
-            Source::Login { credentials } => credentials.login_expires_at.clone(),
-            Source::ApiKey(_) | Source::Workload(_) => None,
         })
     })
 }
@@ -1256,11 +1226,6 @@ pub(super) fn auth_headers(client: &Client, svm_resource: Option<&str>) -> Resul
     with_session(|session| match &mut session.source {
         Source::Login { credentials } => {
             let now = now_seconds();
-            if let Some(expires) = &credentials.login_expires_at
-                && expires.passed(now)
-            {
-                return Err(expired_login_error());
-            }
             let token = {
                 let mut state = LoginState {
                     credentials: credentials.as_mut(),

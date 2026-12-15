@@ -45,7 +45,6 @@ fn logout_revokes_deletes_and_reports_a_failed_revoke() -> Result<()> {
         "access-1",
         now_seconds() + 600,
         "refresh-1",
-        now_seconds() + 20 * 24 * 3600,
     );
     let output = run_si(directory, &server.base, &["logout"], &[])?;
     assert_eq!(output.status.code(), Some(0));
@@ -66,7 +65,6 @@ fn logout_revokes_deletes_and_reports_a_failed_revoke() -> Result<()> {
         "access-1",
         now_seconds() + 600,
         "refresh-1",
-        now_seconds() + 20 * 24 * 3600,
     );
     revoke_status.store(500, Ordering::SeqCst);
     let failed = run_si(directory, &server.base, &["logout"], &[])?;
@@ -85,7 +83,6 @@ fn logout_revokes_deletes_and_reports_a_failed_revoke() -> Result<()> {
         "access-1",
         now_seconds() + 600,
         "refresh-1",
-        now_seconds() + 20 * 24 * 3600,
     );
     revoke_status.store(200, Ordering::SeqCst);
     let json_out = run_si(directory, &server.base, &["logout", "--json"], &[])?;
@@ -159,7 +156,6 @@ fn a_new_login_revokes_the_previous_refresh_token_after_the_new_one_is_saved() -
         "access-old",
         now_seconds() + 600,
         "refresh-old",
-        now_seconds() + 20 * 24 * 3600,
     );
     let pending = run_si(directory, &server.base, &["--json", "login"], &[])?;
     assert_eq!(pending.status.code(), Some(75));

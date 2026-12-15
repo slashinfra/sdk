@@ -156,9 +156,6 @@ fn discovery_interactive_login_with_approval_and_private_credentials() -> Result
     assert_eq!(saved["org"], "acme");
     assert_eq!(saved["role"], "owner");
     assert!(saved.get("pending").is_none());
-    let login_expiry = saved["login_expires_at"].as_str().unwrap_or("");
-    let parsed = chrono::DateTime::parse_from_rfc3339(login_expiry)?;
-    assert!((parsed.timestamp() - (now_seconds() + 30 * 24 * 3600)).abs() < 10);
     // The old config key is gone from the config file.
     let config: Value = serde_json::from_slice(&std::fs::read(directory.join("config.json"))?)?;
     assert!(config.get("key").is_none());

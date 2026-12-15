@@ -82,14 +82,12 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
             }
         }
     });
-    let login_expires = now_seconds() + 20 * 24 * 3600;
     credentials_with_login(
         directory,
         &server.base,
         "access-old",
         now_seconds() + 30,
         "refresh-old",
-        login_expires,
     );
     let output = run_si(directory, &server.base, &["--json", "whoami"], &[])?;
     assert_eq!(
@@ -100,7 +98,6 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
     );
     let body = parse_json(&output.stdout);
     assert_eq!(body["email"], "ana@example.com");
-    assert_eq!(body["login_expires_at"], rfc3339(login_expires));
     let requests = server.requests();
     assert_eq!(
         requests
@@ -119,7 +116,6 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
     let saved = parse_json(&std::fs::read(credentials_path(directory))?);
     assert_eq!(saved["access_token"], "access-new");
     assert_eq!(saved["refresh_token"], "refresh-new");
-    assert_eq!(saved["login_expires_at"], rfc3339(login_expires));
     assert_eq!(
         std::fs::metadata(credentials_path(directory))?
             .permissions()
@@ -152,7 +148,6 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
         "access-fresh",
         now_seconds() + 120,
         "refresh-fresh",
-        now_seconds() + 20 * 24 * 3600,
     );
     let fresh_server = FakeServer::start(move |req, base, problems| {
         if let Some(reply) = discovery(req, base) {
@@ -256,7 +251,6 @@ fn two_processes_with_an_expired_access_token_refresh_once() -> Result<()> {
         "access-old",
         now_seconds() - 10,
         "refresh-old",
-        now_seconds() + 20 * 24 * 3600,
     );
     let mut first = si_command(directory, &server.base);
     first
@@ -363,7 +357,6 @@ fn a_resource_token_write_keeps_a_refresh_token_another_process_rotated() -> Res
         "access-1",
         now_seconds() + 600,
         "refresh-1",
-        now_seconds() + 20 * 24 * 3600,
     );
     let output = run_si(
         directory,
@@ -388,7 +381,7 @@ fn a_resource_token_write_keeps_a_refresh_token_another_process_rotated() -> Res
 }
 
 #[test]
-fn expired_refresh_login_expiry_and_invalid_token_all_exit_three() -> Result<()> {
+fn expired_refresh_and_invalid_token_all_exit_three() -> Result<()> {
     // invalid_grant on refresh
     for failure_header in [
         None,
@@ -430,7 +423,6 @@ fn expired_refresh_login_expiry_and_invalid_token_all_exit_three() -> Result<()>
             "access-old",
             now_seconds() + 10,
             "refresh-old",
-            now_seconds() + 20 * 24 * 3600,
         );
         let output = run_si(directory, &server.base, &["whoami"], &[])?;
         assert_eq!(
@@ -443,34 +435,11 @@ fn expired_refresh_login_expiry_and_invalid_token_all_exit_three() -> Result<()>
         assert_eq!(stderr, "not logged in: the login expired; run si login\n");
         server.assert_clean();
     }
-
-    // A passed login_expires_at refuses before any network request.
-    let home = tempfile::tempdir()?;
-    let directory = home.path();
-    let server = FakeServer::start(move |_req, _base, problems| {
-        problems.push("no request may be sent for an expired login".into());
-        Reply::empty(500)
-    });
-    credentials_with_login(
-        directory,
-        &server.base,
-        "access-old",
-        now_seconds() + 600,
-        "refresh-old",
-        now_seconds() - 1,
-    );
-    let output = run_si(directory, &server.base, &["whoami"], &[])?;
-    assert_eq!(output.status.code(), Some(3));
-    assert_eq!(
-        String::from_utf8(output.stderr)?,
-        "not logged in: the login expired; run si login\n"
-    );
-    assert!(server.requests().is_empty());
     Ok(())
 }
 
 #[test]
-fn whoami_login_text_and_json_include_login_expiry() -> Result<()> {
+fn whoami_login_prints_identity_and_accepts_a_legacy_login_expiry() -> Result<()> {
     let home = tempfile::tempdir()?;
     let directory = home.path();
     let server = FakeServer::start(move |req, base, problems| {
@@ -490,15 +459,15 @@ fn whoami_login_text_and_json_include_login_expiry() -> Result<()> {
             _ => Reply::empty(404),
         }
     });
-    let login_expires = chrono::DateTime::parse_from_rfc3339("2027-01-14T09:00:00Z")?.timestamp();
-    credentials_with_login(
+    let mut credentials = credentials_with_login(
         directory,
         &server.base,
         "access-1",
         now_seconds() + 600,
         "refresh-1",
-        login_expires,
     );
+    credentials["login_expires_at"] = json!(rfc3339(now_seconds() - 1));
+    write_credentials(directory, &credentials);
     let text = run_si(directory, &server.base, &["whoami"], &[])?;
     assert_eq!(
         text.status.code(),
@@ -508,7 +477,7 @@ fn whoami_login_text_and_json_include_login_expiry() -> Result<()> {
     );
     assert_eq!(
         String::from_utf8(text.stdout)?,
-        "ana@example.com (org acme, role owner); login valid until 2027-01-14\n"
+        "ana@example.com (org acme, role owner)\n"
     );
     let json_out = run_si(directory, &server.base, &["whoami", "--json"], &[])?;
     assert_eq!(json_out.status.code(), Some(0));
@@ -519,7 +488,6 @@ fn whoami_login_text_and_json_include_login_expiry() -> Result<()> {
             "org_name": "acme",
             "email": "ana@example.com",
             "role": "owner",
-            "login_expires_at": rfc3339(login_expires),
         })
     );
     server.assert_clean();
@@ -603,7 +571,6 @@ fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> 
         "access-1",
         now_seconds() + 600,
         "refresh-1",
-        now_seconds() + 20 * 24 * 3600,
     );
     for _ in 0..2 {
         let output = run_si(

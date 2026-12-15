@@ -4,7 +4,7 @@ use crate::{
     commands::{Arguments, Command},
     config::{read_config, write_config},
     environment::environment,
-    json::{field, text, write_json},
+    json::{text, write_json},
     oauth::{
         self, AuthKind, Credentials, DeviceCodeResponse, Pending, PollResponse, TokenResponse,
     },
@@ -257,7 +257,6 @@ fn clear_pending(credentials: &mut Credentials) -> Result<()> {
     credentials.access_token = None;
     credentials.access_expires_at = None;
     credentials.refresh_token = None;
-    credentials.login_expires_at = None;
     credentials.email = None;
     credentials.org = None;
     credentials.role = None;
@@ -306,9 +305,6 @@ fn finish_login(
     credentials.access_token = Some(tokens.access_token);
     credentials.access_expires_at = Some(oauth::Timestamp::after_seconds(tokens.expires_in));
     credentials.refresh_token = Some(refresh_token.clone());
-    credentials.login_expires_at = Some(oauth::Timestamp::after_seconds(
-        oauth::LOGIN_LIFETIME_SECONDS,
-    ));
     credentials.email = Some(email.clone());
     credentials.org = Some(org.clone());
     credentials.role = Some(role.clone());
@@ -420,7 +416,6 @@ fn not_logged_out(json_output: bool) -> Result<u8> {
 fn whoami(json_output: bool) -> Result<u8> {
     let connection = Connection::api(None)?;
     let kind = oauth::kind()?;
-    let expires = oauth::login_expires_at()?;
     let response = request(
         &connection.client,
         &Method::GET,
@@ -429,17 +424,8 @@ fn whoami(json_output: bool) -> Result<u8> {
         "/whoami",
         None,
     )?;
-    let mut body: Value = checked(response, "run si login")?.body_json()?;
+    let body: Value = checked(response, "run si login")?.body_json()?;
     if json_output {
-        if kind == AuthKind::Login {
-            field(
-                &mut body,
-                "login_expires_at",
-                expires
-                    .as_ref()
-                    .map_or(Value::Null, |time| json!(time.rfc3339())),
-            );
-        }
         write_json(&body)?;
         return Ok(0);
     }
@@ -453,8 +439,7 @@ fn whoami(json_output: bool) -> Result<u8> {
                 .or_else(|| body.get("org").and_then(Value::as_str))
                 .unwrap_or("-");
             let role = text(&body, "role");
-            let date = expires.map_or_else(|| "-".to_owned(), |time| time.date());
-            println!("{email} (org {org}, role {role}); login valid until {date}");
+            println!("{email} (org {org}, role {role})");
         }
         AuthKind::ApiKey => {
             let name = body

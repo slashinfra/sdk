@@ -284,7 +284,6 @@ pub(crate) fn credentials_with_login(
     access_token: &str,
     access_expires_at: i64,
     refresh_token: &str,
-    login_expires_at: i64,
 ) -> Value {
     let value = json!({
         "issuer": base,
@@ -293,7 +292,6 @@ pub(crate) fn credentials_with_login(
         "access_token": access_token,
         "access_expires_at": rfc3339(access_expires_at),
         "refresh_token": refresh_token,
-        "login_expires_at": rfc3339(login_expires_at),
         "email": "ana@example.com",
         "org": "acme",
         "role": "owner",
