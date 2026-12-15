@@ -110,6 +110,7 @@ fn begin_login(
         pending: Some(pending),
         ..Credentials::default()
     };
+    let _lock = oauth::lock_credentials()?;
     oauth::write_credentials(&credentials)?;
     Ok((credentials, code.expires_in))
 }
@@ -192,6 +193,7 @@ fn poll_login(
                     && pending.interval != interval
                 {
                     pending.interval = interval;
+                    let _lock = oauth::lock_credentials()?;
                     oauth::write_credentials(credentials)?;
                 }
             }
@@ -260,6 +262,7 @@ fn clear_pending(credentials: &mut Credentials) -> Result<()> {
     credentials.org = None;
     credentials.role = None;
     credentials.svm_tokens.clear();
+    let _lock = oauth::lock_credentials()?;
     oauth::write_credentials(credentials)
 }
 
@@ -311,7 +314,10 @@ fn finish_login(
     credentials.role = Some(role.clone());
     credentials.svm_tokens.clear();
     credentials.pending = None;
-    oauth::write_credentials(credentials)?;
+    {
+        let _lock = oauth::lock_credentials()?;
+        oauth::write_credentials(credentials)?;
+    }
     let mut config = read_config()?;
     base.clone_into(&mut config.api_url);
     write_config(&config)?;
@@ -370,7 +376,10 @@ fn logout(json_output: bool) -> Result<u8> {
         return not_logged_out(json_output);
     };
     let Some(refresh_token) = credentials.refresh_token.clone() else {
-        oauth::delete_credentials()?;
+        {
+            let _lock = oauth::lock_credentials()?;
+            oauth::delete_credentials()?;
+        }
         return not_logged_out(json_output);
     };
     let client = oauth::http_client(Duration::from_secs(30))?;
@@ -378,7 +387,10 @@ fn logout(json_output: bool) -> Result<u8> {
         Some(endpoint) => oauth::revoke_token(&client, endpoint, &refresh_token),
         None => Err("the credentials file has no revocation address".into()),
     };
-    oauth::delete_credentials()?;
+    {
+        let _lock = oauth::lock_credentials()?;
+        oauth::delete_credentials()?;
+    }
     match revoked {
         Ok(()) => {
             if json_output {

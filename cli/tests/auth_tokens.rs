@@ -5,16 +5,19 @@ mod process;
 
 use common::{
     FakeServer, Reply, Result, check_bearer, credentials_path, credentials_with_login, discovery,
-    now_seconds, parse_json, rfc3339, write_credentials,
+    now_seconds, parse_json, rfc3339, si_command, write_credentials,
 };
 use process::run_si;
 
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Stdio;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
+use std::thread;
+use std::time::Duration;
 
 #[test]
 fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<()> {
@@ -129,10 +132,18 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     assert!(
-        entries
-            .iter()
-            .all(|name| name == "credentials.json" || name == "config.json"),
+        entries.iter().all(|name| matches!(
+            name.as_str(),
+            "credentials.json" | "config.json" | "credentials.lock"
+        )),
         "{entries:?}"
+    );
+    assert_eq!(
+        std::fs::metadata(directory.join("credentials.lock"))?
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
     );
     // A token with more than 60 s left is used without a refresh.
     credentials_with_login(
@@ -176,6 +187,202 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
             .all(|request| request.path == "/whoami")
     );
     fresh_server.assert_clean();
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn two_processes_with_an_expired_access_token_refresh_once() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    let credentials = credentials_path(directory);
+    let refreshes = Arc::new(AtomicUsize::new(0));
+    let refreshes_handler = Arc::clone(&refreshes);
+    let server = FakeServer::start(move |req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            problems.push(format!("discovery must not run: {}", req.path));
+            return reply;
+        }
+        check_bearer(req, problems);
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => {
+                let form = req.form();
+                if form.get("grant_type").map(String::as_str) != Some("refresh_token")
+                    || form.get("client_id").map(String::as_str) != Some("si")
+                {
+                    problems.push(format!("refresh form: {form:?}"));
+                }
+                let attempt = refreshes_handler.fetch_add(1, Ordering::SeqCst);
+                if attempt == 0
+                    && form.get("refresh_token").map(String::as_str) == Some("refresh-old")
+                {
+                    // Keep the first answer in flight so a second process that read the
+                    // same credentials file also sends its refresh before the file changes.
+                    thread::sleep(Duration::from_secs(1));
+                    Reply::json(
+                        200,
+                        json!({
+                            "access_token": "access-new",
+                            "token_type": "Bearer",
+                            "expires_in": 900,
+                            "refresh_token": "refresh-new",
+                        }),
+                    )
+                } else {
+                    Reply::json(400, json!({"error": "invalid_grant"}))
+                }
+            }
+            ("GET", "/svms") => {
+                if req.header("authorization") != Some("Bearer access-new") {
+                    problems.push(format!(
+                        "svms authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::json(200, json!({"svms": []}))
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    credentials_with_login(
+        directory,
+        &server.base,
+        "access-old",
+        now_seconds() - 10,
+        "refresh-old",
+        now_seconds() + 20 * 24 * 3600,
+    );
+    let mut first = si_command(directory, &server.base);
+    first
+        .args(["ls"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut second = si_command(directory, &server.base);
+    second
+        .args(["ls"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let first = first.spawn()?;
+    let second = second.spawn()?;
+    let first_output = first.wait_with_output()?;
+    let second_output = second.wait_with_output()?;
+    assert_eq!(
+        first_output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&first_output.stderr)
+    );
+    assert_eq!(
+        second_output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&second_output.stderr)
+    );
+    assert_eq!(refreshes.load(Ordering::SeqCst), 1);
+    let saved = parse_json(&std::fs::read(&credentials)?);
+    assert_eq!(saved["refresh_token"], "refresh-new");
+    assert_eq!(saved["access_token"], "access-new");
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn a_resource_token_write_keeps_a_refresh_token_another_process_rotated() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    let directory_handler = directory.to_path_buf();
+    let server = FakeServer::start(move |req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            problems.push(format!("discovery must not run: {}", req.path));
+            return reply;
+        }
+        check_bearer(req, problems);
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("GET", "/svms/aaaaaaaaaa") => {
+                if req.header("authorization") != Some("Bearer access-1") {
+                    problems.push(format!(
+                        "record authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::json(
+                    200,
+                    json!({"id": "aaaaaaaaaa", "name": "web", "url": "https://aaaaaaaaaa.slashinfra.dev/bin/bash"}),
+                )
+            }
+            ("POST", "/oauth2/token") => {
+                let form = req.form();
+                if form.get("grant_type").map(String::as_str)
+                    != Some("urn:ietf:params:oauth:grant-type:token-exchange")
+                    || form.get("subject_token").map(String::as_str) != Some("access-1")
+                {
+                    problems.push(format!("exchange form: {form:?}"));
+                }
+                let mut saved = parse_json(
+                    &std::fs::read(credentials_path(&directory_handler)).unwrap_or_default(),
+                );
+                saved["refresh_token"] = json!("refresh-2");
+                write_credentials(&directory_handler, &saved);
+                Reply::json(
+                    200,
+                    json!({
+                        "access_token": "svm-1",
+                        "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                        "token_type": "Bearer",
+                        "expires_in": 900,
+                    }),
+                )
+            }
+            ("POST", "/usr/bin/env") => {
+                if req.header("authorization") != Some("Bearer svm-1") {
+                    problems.push(format!(
+                        "svm authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::empty(200).with_header("x-exit-code", "0")
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    credentials_with_login(
+        directory,
+        &server.base,
+        "access-1",
+        now_seconds() + 600,
+        "refresh-1",
+        now_seconds() + 20 * 24 * 3600,
+    );
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let saved = parse_json(&std::fs::read(credentials_path(directory))?);
+    assert_eq!(saved["refresh_token"], "refresh-2");
+    assert_eq!(
+        saved["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
+        "svm-1"
+    );
     server.assert_clean();
     Ok(())
 }

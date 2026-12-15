@@ -18,6 +18,7 @@ use serde_json::Value;
 use std::{
     collections::BTreeMap,
     io,
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -156,6 +157,21 @@ pub(super) fn credentials_path() -> Result<PathBuf> {
     Ok(config_directory()?.join("credentials.json"))
 }
 
+pub(super) fn lock_credentials() -> Result<std::fs::File> {
+    let path = credentials_path()?;
+    let directory = path.parent().ok_or("credentials path has no directory")?;
+    std::fs::create_dir_all(directory)?;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(directory.join("credentials.lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 pub(super) fn read_credentials() -> Result<Option<Credentials>> {
     let path = credentials_path()?;
     let text = match std::fs::read_to_string(&path) {
@@ -182,6 +198,16 @@ pub(super) fn delete_credentials() -> Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
+}
+
+pub(super) fn update_credentials<T>(
+    change: impl FnOnce(&mut Credentials) -> Result<T>,
+) -> Result<T> {
+    let _lock = lock_credentials()?;
+    let mut credentials = read_credentials()?.ok_or("not logged in; run si login")?;
+    let value = change(&mut credentials)?;
+    write_credentials(&credentials)?;
+    Ok(value)
 }
 
 #[derive(Debug, Deserialize)]
@@ -973,45 +999,64 @@ impl LoginState<'_> {
         if still_valid && let Some(token) = &self.credentials.access_token {
             return Ok(token.clone());
         }
-        let Some(refresh_token) = self.credentials.refresh_token.clone() else {
-            let has_tokens = self.credentials.access_token.is_some();
-            return Err(if has_tokens {
-                expired_login_error()
-            } else {
-                "not logged in; run si login".into()
-            });
-        };
-        let token_endpoint = self
-            .credentials
-            .token_endpoint
-            .clone()
-            .ok_or("the credentials file has no token endpoint; run si login")?;
-        let answer = refresh_login_token(client, &token_endpoint, &refresh_token)?;
-        let tokens = match answer {
-            Ok(tokens) => tokens,
-            Err(failure) => {
-                return Err(if failure.code() == Some("invalid_grant") {
-                    expired_login_error()
-                } else {
-                    crate::failure(
-                        format!(
-                            "the authorization server refused to refresh the login ({}); run si login",
-                            failure.describe()
-                        ),
-                        3,
-                        None,
-                    )
+        let (access_token, access_expires_at, refresh_token) = update_credentials(|credentials| {
+            let fresh_valid = credentials
+                .access_token
+                .as_ref()
+                .zip(credentials.access_expires_at.as_ref())
+                .is_some_and(|(_token, expires)| {
+                    expires.unix().saturating_sub(now) > REFRESH_MARGIN_SECONDS
                 });
+            if !fresh_valid {
+                let Some(refresh_token) = credentials.refresh_token.clone() else {
+                    let has_tokens = credentials.access_token.is_some();
+                    return Err(if has_tokens {
+                        expired_login_error()
+                    } else {
+                        "not logged in; run si login".into()
+                    });
+                };
+                let token_endpoint = credentials
+                    .token_endpoint
+                    .clone()
+                    .ok_or("the credentials file has no token endpoint; run si login")?;
+                let answer = refresh_login_token(client, &token_endpoint, &refresh_token)?;
+                let tokens = match answer {
+                    Ok(tokens) => tokens,
+                    Err(failure) => {
+                        return Err(if failure.code() == Some("invalid_grant") {
+                            expired_login_error()
+                        } else {
+                            crate::failure(
+                                format!(
+                                    "the authorization server refused to refresh the login ({}); run si login",
+                                    failure.describe()
+                                ),
+                                3,
+                                None,
+                            )
+                        });
+                    }
+                };
+                let refresh_token = tokens.refresh_token.clone().unwrap_or(refresh_token);
+                let access_expires_at = Timestamp::after_seconds(tokens.expires_in);
+                credentials.access_token = Some(tokens.access_token);
+                credentials.access_expires_at = Some(access_expires_at);
+                credentials.refresh_token = Some(refresh_token);
             }
-        };
-        let refresh_token = tokens.refresh_token.clone().unwrap_or(refresh_token);
-        let access_expires_at = Timestamp::after_seconds(tokens.expires_in);
-        let access_token = tokens.access_token;
+            let access_token = credentials
+                .access_token
+                .clone()
+                .ok_or("not logged in; run si login")?;
+            Ok((
+                access_token,
+                credentials.access_expires_at.clone(),
+                credentials.refresh_token.clone(),
+            ))
+        })?;
         self.credentials.access_token = Some(access_token.clone());
-        self.credentials.access_expires_at = Some(access_expires_at);
-        self.credentials.refresh_token = Some(refresh_token);
-        // Write the rotated refresh token before the new access token is used.
-        write_credentials(self.credentials)?;
+        self.credentials.access_expires_at = access_expires_at;
+        self.credentials.refresh_token = refresh_token;
         Ok(access_token)
     }
 
@@ -1053,8 +1098,11 @@ impl LoginState<'_> {
         let access_token = token.access_token.clone();
         self.credentials
             .svm_tokens
-            .insert(resource.to_owned(), token);
-        write_credentials(self.credentials)?;
+            .insert(resource.to_owned(), token.clone());
+        update_credentials(|credentials| {
+            credentials.svm_tokens.insert(resource.to_owned(), token);
+            Ok(())
+        })?;
         Ok(access_token)
     }
 }
