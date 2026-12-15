@@ -25,8 +25,7 @@ pub(super) fn run(command: &GrantCommand, json_output: bool, project: Option<&st
             }
             let connection = Connection::svm(svm.as_deref(), project)?;
             let resource = connection
-                .svm_resource
-                .clone()
+                .request_resource()
                 .ok_or("the API did not name the host of the SVM; run si ls")?;
             let detail = if args.is_empty() {
                 json!({

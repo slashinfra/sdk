@@ -5,6 +5,7 @@ use crate::{Result, environment::environment};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
+    collections::BTreeMap,
     io::{self, Write},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
@@ -21,6 +22,10 @@ pub(super) struct Config {
     pub(super) telemetry_notice: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(super) telemetry_id: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) svm_host_template: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) svm_names: BTreeMap<String, String>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -92,6 +97,17 @@ fn read_config_file() -> Result<Config> {
             .and_then(Value::as_str)
             .unwrap_or("")
             .into(),
+        svm_host_template: string_map(value.get("svm_host_template")),
+        svm_names: string_map(value.get("svm_names")),
+    })
+}
+
+fn string_map(value: Option<&Value>) -> BTreeMap<String, String> {
+    value.and_then(Value::as_object).map_or_default(|entries| {
+        entries
+            .iter()
+            .filter_map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_owned())))
+            .collect()
     })
 }
 
@@ -129,5 +145,71 @@ pub(super) fn clear_default_svm(svm: &str) -> Result<()> {
         return Ok(());
     }
     config.default_svm.clear();
+    write_config(&config)
+}
+
+/// The saved host template of the API origin, or None before the first SVM record names one.
+pub(super) fn svm_host_template(api_base: &str) -> Result<Option<String>> {
+    Ok(read_config_file()?.svm_host_template.get(api_base).cloned())
+}
+
+/// Saves the host template of the API origin unless it is already saved.
+pub(super) fn save_svm_host_template(api_base: &str, template: &str) -> Result<()> {
+    let mut config = read_config_file()?;
+    if config
+        .svm_host_template
+        .get(api_base)
+        .is_some_and(|saved| saved == template)
+    {
+        return Ok(());
+    }
+    config
+        .svm_host_template
+        .insert(api_base.to_owned(), template.to_owned());
+    write_config(&config)
+}
+
+fn svm_name_key(api_base: &str, project: Option<&str>, name: &str) -> String {
+    format!("{api_base}|{}|{name}", project.unwrap_or(""))
+}
+
+/// The cached id of an SVM name under the API origin and project, or None before its first lookup.
+pub(super) fn svm_name(
+    api_base: &str,
+    project: Option<&str>,
+    name: &str,
+) -> Result<Option<String>> {
+    Ok(read_config_file()?
+        .svm_names
+        .get(&svm_name_key(api_base, project, name))
+        .cloned())
+}
+
+/// Saves the resolved id of a name unless it is already saved.
+pub(super) fn save_svm_name(
+    api_base: &str,
+    project: Option<&str>,
+    name: &str,
+    id: &str,
+) -> Result<()> {
+    let mut config = read_config_file()?;
+    let key = svm_name_key(api_base, project, name);
+    if config.svm_names.get(&key).is_some_and(|saved| saved == id) {
+        return Ok(());
+    }
+    config.svm_names.insert(key, id.to_owned());
+    write_config(&config)
+}
+
+/// Forgets the cached id of a name after the SVM host answers `svm_not_found`.
+pub(super) fn clear_svm_name(api_base: &str, project: Option<&str>, name: &str) -> Result<()> {
+    let mut config = read_config_file()?;
+    if config
+        .svm_names
+        .remove(&svm_name_key(api_base, project, name))
+        .is_none()
+    {
+        return Ok(());
+    }
     write_config(&config)
 }

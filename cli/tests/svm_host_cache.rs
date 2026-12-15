@@ -1,0 +1,614 @@
+#[path = "common/support.rs"]
+mod common;
+#[path = "common/process.rs"]
+mod process;
+
+use common::{
+    FakeServer, Reply, Result, discovery, now_seconds, parse_json, rfc3339, write_credentials,
+};
+use process::run_si;
+
+use serde_json::{Value, json};
+use std::os::unix::fs::MetadataExt;
+
+const KEY: &str = "si_key_abcdefghijklmnopqrst.secret-value";
+
+fn ready_config(directory: &std::path::Path) -> Result<()> {
+    std::fs::write(
+        directory.join("latest.json"),
+        json!({ "checked_at": now_seconds(), "version": "0.0.0" }).to_string(),
+    )?;
+    Ok(())
+}
+
+fn write_config(directory: &std::path::Path, config: &Value) -> Result<()> {
+    std::fs::write(
+        directory.join("config.json"),
+        serde_json::to_vec_pretty(config)?,
+    )?;
+    Ok(())
+}
+
+fn config_with_template(api_base: &str, template: &str) -> Value {
+    let mut config = json!({ "api_url": api_base });
+    config["svm_host_template"] = Value::Object(serde_json::Map::from_iter([(
+        api_base.into(),
+        json!(template),
+    )]));
+    config
+}
+
+fn token_reply(req: &common::Request, problems: &mut Vec<String>) -> Reply {
+    let form = req.form();
+    match form.get("grant_type").map(String::as_str) {
+        Some("client_credentials") => Reply::json(
+            200,
+            json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
+        ),
+        Some("urn:ietf:params:oauth:grant-type:token-exchange") => {
+            let access_token = match form.get("resource").map(String::as_str) {
+                Some("https://aaaaaaaaaa.slashinfra.dev") => "svm-old",
+                Some("https://bbbbbbbbbb.slashinfra.dev") => "svm-new",
+                Some(resource) => {
+                    problems.push(format!("unexpected exchange resource: {resource}"));
+                    "svm-other"
+                }
+                None => {
+                    problems.push(format!("exchange without resource: {form:?}"));
+                    "svm-other"
+                }
+            };
+            Reply::json(
+                200,
+                json!({"access_token": access_token, "token_type": "Bearer", "expires_in": 900}),
+            )
+        }
+        other => {
+            problems.push(format!("unexpected token grant: {other:?}"));
+            Reply::empty(400)
+        }
+    }
+}
+
+#[test]
+fn exec_with_a_saved_template_makes_no_control_lookup_and_timing_is_local() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("POST", "/usr/bin/env") => {
+                if req.header("authorization") != Some("Bearer svm-old") {
+                    problems.push(format!(
+                        "machine authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::empty(200).with_header("x-exit-code", "0")
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(
+        directory,
+        &config_with_template(&server.base, "{id}.slashinfra.dev"),
+    )?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[
+            ("SI_API_KEY", KEY),
+            ("SI_TEST_SVM_ORIGIN", &server.base),
+            ("SI_TIMING", "1"),
+        ],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let requests = server.requests();
+    assert!(
+        requests.iter().any(|request| request.method == "POST"
+            && request.path.split('?').next() == Some("/usr/bin/env")),
+        "the exec request must reach the machine host"
+    );
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.path.starts_with("/svms")),
+        "a saved template must make no control lookup: {:?}",
+        requests
+            .iter()
+            .map(|request| &request.path)
+            .collect::<Vec<_>>()
+    );
+    let events: Vec<Value> = String::from_utf8(output.stderr)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<std::result::Result<_, _>>()?;
+    let resolve = events
+        .iter()
+        .find(|event| event["si_timing"] == "resolve")
+        .ok_or("no resolve timing event")?;
+    assert_eq!(resolve["source"], "local");
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn cached_disk_token_and_template_resolution_emit_cached_and_local_timing() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            problems.push(format!("discovery must not run: {}", req.path));
+            return reply;
+        }
+        if (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) == ("POST", "/usr/bin/env")
+        {
+            if req.header("authorization") != Some("Bearer cached-svm-token") {
+                problems.push(format!(
+                    "machine authorization: {:?}",
+                    req.header("authorization")
+                ));
+            }
+            Reply::empty(200).with_header("x-exit-code", "0")
+        } else {
+            problems.push(format!("unexpected {} {}", req.method, req.path));
+            Reply::empty(404)
+        }
+    });
+    write_credentials(
+        directory,
+        &json!({
+            "issuer": server.base,
+            "svm_tokens": {
+                "https://aaaaaaaaaa.slashinfra.dev": {
+                    "access_token": "cached-svm-token",
+                    "expires_at": rfc3339(now_seconds() + 600),
+                }
+            },
+        }),
+    );
+    write_config(
+        directory,
+        &config_with_template(&server.base, "{id}.slashinfra.dev"),
+    )?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[("SI_TEST_SVM_ORIGIN", &server.base), ("SI_TIMING", "1")],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let events: Vec<Value> = String::from_utf8(output.stderr)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<std::result::Result<_, _>>()?;
+    assert!(
+        events
+            .iter()
+            .any(|event| event["si_timing"] == "resolve" && event["source"] == "local")
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event["si_timing"] == "token" && event["grant"] == "cached")
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn first_exec_without_a_template_looks_up_once_and_saves_the_template() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => {
+                let form = req.form();
+                if form.get("grant_type").map(String::as_str)
+                    == Some("urn:ietf:params:oauth:grant-type:token-exchange")
+                {
+                    Reply::json(
+                        200,
+                        json!({"access_token": "svm-old", "token_type": "Bearer", "expires_in": 900}),
+                    )
+                } else {
+                    token_reply(req, problems)
+                }
+            }
+            ("GET", "/svms/aaaaaaaaaa") => Reply::json(
+                200,
+                json!({"id": "aaaaaaaaaa", "name": "web", "url": "ftp://aaaaaaaaaa.slashinfra.dev/bin/bash"}),
+            ),
+            ("POST", "/usr/bin/env") => {
+                if req.header("authorization") != Some("Bearer svm-old") {
+                    problems.push(format!(
+                        "machine authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::empty(200).with_header("x-exit-code", "0")
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[("SI_API_KEY", KEY)],
+    )?;
+    assert!(!output.status.success());
+    let servers: Vec<_> = server
+        .requests()
+        .into_iter()
+        .filter(|request| request.path.starts_with("/svms"))
+        .map(|request| (request.method, request.path))
+        .collect();
+    assert_eq!(servers, vec![("GET".into(), "/svms/aaaaaaaaaa".into())]);
+    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
+    assert_eq!(
+        config["svm_host_template"][server.base.as_str()],
+        "{id}.slashinfra.dev"
+    );
+    let second = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        second.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(
+        server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/svms"))
+            .count(),
+        1,
+        "the saved template must serve the second exec without a control lookup"
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn cached_name_re_resolves_after_svm_not_found_and_retries_with_the_new_id() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms/web") => Reply::json(
+                200,
+                json!({"id": "bbbbbbbbbb", "name": "web", "url": "https://bbbbbbbbbb.slashinfra.dev/bin/bash"}),
+            ),
+            ("POST", "/usr/bin/env") => match req.header("authorization") {
+                Some("Bearer svm-old") => {
+                    Reply::empty(404).with_header("x-si-error", "svm_not_found")
+                }
+                Some("Bearer svm-new") => Reply::empty(200).with_header("x-exit-code", "0"),
+                authorization => {
+                    problems.push(format!("machine authorization: {authorization:?}"));
+                    Reply::empty(401)
+                }
+            },
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let name_key = format!("{}||web", server.base);
+    let mut config = config_with_template(&server.base, "{id}.slashinfra.dev");
+    config["svm_names"] = Value::Object(serde_json::Map::from_iter([(
+        name_key.clone(),
+        json!("aaaaaaaaaa"),
+    )]));
+    write_config(directory, &config)?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "web", "--", "true"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let paths: Vec<_> = server
+        .requests()
+        .into_iter()
+        .map(|request| (request.method, request.path))
+        .collect();
+    assert_eq!(
+        paths.iter().filter(|(_, path)| path == "/svms/web").count(),
+        1,
+        "{paths:?}"
+    );
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|(_, path)| path.starts_with("/svms"))
+            .count(),
+        1,
+        "{paths:?}"
+    );
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|(method, path)| {
+                method == "POST" && path.split('?').next() == Some("/usr/bin/env")
+            })
+            .count(),
+        2
+    );
+    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
+    assert_eq!(config["svm_names"][name_key.as_str()], "bbbbbbbbbb");
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn retry_after_svm_not_found_resends_a_request_body() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms/web") => Reply::json(
+                200,
+                json!({"id": "bbbbbbbbbb", "name": "web", "url": "https://bbbbbbbbbb.slashinfra.dev/bin/bash"}),
+            ),
+            ("POST", "/usr/bin/job") => match req.header("authorization") {
+                Some("Bearer svm-old") => {
+                    Reply::empty(404).with_header("x-si-error", "svm_not_found")
+                }
+                Some("Bearer svm-new") => {
+                    if req.body != b"echo hi" {
+                        problems.push(format!("job body: {:?}", req.body));
+                    }
+                    Reply::json(200, json!(7)).with_header("x-exit-code", "0")
+                }
+                authorization => {
+                    problems.push(format!("machine authorization: {authorization:?}"));
+                    Reply::empty(401)
+                }
+            },
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let name_key = format!("{}||web", server.base);
+    let mut config = config_with_template(&server.base, "{id}.slashinfra.dev");
+    config["svm_names"] = Value::Object(serde_json::Map::from_iter([(
+        name_key,
+        json!("aaaaaaaaaa"),
+    )]));
+    write_config(directory, &config)?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["job", "start", "web", "-c", "echo hi"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"7\n");
+    let jobs: Vec<_> = server
+        .requests()
+        .into_iter()
+        .filter(|request| request.path.split('?').next() == Some("/usr/bin/job"))
+        .collect();
+    assert_eq!(jobs.len(), 2);
+    assert!(jobs.iter().all(|request| request.body == b"echo hi"));
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn ls_saves_the_host_template_and_does_not_rewrite_an_unchanged_config() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms") => Reply::json(
+                200,
+                json!({
+                    "svms": [{
+                        "id": "aaaaaaaaaa",
+                        "name": "web",
+                        "url": "https://aaaaaaaaaa-dev.slashinfra.dev/bin/bash",
+                    }],
+                    "next_cursor": null,
+                }),
+            ),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
+    assert_eq!(
+        config["svm_host_template"][server.base.as_str()],
+        "{id}-dev.slashinfra.dev"
+    );
+    let inode = std::fs::metadata(directory.join("config.json"))?.ino();
+    let second = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    assert_eq!(second.status.code(), Some(0));
+    assert_eq!(
+        std::fs::metadata(directory.join("config.json"))?.ino(),
+        inode,
+        "an unchanged template must not rewrite config.json"
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn records_whose_host_does_not_start_with_the_id_skip_the_template() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms") => Reply::json(
+                200,
+                json!({
+                    "svms": [{
+                        "id": "aaaaaaaaaa",
+                        "name": "web",
+                        "url": "https://preview.slashinfra.dev/bin/bash",
+                    }],
+                    "next_cursor": null,
+                }),
+            ),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    assert_eq!(output.status.code(), Some(0));
+    let config = std::fs::read(directory.join("config.json"))
+        .map_or(Value::Null, |bytes| parse_json(&bytes));
+    assert!(
+        config["svm_host_template"]
+            .get(server.base.as_str())
+            .is_none(),
+        "{config}"
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn create_and_fork_answers_save_the_template() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("POST", "/svms") => {
+                let body = parse_json(&req.body);
+                let (id, url) = if body.get("fork_of").is_some() {
+                    ("bbbbbbbbbb", "https://bbbbbbbbbb.slashinfra.dev/bin/bash")
+                } else {
+                    ("aaaaaaaaaa", "https://aaaaaaaaaa.slashinfra.dev/bin/bash")
+                };
+                Reply::json(201, json!({"id": id, "url": url}))
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    for args in [vec!["create"], vec!["create", "--fork", "web"]] {
+        let output = run_si(directory, &server.base, &args, &[("SI_API_KEY", KEY)])?;
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
+    assert_eq!(
+        config["svm_host_template"][server.base.as_str()],
+        "{id}.slashinfra.dev"
+    );
+    server.assert_clean();
+    Ok(())
+}

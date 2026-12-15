@@ -306,7 +306,7 @@ fn connect_cached(
     std::result::Result<Socket, tungstenite::Error>,
 )> {
     let mut headers =
-        crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+        crate::oauth::auth_headers(&connection.client, connection.request_resource().as_deref())?;
     let mut refreshed = false;
     loop {
         let result = connect(url, &headers);
@@ -316,8 +316,10 @@ fn connect_cached(
             && headers.invalidate()?
         {
             refreshed = true;
-            headers =
-                crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+            headers = crate::oauth::auth_headers(
+                &connection.client,
+                connection.request_resource().as_deref(),
+            )?;
             continue;
         }
         return Ok((headers, result));

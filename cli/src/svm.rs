@@ -188,6 +188,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         return Ok(0);
     }
     let mut body: Value = response.body_json()?;
+    connection.remember_record(&body)?;
     if matches!(
         arguments.command,
         Command::Create {
@@ -345,6 +346,7 @@ pub(super) fn toolsets(
         "run si toolsets --help",
     )?
     .body_json()?;
+    connection.remember_record(&machine)?;
     if json_output {
         write_json(&machine)?;
     } else {
@@ -529,6 +531,7 @@ fn sleep(connection: &Connection, svm: &str, mode: Option<&str>, json_output: bo
                 "run si ls",
             )?
             .body_json()?;
+            connection.remember_record(&machine)?;
             machine
                 .get("sleep")
                 .cloned()
@@ -583,6 +586,7 @@ fn github(
             .body_json()?
         }
     };
+    connection.remember_record(&machine)?;
     let attached = machine.get("github").and_then(Value::as_str);
     if json_output {
         write_json(&json!({ "github": attached }))?;
@@ -633,6 +637,7 @@ fn wait(
     ));
     let machine: Value =
         auth::checked(connection.send(Method::GET, &path, vec![])?, "run si ls")?.body_json()?;
+    connection.remember_record(&machine)?;
     if json_output {
         write_json(&machine)?;
     } else {

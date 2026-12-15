@@ -210,11 +210,13 @@ pub(super) fn follow_log(connection: &Connection, number: u64) -> Result<u8> {
 }
 
 fn append_log(connection: &Connection, number: u64, offset: &mut u64) -> Result<()> {
-    let url = format!("{}/var/log/jobs/{number}.log", connection.base);
+    let url = format!("{}/var/log/jobs/{number}.log", connection.request_base());
     let mut refreshed = false;
     loop {
-        let headers =
-            crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+        let headers = crate::oauth::auth_headers(
+            &connection.client,
+            connection.request_resource().as_deref(),
+        )?;
         let response = headers
             .apply(connection.client.get(&url))
             .header("range", format!("bytes={offset}-"))

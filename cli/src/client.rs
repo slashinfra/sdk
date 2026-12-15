@@ -11,14 +11,22 @@ use crate::{
 use clap_complete::engine::CompletionCandidate;
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{cell::RefCell, collections::BTreeSet, time::Duration};
+
+#[derive(Clone)]
+struct Target {
+    base: String,
+    resource: Option<String>,
+}
 
 #[derive(Clone)]
 pub(super) struct Connection {
     pub(super) client: Client,
     pub(super) base: String,
+    api_base: String,
     /// The SVM host resource whose access token a request uses, or None for the API.
     pub(super) svm_resource: Option<String>,
+    target: RefCell<Option<Target>>,
     pub(super) default_svm: String,
     pub(super) project: Option<String>,
     pub(super) svm: String,
@@ -59,10 +67,13 @@ impl Connection {
                 .user_agent(user_agent()),
             true,
         )?;
+        let base = api_base_from(&config, environment);
         Ok(Self {
             client,
-            base: api_base_from(&config, environment),
+            base: base.clone(),
+            api_base: base,
             svm_resource: None,
+            target: RefCell::new(None),
             default_svm: config.default_svm,
             project: project.map(String::from),
             svm: String::new(),
@@ -86,13 +97,13 @@ impl Connection {
             } else {
                 connection.reference(svm)?
             };
-            let (id, url, looked_up) = connection.resolve_record(&reference)?;
+            let (id, origin, looked_up) = connection.resolve_record(&reference)?;
             control |= looked_up;
             connection.named_svm = svm.map(String::from);
             connection.svm = reference;
             let test_origin = test_origin()?;
-            let svm_origin = match url {
-                Some(url) => svm_base(&url)?,
+            let svm_origin = match origin {
+                Some(origin) => origin,
                 None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
                 None => {
                     control = true;
@@ -165,13 +176,17 @@ impl Connection {
         Ok(id)
     }
 
-    /// The id of the SVM, the host of its `url` field and whether the API record was fetched; a bare id needs no lookup.
+    /// The id of the SVM, its origin when a saved template or the `url` field of the record names one, and whether a control record
+    /// was fetched; a bare id needs no lookup.
     fn resolve_record(&self, svm: &str) -> Result<(String, Option<String>, bool)> {
         // `%h` of an SSH ProxyCommand is the SVM's host, `<id><suffix>.<domain>`: its first label starts with the id, so a full host
         // resolves without a lookup.
         let svm = svm_id_of_host(svm).unwrap_or(svm);
         if is_svm_id(svm) {
-            return Ok((svm.into(), None, false));
+            return Ok((svm.into(), self.template_origin(svm)?, false));
+        }
+        if let Some(id) = crate::config::svm_name(&self.api_base, self.project.as_deref(), svm)? {
+            return Ok((id.clone(), self.template_origin(&id)?, false));
         }
         let body = self.record(svm)?;
         let id = body
@@ -179,15 +194,26 @@ impl Connection {
             .and_then(Value::as_str)
             .map(String::from)
             .ok_or_else(|| format!("the API did not name the id of SVM \"{svm}\"; run si ls"))?;
-        let url = body.get("url").and_then(Value::as_str).map(String::from);
-        Ok((id, url, true))
+        let origin = body
+            .get("url")
+            .and_then(Value::as_str)
+            .map(svm_base)
+            .transpose()?;
+        self.remember_record(&body)?;
+        crate::config::save_svm_name(&self.api_base, self.project.as_deref(), svm, &id)?;
+        Ok((id, origin, true))
+    }
+
+    fn template_origin(&self, id: &str) -> Result<Option<String>> {
+        let template = crate::config::svm_host_template(&self.api_base)?;
+        Ok(template.map(|template| format!("https://{}", template.replace("{id}", id))))
     }
 
     fn record(&self, svm: &str) -> Result<Value> {
         let response = crate::auth::request(
             &self.client,
             &Method::GET,
-            &self.base,
+            &self.api_base,
             None,
             &self.scoped(&format!("/svms/{}", encode(svm))),
             None,
@@ -200,10 +226,10 @@ impl Connection {
         let started = timing::started();
         let mut control = false;
         let result = (|| -> Result<(String, String)> {
-            let (id, url, looked_up) = self.resolve_record(svm)?;
+            let (id, origin, looked_up) = self.resolve_record(svm)?;
             control |= looked_up;
-            let base = if let Some(url) = url {
-                svm_base(&url)?
+            let base = if let Some(origin) = origin {
+                origin
             } else {
                 control = true;
                 self.svm_base_from_api(&id)?
@@ -232,7 +258,28 @@ impl Connection {
             .get("url")
             .and_then(Value::as_str)
             .ok_or_else(|| format!("the API did not name the URL of SVM {id}; run si ls"))?;
-        svm_base(url)
+        let base = svm_base(url)?;
+        self.remember_record(&body)?;
+        Ok(base)
+    }
+
+    /// Saves the host template of an SVM record that names a `url` whose host starts with the id.
+    pub(super) fn remember_record(&self, record: &Value) -> Result<()> {
+        let Some(template) = host_template(record) else {
+            return Ok(());
+        };
+        crate::config::save_svm_host_template(&self.api_base, &template)
+    }
+
+    fn remember_records(&self, records: &[Value]) -> Result<()> {
+        let templates = records
+            .iter()
+            .filter_map(host_template)
+            .collect::<BTreeSet<_>>();
+        for template in templates {
+            crate::config::save_svm_host_template(&self.api_base, &template)?;
+        }
+        Ok(())
     }
 
     pub(super) fn send(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
@@ -254,14 +301,78 @@ impl Connection {
         body: Vec<u8>,
         accept_json: bool,
     ) -> Result<Response> {
-        let url = format!("{}{path}", self.base);
+        let target = self.request_target();
+        let retryable = self.is_named_target();
+        let response = self.send_request(&target, &method, path, &body, accept_json)?;
+        if self.svm.is_empty() || !is_svm_not_found(&response) {
+            return Ok(response);
+        }
+        if !retryable {
+            return Err(crate::auth::svm_not_found(&self.svm));
+        }
+        crate::config::clear_svm_name(&self.api_base, self.project.as_deref(), &self.svm)?;
+        let fresh = self.fresh_target_for_name()?;
+        self.target.replace(Some(fresh.clone()));
+        let response = self.send_request(&fresh, &method, path, &body, accept_json)?;
+        if is_svm_not_found(&response) {
+            return Err(crate::auth::svm_not_found(&self.svm));
+        }
+        Ok(response)
+    }
+
+    fn request_target(&self) -> Target {
+        self.target.borrow().clone().unwrap_or_else(|| Target {
+            base: self.base.clone(),
+            resource: self.svm_resource.clone(),
+        })
+    }
+
+    pub(super) fn request_base(&self) -> String {
+        self.request_target().base
+    }
+
+    pub(super) fn request_resource(&self) -> Option<String> {
+        self.request_target().resource
+    }
+
+    fn is_named_target(&self) -> bool {
+        if self.svm.is_empty() {
+            return false;
+        }
+        let reference = svm_id_of_host(&self.svm).unwrap_or(&self.svm);
+        !is_svm_id(reference)
+    }
+
+    fn fresh_target_for_name(&self) -> Result<Target> {
+        let (id, origin, _) = self.resolve_record(&self.svm)?;
+        let test_origin = test_origin()?;
+        let svm_origin = match origin {
+            Some(origin) => origin,
+            None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
+            None => self.svm_base_from_api(&id)?,
+        };
+        Ok(Target {
+            base: test_origin.unwrap_or_else(|| svm_origin.clone()),
+            resource: Some(svm_origin),
+        })
+    }
+
+    fn send_request(
+        &self,
+        target: &Target,
+        method: &Method,
+        path: &str,
+        body: &[u8],
+        accept_json: bool,
+    ) -> Result<Response> {
+        let url = format!("{}{path}", target.base);
         let mut refreshed = false;
         loop {
-            let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
+            let headers = crate::oauth::auth_headers(&self.client, target.resource.as_deref())?;
             let request = headers
                 .apply(self.client.request(method.clone(), &url))
                 .header("content-type", "application/octet-stream")
-                .body(body.clone());
+                .body(body.to_vec());
             let response = if accept_json {
                 request.header("accept", "application/json")
             } else {
@@ -275,11 +386,7 @@ impl Connection {
                 refreshed = true;
                 continue;
             }
-            let response = crate::auth::check_login_response(&headers, response)?;
-            if !self.svm.is_empty() && is_svm_not_found(&response) {
-                return Err(crate::auth::svm_not_found(&self.svm));
-            }
-            return Ok(response);
+            return crate::auth::check_login_response(&headers, response);
         }
     }
 
@@ -432,6 +539,7 @@ pub(super) fn svm_rows(connection: &Connection, labels: &[String]) -> Result<Vec
             .get("svms")
             .and_then(Value::as_array)
             .ok_or("the API did not return an SVM list")?;
+        connection.remember_records(page_rows)?;
         rows.extend(page_rows.iter().cloned());
         match page.get("next_cursor").and_then(Value::as_str) {
             Some(next) => cursor = Some(next.into()),
@@ -459,6 +567,18 @@ fn is_svm_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|character| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&character))
+}
+
+/// The host of a record's `url` with its leading id replaced by `{id}`, when the host starts with the id.
+fn host_template(record: &Value) -> Option<String> {
+    let id = record
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())?;
+    let url = record.get("url").and_then(Value::as_str)?;
+    let parsed = url::Url::parse(url).ok()?;
+    let rest = parsed.host_str()?.strip_prefix(id)?;
+    Some(format!("{{id}}{rest}"))
 }
 
 /// The origin of the SVM API in a test: `SI_TEST_SVM_ORIGIN` points the client at a local server, and only a debug build reads it.

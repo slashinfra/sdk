@@ -30,7 +30,7 @@ pub(super) fn open(
     let (connection, id) = Connection::svm_target(svm, project)?;
     let url = format!(
         "{}/bin/{program}?{}",
-        websocket_base(&connection.base),
+        websocket_base(&connection.request_base()),
         query(arguments, None, None, &[])
     );
     let name = svm.unwrap_or(&id);
@@ -71,8 +71,8 @@ pub(super) fn shell(
     let Some(name) = name else {
         let name = generated_name();
         let end = match run_session(
-            &create_attach_url(&connection.base, &name),
-            &attach_url(&connection.base, &name),
+            &create_attach_url(&connection.request_base(), &name),
+            &attach_url(&connection.request_base(), &name),
             &connection,
             SessionMode::Persistent,
             keep_awake,
@@ -88,7 +88,7 @@ pub(super) fn shell(
         return finish_generated(&connection, &name, &reference, end);
     };
     let generated = is_generated_shell(&connection, name)?;
-    let url = attach_url(&connection.base, name);
+    let url = attach_url(&connection.request_base(), name);
     let end = run_session(&url, &url, &connection, SessionMode::Persistent, keep_awake)?;
     if generated {
         finish_generated(&connection, name, &reference, end)
@@ -102,7 +102,7 @@ pub(super) fn attach(svm: Option<&str>, name: &str, project: Option<&str>) -> Re
     require_terminal()?;
     let (connection, _) = Connection::svm_target(svm, project)?;
     let reference = connection.svm.clone();
-    let url = attach_url(&connection.base, name);
+    let url = attach_url(&connection.request_base(), name);
     let end = run_session(&url, &url, &connection, SessionMode::Persistent, false)?;
     match end {
         End::Finished(code) => Ok(code),

@@ -108,7 +108,10 @@ pub(super) fn run(
 
 /// The `--stdio` form carries the stream of an SSH `ProxyCommand` between standard input and output.
 fn stdio_stream(connection: &Connection, port: u16) -> Result<u8> {
-    let url = format!("{}/_/forward/{port}", websocket_base(&connection.base));
+    let url = format!(
+        "{}/_/forward/{port}",
+        websocket_base(&connection.request_base())
+    );
     let (sender, receiver) = mpsc::sync_channel(4);
     std::thread::spawn(move || read_stdin(&sender));
     pipe(
@@ -225,7 +228,7 @@ fn listen(
 ) {
     let url = format!(
         "{}/_/forward/{}",
-        websocket_base(&connection.base),
+        websocket_base(&connection.request_base()),
         target.port
     );
     loop {
@@ -280,8 +283,10 @@ fn pipe(
     let started = crate::timing::started();
     let mut refreshed = false;
     let mut socket = loop {
-        let headers =
-            crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+        let headers = crate::oauth::auth_headers(
+            &connection.client,
+            connection.request_resource().as_deref(),
+        )?;
         let mut request = url.into_client_request()?;
         request
             .headers_mut()
