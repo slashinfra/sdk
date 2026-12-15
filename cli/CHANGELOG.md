@@ -1,6 +1,6 @@
 # CLI changelog
 
-## 0.4.0 (2026-12-15)
+## 0.4.0
 
 First public release.
 
