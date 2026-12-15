@@ -152,9 +152,8 @@ fn session(
                 return Ok(End::Stopped);
             }
             status("connection lost, reconnecting (Ctrl+C to quit)")?;
-            let headers =
-                crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
-            match connect(reconnect_url, &headers) {
+            let (headers, result) = connect_cached(reconnect_url, connection)?;
+            match result {
                 Ok(mut reconnected) => {
                     set_timeouts(&mut reconnected)?;
                     if interrupted(&receiver, &mut pending)? {
@@ -173,13 +172,7 @@ fn session(
                     status("")?;
                     if response.status().as_u16() == 401 {
                         if headers.login
-                            && response
-                                .headers()
-                                .get("www-authenticate")
-                                .and_then(|value| value.to_str().ok())
-                                .is_some_and(|value| {
-                                    value.to_ascii_lowercase().contains("invalid_token")
-                                })
+                            && crate::oauth::is_invalid_token(response.status(), response.headers())
                         {
                             return Err(crate::oauth::expired_login_error());
                         }
@@ -283,18 +276,13 @@ fn run(
 }
 
 fn first_connect(url: &str, connection: &Connection) -> Result<Socket> {
-    let headers =
-        crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
-    match connect(url, &headers) {
+    let (headers, result) = connect_cached(url, connection)?;
+    match result {
         Ok(socket) => Ok(socket),
         Err(tungstenite::Error::Http(response)) if response.status().as_u16() < 500 => {
             if response.status().as_u16() == 401 {
                 if headers.login
-                    && response
-                        .headers()
-                        .get("www-authenticate")
-                        .and_then(|value| value.to_str().ok())
-                        .is_some_and(|value| value.to_ascii_lowercase().contains("invalid_token"))
+                    && crate::oauth::is_invalid_token(response.status(), response.headers())
                 {
                     return Err(crate::oauth::expired_login_error());
                 }
@@ -307,6 +295,32 @@ fn first_connect(url: &str, connection: &Connection) -> Result<Socket> {
             .into())
         }
         Err(error) => Err(format!("cannot reach {}: {error}", host(url)?).into()),
+    }
+}
+
+fn connect_cached(
+    url: &str,
+    connection: &Connection,
+) -> Result<(
+    crate::oauth::AuthHeaders,
+    std::result::Result<Socket, tungstenite::Error>,
+)> {
+    let mut headers =
+        crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+    let mut refreshed = false;
+    loop {
+        let result = connect(url, &headers);
+        if !refreshed
+            && let Err(tungstenite::Error::Http(response)) = &result
+            && crate::oauth::is_invalid_token(response.status(), response.headers())
+            && headers.invalidate()?
+        {
+            refreshed = true;
+            headers =
+                crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+            continue;
+        }
+        return Ok((headers, result));
     }
 }
 

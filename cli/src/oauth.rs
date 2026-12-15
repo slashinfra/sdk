@@ -13,6 +13,7 @@ use base64ct::{Base64, Encoding};
 use reqwest::StatusCode;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     io,
@@ -207,6 +208,78 @@ pub(super) fn update_credentials<T>(
     Ok(value)
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+struct KeyToken {
+    token: String,
+    expires_at: i64,
+}
+
+impl KeyToken {
+    fn valid(&self, now: i64) -> bool {
+        self.expires_at.saturating_sub(now) > REFRESH_MARGIN_SECONDS
+    }
+
+    fn fresh(access_token: String, expires_in: u64) -> Self {
+        Self {
+            token: access_token,
+            expires_at: now_seconds().saturating_add(i64::try_from(expires_in).unwrap_or(i64::MAX)),
+        }
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct KeyTokenEntry {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery: Option<Discovery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access: Option<KeyToken>,
+    resources: BTreeMap<String, KeyToken>,
+}
+
+fn key_tokens_path() -> Result<PathBuf> {
+    Ok(config_directory()?.join("key-tokens.json"))
+}
+
+fn read_key_tokens_file() -> Result<BTreeMap<String, KeyTokenEntry>> {
+    let path = key_tokens_path()?;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(error.into()),
+    };
+    serde_json::from_str(&text).map_err(|error| {
+        format!(
+            "key token cache {} is not valid JSON ({error}); remove it",
+            path.display()
+        )
+        .into()
+    })
+}
+
+fn update_key_tokens<T>(
+    cache_key: &str,
+    change: impl FnOnce(&mut KeyTokenEntry) -> Result<T>,
+) -> Result<T> {
+    let _lock = lock_credentials()?;
+    let mut entries = read_key_tokens_file()?;
+    let entry = entries.entry(cache_key.to_owned()).or_default();
+    let value = change(entry)?;
+    write_private_json(&key_tokens_path()?, &entries)?;
+    Ok(value)
+}
+
+fn key_cache_key(client_id: &str) -> String {
+    let digest = Sha256::digest(client_id.as_bytes());
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        for nibble in [byte >> 4, byte & 0x0f] {
+            hex.push(char::from_digit(u32::from(nibble), 16).unwrap_or('0'));
+        }
+    }
+    hex
+}
+
 #[derive(Debug, Deserialize)]
 struct ProtectedResourceDocument {
     resource: String,
@@ -225,11 +298,15 @@ struct AuthorizationServerMetadata {
 }
 
 /// The endpoints discovered through the API (RFC 9728) and the authorization server (RFC 8414).
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Discovery {
     pub(super) resource: String,
+    #[serde(default)]
     pub(super) issuer: String,
     pub(super) token_endpoint: String,
+    #[serde(default)]
     pub(super) revocation_endpoint: Option<String>,
+    #[serde(default)]
     pub(super) device_authorization_endpoint: String,
 }
 
@@ -688,12 +765,44 @@ pub(super) fn fetch_identity(client: &Client, api_base: &str, access_token: &str
 pub(super) struct AuthHeaders {
     pub(super) authorization: String,
     pub(super) login: bool,
+    cached: Option<CachedAuthorization>,
+}
+
+#[derive(Clone)]
+enum CachedAuthorization {
+    ApiKeyAccess,
+    ApiKeyResource(String),
 }
 
 impl AuthHeaders {
     pub(super) fn apply(&self, builder: RequestBuilder) -> RequestBuilder {
         builder.header("authorization", self.authorization.as_str())
     }
+
+    pub(super) fn invalidate(&self) -> Result<bool> {
+        let Some(cached) = &self.cached else {
+            return Ok(false);
+        };
+        with_session(|session| match (&mut session.source, cached) {
+            (Source::ApiKey(state), CachedAuthorization::ApiKeyAccess) => {
+                state.invalidate(None)?;
+                Ok(true)
+            }
+            (Source::ApiKey(state), CachedAuthorization::ApiKeyResource(resource)) => {
+                state.invalidate(Some(resource))?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        })
+    }
+}
+
+pub(super) fn is_invalid_token(status: StatusCode, headers: &reqwest::header::HeaderMap) -> bool {
+    status == StatusCode::UNAUTHORIZED
+        && headers
+            .get(reqwest::header::WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.to_ascii_lowercase().contains("invalid_token"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -724,9 +833,10 @@ impl CachedToken {
 struct ApiKeyState {
     client_id: String,
     secret: String,
+    cache_key: String,
     discovery: Option<Discovery>,
-    api: Option<CachedToken>,
-    resources: BTreeMap<String, CachedToken>,
+    access: Option<KeyToken>,
+    resources: BTreeMap<String, KeyToken>,
 }
 
 struct WorkloadState {
@@ -792,59 +902,92 @@ impl ApiKeyState {
                 None,
             ));
         };
+        let cache_key = key_cache_key(client_id);
+        let mut entries = read_key_tokens_file()?;
+        let entry = entries.remove(&cache_key).unwrap_or_default();
         Ok(Self {
             client_id: client_id.to_owned(),
             secret: secret.to_owned(),
-            discovery: None,
-            api: None,
-            resources: BTreeMap::new(),
+            cache_key,
+            discovery: entry.discovery,
+            access: entry.access,
+            resources: entry.resources,
         })
     }
 
-    fn discovery(&mut self, client: &Client) -> Result<&Discovery> {
-        if self.discovery.is_none() {
-            let base = crate::client::api_base()?;
-            self.discovery = Some(discover(client, &base)?);
+    fn discovery(&mut self, client: &Client) -> Result<Discovery> {
+        if let Some(discovery) = &self.discovery {
+            return Ok(discovery.clone());
         }
-        self.discovery
-            .as_ref()
-            .ok_or_else(|| "the authorization server discovery is missing; check SI_API_URL".into())
+        let base = crate::client::api_base()?;
+        let cache_key = self.cache_key.clone();
+        let discovery = update_key_tokens(&cache_key, |entry| {
+            if let Some(discovery) = &entry.discovery {
+                return Ok(discovery.clone());
+            }
+            let discovery = discover(client, &base)?;
+            entry.discovery = Some(discovery.clone());
+            Ok(discovery)
+        })?;
+        self.discovery = Some(discovery.clone());
+        Ok(discovery)
     }
 
-    fn api_token(&mut self, client: &Client, discovery: &Discovery, now: i64) -> Result<String> {
-        if let Some(cached) = &self.api
-            && cached.valid(now)
+    fn access(&mut self, client: &Client, now: i64) -> Result<(Discovery, String)> {
+        if let (Some(discovery), Some(access)) = (&self.discovery, &self.access)
+            && access.valid(now)
         {
             timing::cached_token();
-            return Ok(cached.access_token.clone());
+            return Ok((discovery.clone(), access.token.clone()));
         }
-        let answer = client_credentials_token(
-            client,
-            &discovery.token_endpoint,
-            &self.client_id,
-            &self.secret,
-            &discovery.resource,
-        )?;
-        let tokens = answer.map_err(|failure| {
-            crate::failure(
-                format!(
-                    "SI_API_KEY was refused ({}); create a new key in the console",
-                    failure.describe()
-                ),
-                3,
-                None,
-            )
+        let base = crate::client::api_base()?;
+        let client_id = self.client_id.clone();
+        let secret = self.secret.clone();
+        let cache_key = self.cache_key.clone();
+        let (entry, served) = update_key_tokens(&cache_key, |entry| {
+            if entry.discovery.is_some()
+                && let Some(access) = &entry.access
+                && access.valid(now)
+            {
+                return Ok((entry.clone(), true));
+            }
+            let discovery = discover(client, &base)?;
+            let answer = client_credentials_token(
+                client,
+                &discovery.token_endpoint,
+                &client_id,
+                &secret,
+                &discovery.resource,
+            )?;
+            let tokens = answer.map_err(|failure| {
+                crate::failure(
+                    format!(
+                        "SI_API_KEY was refused ({}); create a new key in the console",
+                        failure.describe()
+                    ),
+                    3,
+                    None,
+                )
+            })?;
+            entry.discovery = Some(discovery);
+            entry.access = Some(KeyToken::fresh(tokens.access_token, tokens.expires_in));
+            Ok((entry.clone(), false))
         })?;
-        let cached = CachedToken::fresh(tokens.access_token, tokens.expires_in);
-        let token = cached.access_token.clone();
-        self.api = Some(cached);
-        Ok(token)
+        if served {
+            timing::cached_token();
+        }
+        self.discovery = entry.discovery;
+        self.access = entry.access;
+        self.resources = entry.resources;
+        match (self.discovery.as_ref(), self.access.as_ref()) {
+            (Some(discovery), Some(access)) => Ok((discovery.clone(), access.token.clone())),
+            _ => Err("the API key token cache is missing a token; retry the command".into()),
+        }
     }
 
     fn token(&mut self, client: &Client, resource: Option<&str>) -> Result<String> {
-        let discovery = self.discovery(client)?.clone_for_state();
         let now = now_seconds();
-        let api = self.api_token(client, &discovery, now)?;
+        let (discovery, api) = self.access(client, now)?;
         let Some(resource) = resource else {
             return Ok(api);
         };
@@ -852,31 +995,74 @@ impl ApiKeyState {
             && cached.valid(now)
         {
             timing::cached_token();
-            return Ok(cached.access_token.clone());
+            return Ok(cached.token.clone());
         }
-        let answer = exchange_api_key_token(
-            client,
-            &discovery.token_endpoint,
-            &self.client_id,
-            &self.secret,
-            &api,
-            resource,
-            None,
-        )?;
-        let tokens = answer.map_err(|failure| {
-            crate::failure(
-                format!(
-                    "the authorization server refused the SVM token exchange ({}); run si login or check the key",
-                    failure.describe()
-                ),
-                3,
+        let resource = resource.to_owned();
+        let client_id = self.client_id.clone();
+        let secret = self.secret.clone();
+        let cache_key = self.cache_key.clone();
+        let (entry, served) = update_key_tokens(&cache_key, |entry| {
+            if let Some(cached) = entry.resources.get(&resource)
+                && cached.valid(now)
+            {
+                return Ok((entry.clone(), true));
+            }
+            let answer = exchange_api_key_token(
+                client,
+                &discovery.token_endpoint,
+                &client_id,
+                &secret,
+                &api,
+                &resource,
                 None,
-            )
+            )?;
+            let tokens = answer.map_err(|failure| {
+                crate::failure(
+                    format!(
+                        "the authorization server refused the SVM token exchange ({}); run si login or check the key",
+                        failure.describe()
+                    ),
+                    3,
+                    None,
+                )
+            })?;
+            entry.resources.insert(
+                resource.clone(),
+                KeyToken::fresh(tokens.access_token, tokens.expires_in),
+            );
+            Ok((entry.clone(), false))
         })?;
-        let cached = CachedToken::fresh(tokens.access_token, tokens.expires_in);
-        let token = cached.access_token.clone();
-        self.resources.insert(resource.to_owned(), cached);
-        Ok(token)
+        if served {
+            timing::cached_token();
+        }
+        self.discovery = entry.discovery;
+        self.access = entry.access;
+        self.resources = entry.resources;
+        self.resources
+            .get(&resource)
+            .map(|cached| cached.token.clone())
+            .ok_or_else(|| {
+                "the API key token cache is missing the SVM token; retry the command".into()
+            })
+    }
+
+    fn invalidate(&mut self, resource: Option<&str>) -> Result<()> {
+        let cache_key = self.cache_key.clone();
+        if let Some(resource) = resource {
+            self.resources.remove(resource);
+            let resource = resource.to_owned();
+            update_key_tokens(&cache_key, |entry| {
+                entry.resources.remove(&resource);
+                Ok(())
+            })?;
+        } else {
+            self.access = None;
+            update_key_tokens(&cache_key, |entry| {
+                entry.access = None;
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     fn grant_token(
@@ -885,9 +1071,8 @@ impl ApiKeyState {
         resource: &str,
         authorization_details: &str,
     ) -> Result<TokenResponse> {
-        let discovery = self.discovery(client)?.clone_for_state();
         let now = now_seconds();
-        let api = self.api_token(client, &discovery, now)?;
+        let (discovery, api) = self.access(client, now)?;
         let answer = exchange_api_key_token(
             client,
             &discovery.token_endpoint,
@@ -910,18 +1095,6 @@ impl ApiKeyState {
     }
 }
 
-impl Discovery {
-    fn clone_for_state(&self) -> Discovery {
-        Discovery {
-            resource: self.resource.clone(),
-            issuer: self.issuer.clone(),
-            token_endpoint: self.token_endpoint.clone(),
-            revocation_endpoint: self.revocation_endpoint.clone(),
-            device_authorization_endpoint: self.device_authorization_endpoint.clone(),
-        }
-    }
-}
-
 impl WorkloadState {
     fn discovery(&mut self, client: &Client) -> Result<Discovery> {
         if self.discovery.is_none() {
@@ -929,8 +1102,7 @@ impl WorkloadState {
             self.discovery = Some(discover(client, &base)?);
         }
         self.discovery
-            .as_ref()
-            .map(Discovery::clone_for_state)
+            .clone()
             .ok_or_else(|| "the authorization server discovery is missing; check SI_API_URL".into())
     }
 
@@ -1252,7 +1424,7 @@ pub(super) fn revoke_grant(client: &Client, token: &str) -> Result<()> {
             grant_revoke_response(response)
         }
         Source::ApiKey(state) => {
-            let discovery = state.discovery(client)?.clone_for_state();
+            let discovery = state.discovery(client)?;
             let endpoint = discovery
                 .revocation_endpoint
                 .ok_or("the authorization server publishes no revocation endpoint")?;
@@ -1299,13 +1471,19 @@ pub(super) fn auth_headers(client: &Client, svm_resource: Option<&str>) -> Resul
             Ok(AuthHeaders {
                 authorization: format!("Bearer {token}"),
                 login: true,
+                cached: None,
             })
         }
         Source::ApiKey(state) => {
             let token = state.token(client, svm_resource)?;
+            let cached = match svm_resource {
+                Some(resource) => CachedAuthorization::ApiKeyResource(resource.to_owned()),
+                None => CachedAuthorization::ApiKeyAccess,
+            };
             Ok(AuthHeaders {
                 authorization: format!("Bearer {token}"),
                 login: false,
+                cached: Some(cached),
             })
         }
         Source::Workload(state) => {
@@ -1313,6 +1491,7 @@ pub(super) fn auth_headers(client: &Client, svm_resource: Option<&str>) -> Resul
             Ok(AuthHeaders {
                 authorization: format!("Bearer {token}"),
                 login: false,
+                cached: None,
             })
         }
     })

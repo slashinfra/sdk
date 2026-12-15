@@ -277,38 +277,48 @@ fn pipe(
     mut output: impl Write,
     stopped: &AtomicBool,
 ) -> Result<()> {
-    let headers =
-        crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
-    let mut request = url.into_client_request()?;
-    request
-        .headers_mut()
-        .insert("user-agent", crate::client::user_agent().parse()?);
-    let authorization: tungstenite::http::HeaderValue = headers.authorization.parse()?;
-    // The SVM host reads `authorization`; `x-si-authorization` is the forward route's own key header.
-    request
-        .headers_mut()
-        .insert("authorization", authorization.clone());
-    request
-        .headers_mut()
-        .insert("x-si-authorization", authorization);
-    if let Some(value) = crate::timing::diag()? {
-        request.headers_mut().insert("x-si-diag", value.parse()?);
-    }
     let started = crate::timing::started();
-    let (mut socket, _) = tungstenite::connect(request).map_err(|error| {
-        if headers.login
-            && let tungstenite::Error::Http(response) = &error
-            && response.status().as_u16() == 401
-            && response
-                .headers()
-                .get("www-authenticate")
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(|value| value.to_ascii_lowercase().contains("invalid_token"))
-        {
-            return crate::oauth::expired_login_error();
+    let mut refreshed = false;
+    let mut socket = loop {
+        let headers =
+            crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+        let mut request = url.into_client_request()?;
+        request
+            .headers_mut()
+            .insert("user-agent", crate::client::user_agent().parse()?);
+        let authorization: tungstenite::http::HeaderValue = headers.authorization.parse()?;
+        // The SVM host reads `authorization`; `x-si-authorization` is the forward route's own key header.
+        request
+            .headers_mut()
+            .insert("authorization", authorization.clone());
+        request
+            .headers_mut()
+            .insert("x-si-authorization", authorization);
+        if let Some(value) = crate::timing::diag()? {
+            request.headers_mut().insert("x-si-diag", value.parse()?);
         }
-        refused(error)
-    })?;
+        match tungstenite::connect(request) {
+            Ok((socket, _)) => break socket,
+            Err(error) => {
+                if !refreshed
+                    && let tungstenite::Error::Http(response) = &error
+                    && crate::oauth::is_invalid_token(response.status(), response.headers())
+                    && headers.invalidate()?
+                {
+                    refreshed = true;
+                    continue;
+                }
+                if headers.login
+                    && let tungstenite::Error::Http(response) = &error
+                    && response.status().as_u16() == 401
+                    && crate::oauth::is_invalid_token(response.status(), response.headers())
+                {
+                    return Err(crate::oauth::expired_login_error());
+                }
+                return Err(refused(error));
+            }
+        }
+    };
     if let Some(started) = started {
         let host = url::Url::parse(url)
             .ok()

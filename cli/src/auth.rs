@@ -501,14 +501,7 @@ pub(super) fn check_login_response(
     headers: &oauth::AuthHeaders,
     response: Response,
 ) -> Result<Response> {
-    if headers.login
-        && response.status() == StatusCode::UNAUTHORIZED
-        && response
-            .headers()
-            .get(reqwest::header::WWW_AUTHENTICATE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.to_ascii_lowercase().contains("invalid_token"))
-    {
+    if headers.login && oauth::is_invalid_token(response.status(), response.headers()) {
         return Err(oauth::expired_login_error());
     }
     Ok(response)
@@ -523,7 +516,9 @@ pub(super) fn request(
     body: Option<&Value>,
 ) -> Result<Response> {
     let url = format!("{base}{path}");
-    for attempt in 1..=3 {
+    let mut token_refreshed = false;
+    let mut attempt = 1;
+    while attempt <= 3 {
         let headers = oauth::auth_headers(client, svm_resource)?;
         let request = headers.apply(client.request(method.clone(), &url));
         let response = if let Some(body) = body {
@@ -532,6 +527,13 @@ pub(super) fn request(
             request
         }
         .send()?;
+        if !token_refreshed
+            && oauth::is_invalid_token(response.status(), response.headers())
+            && headers.invalidate()?
+        {
+            token_refreshed = true;
+            continue;
+        }
         let response = check_login_response(&headers, response)?;
         if attempt == 3 || !matches!(response.status().as_u16(), 429 | 503) {
             return Ok(response);
@@ -546,6 +548,7 @@ pub(super) fn request(
             .transpose()?
             .unwrap_or(Duration::from_millis((attempt + 1) * 500));
         std::thread::sleep(delay);
+        attempt += 1;
     }
     Err("API request failed".into())
 }

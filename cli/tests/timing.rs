@@ -125,6 +125,85 @@ fn timing_emits_phases_request_and_exit_and_leaves_stdout_unchanged() -> Result<
 }
 
 #[test]
+fn cached_api_key_token_emits_cached_grant_and_local_resolve() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    ready_config(directory.path())?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        let path = req.path.split('?').next().unwrap_or(req.path.as_str());
+        match (req.method.as_str(), path) {
+            ("POST", "/oauth2/token") => {
+                let form = req.form();
+                let token =
+                    if form.get("grant_type").map(String::as_str) == Some("client_credentials") {
+                        "key-token"
+                    } else {
+                        "key-svm-token"
+                    };
+                Reply::json(
+                    200,
+                    json!({"access_token": token, "token_type": "Bearer", "expires_in": 900}),
+                )
+            }
+            ("POST", "/usr/bin/env") => Reply::empty(200).with_header("x-exit-code", "0"),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let envs = [
+        ("SI_API_KEY", KEY),
+        ("SI_TEST_SVM_ORIGIN", server.base.as_str()),
+    ];
+    let first = run_si(
+        directory.path(),
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &envs,
+    )?;
+    assert_eq!(first.status.code(), Some(0));
+    let timed = run_si(
+        directory.path(),
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[
+            ("SI_API_KEY", KEY),
+            ("SI_TEST_SVM_ORIGIN", server.base.as_str()),
+            ("SI_TIMING", "1"),
+        ],
+    )?;
+    assert_eq!(
+        timed.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&timed.stderr)
+    );
+    let events: Vec<Value> = String::from_utf8(timed.stderr)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<std::result::Result<_, _>>()?;
+    assert!(
+        events
+            .iter()
+            .any(|event| { event["si_timing"] == "resolve" && event["source"] == "local" })
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| { event["si_timing"] == "token" && event["grant"] == "cached" })
+    );
+    assert!(
+        !events.iter().any(|event| event["si_timing"] == "discovery"),
+        "{events:?}"
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
 fn diag_header_reaches_every_api_auth_and_machine_request() -> Result<()> {
     let directory = tempfile::tempdir()?;
     ready_config(directory.path())?;

@@ -211,19 +211,29 @@ pub(super) fn follow_log(connection: &Connection, number: u64) -> Result<u8> {
 
 fn append_log(connection: &Connection, number: u64, offset: &mut u64) -> Result<()> {
     let url = format!("{}/var/log/jobs/{number}.log", connection.base);
-    let headers =
-        crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
-    let response = headers
-        .apply(connection.client.get(&url))
-        .header("range", format!("bytes={offset}-"))
-        .send()?;
-    let response = crate::auth::check_login_response(&headers, response)?;
-    if response.status().as_u16() == 416 {
+    let mut refreshed = false;
+    loop {
+        let headers =
+            crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
+        let response = headers
+            .apply(connection.client.get(&url))
+            .header("range", format!("bytes={offset}-"))
+            .send()?;
+        if !refreshed
+            && crate::oauth::is_invalid_token(response.status(), response.headers())
+            && headers.invalidate()?
+        {
+            refreshed = true;
+            continue;
+        }
+        let response = crate::auth::check_login_response(&headers, response)?;
+        if response.status().as_u16() == 416 {
+            return Ok(());
+        }
+        let mut response = connection.checked_response(response, "run si job ls")?;
+        let mut output = io::stdout().lock();
+        *offset += io::copy(&mut response, &mut output)?;
+        output.flush()?;
         return Ok(());
     }
-    let mut response = connection.checked_response(response, "run si job ls")?;
-    let mut output = io::stdout().lock();
-    *offset += io::copy(&mut response, &mut output)?;
-    output.flush()?;
-    Ok(())
 }

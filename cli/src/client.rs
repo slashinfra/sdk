@@ -246,6 +246,7 @@ impl Connection {
         self.dispatch(method, path, body, true)
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     fn dispatch(
         &self,
         method: Method,
@@ -254,22 +255,32 @@ impl Connection {
         accept_json: bool,
     ) -> Result<Response> {
         let url = format!("{}{path}", self.base);
-        let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
-        let request = headers
-            .apply(self.client.request(method, url))
-            .header("content-type", "application/octet-stream")
-            .body(body);
-        let response = if accept_json {
-            request.header("accept", "application/json")
-        } else {
-            request
+        let mut refreshed = false;
+        loop {
+            let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
+            let request = headers
+                .apply(self.client.request(method.clone(), &url))
+                .header("content-type", "application/octet-stream")
+                .body(body.clone());
+            let response = if accept_json {
+                request.header("accept", "application/json")
+            } else {
+                request
+            }
+            .send()?;
+            if !refreshed
+                && crate::oauth::is_invalid_token(response.status(), response.headers())
+                && headers.invalidate()?
+            {
+                refreshed = true;
+                continue;
+            }
+            let response = crate::auth::check_login_response(&headers, response)?;
+            if !self.svm.is_empty() && is_svm_not_found(&response) {
+                return Err(crate::auth::svm_not_found(&self.svm));
+            }
+            return Ok(response);
         }
-        .send()?;
-        let response = crate::auth::check_login_response(&headers, response)?;
-        if !self.svm.is_empty() && is_svm_not_found(&response) {
-            return Err(crate::auth::svm_not_found(&self.svm));
-        }
-        Ok(response)
     }
 
     pub(super) fn checked(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
@@ -296,14 +307,25 @@ impl Connection {
     }
 
     /// An API request with a JSON body and the matching content type, without the status check.
+    #[allow(clippy::needless_pass_by_value)]
     pub(super) fn send_json(&self, method: Method, path: &str, body: &Value) -> Result<Response> {
         let url = format!("{}{path}", self.base);
-        let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
-        let response = headers
-            .apply(self.client.request(method, url))
-            .json(body)
-            .send()?;
-        crate::auth::check_login_response(&headers, response)
+        let mut refreshed = false;
+        loop {
+            let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
+            let response = headers
+                .apply(self.client.request(method.clone(), &url))
+                .json(body)
+                .send()?;
+            if !refreshed
+                && crate::oauth::is_invalid_token(response.status(), response.headers())
+                && headers.invalidate()?
+            {
+                refreshed = true;
+                continue;
+            }
+            return crate::auth::check_login_response(&headers, response);
+        }
     }
 
     /// An API request with a JSON body and the matching content type.
