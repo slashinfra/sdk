@@ -34,7 +34,13 @@ pub(super) fn open(
         query(arguments, None, None, &[])
     );
     let name = svm.unwrap_or(&id);
-    match run_session(&url, &connection, SessionMode::Plain(program), keep_awake)? {
+    match run_session(
+        &url,
+        &url,
+        &connection,
+        SessionMode::Plain(program),
+        keep_awake,
+    )? {
         End::Finished(code) => Ok(code),
         End::Interrupted => Ok(130),
         End::Stopped => Ok(1),
@@ -63,8 +69,9 @@ pub(super) fn shell(
     let (connection, _) = Connection::svm_target(svm, project)?;
     let reference = connection.svm.clone();
     let Some(name) = name else {
-        let name = create_shell(&connection)?;
+        let name = generated_name();
         let end = match run_session(
+            &create_attach_url(&connection.base, &name),
             &attach_url(&connection.base, &name),
             &connection,
             SessionMode::Persistent,
@@ -81,12 +88,8 @@ pub(super) fn shell(
         return finish_generated(&connection, &name, &reference, end);
     };
     let generated = is_generated_shell(&connection, name)?;
-    let end = run_session(
-        &attach_url(&connection.base, name),
-        &connection,
-        SessionMode::Persistent,
-        keep_awake,
-    )?;
+    let url = attach_url(&connection.base, name);
+    let end = run_session(&url, &url, &connection, SessionMode::Persistent, keep_awake)?;
     if generated {
         finish_generated(&connection, name, &reference, end)
     } else {
@@ -99,12 +102,8 @@ pub(super) fn attach(svm: Option<&str>, name: &str, project: Option<&str>) -> Re
     require_terminal()?;
     let (connection, _) = Connection::svm_target(svm, project)?;
     let reference = connection.svm.clone();
-    let end = run_session(
-        &attach_url(&connection.base, name),
-        &connection,
-        SessionMode::Persistent,
-        false,
-    )?;
+    let url = attach_url(&connection.base, name);
+    let end = run_session(&url, &url, &connection, SessionMode::Persistent, false)?;
     match end {
         End::Finished(code) => Ok(code),
         End::Interrupted => Ok(130),
@@ -259,34 +258,14 @@ fn is_generated_shell(connection: &Connection, name: &str) -> Result<bool> {
             .is_some_and(|origin| origin == "si-shell"))
 }
 
-/// Starts the login-shell terminal of a generated name, labelled so the reaper ends it after an hour without a viewer.
-fn create_shell(connection: &Connection) -> Result<String> {
-    let mut last = String::new();
-    for _ in 0..5 {
-        let name = generated_name();
-        let arguments = words(&["new", "--name", &name, "--label", "origin=si-shell"]);
-        let (code, output) = guest::run(connection, TERMINAL_PATH, &arguments)?;
-        if code == 0 {
-            let answer: Value = serde_json::from_str(&output)?;
-            return Ok(answer
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or(&name)
-                .to_owned());
-        }
-        last = output;
-    }
-    Err(format!("cannot start a terminal: {}", last.trim()).into())
-}
-
-/// `shell-` and four of `a-z0-9`; a collision with a live or finished terminal retries with another name.
+/// `shell-` and six of `a-z0-9`; a collision with a live or finished terminal is a guest refusal.
 fn generated_name() -> String {
     let entropy = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
     let digest = Sha256::digest(format!("{entropy}:{}", std::process::id()).as_bytes());
     let mut suffix = String::new();
-    for byte in digest.iter().take(4) {
+    for byte in digest.iter().take(6) {
         let digit = u32::from(*byte) % 36;
         if let Some(character) = char::from_digit(digit, 36) {
             suffix.push(character);
@@ -351,6 +330,15 @@ fn still_running(reference: &str, name: &str) {
     eprintln!(
         "terminal {name} is still running on {reference}; si shell {reference} --name {name} resumes it"
     );
+}
+
+fn create_attach_url(base: &str, name: &str) -> String {
+    format!(
+        "{}/bin/terminal?name={}&create=1&label={}",
+        websocket_base(base),
+        encode(name),
+        encode("origin=si-shell")
+    )
 }
 
 fn attach_url(base: &str, name: &str) -> String {

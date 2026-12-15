@@ -94,12 +94,14 @@ class TerminalShellMixin:
         _, slave, before, child = self.shell_pty(origin, None, [], program=False)
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 0, error)
-        created = self.shell_terminal_args(server, 'new')
-        self.assertEqual(len(created), 1)
-        name = created[0][2]
-        self.assertRegex(name, r'^shell-[a-z0-9]{4}$')
-        self.assertEqual(created[0], ['new','--name',name,'--label','origin=si-shell'])
-        self.assertEqual(server.paths, ['/bin/terminal?name=' + name])
+        self.assertEqual(len(server.paths), 1)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)
+        name = query['name'][0]
+        self.assertRegex(name, r'^shell-[a-z0-9]{6}$')
+        self.assertEqual(query['create'], ['1'])
+        self.assertEqual(query['label'], ['origin=si-shell'])
+        self.assertEqual(server.paths[0], '/bin/terminal?name=' + name + '&create=1&label=origin%3Dsi-shell')
+        self.assertEqual([args for _,_,args,_ in server.requests if args[:1] == ['new']], [])
         self.assertEqual([args[0] for args in self.shell_terminal_args(server, 'kill') + self.shell_terminal_args(server, 'rm')],
                          ['kill','rm'])
         self.assertTrue(all(name in args for args in self.shell_terminal_args(server, 'kill') + self.shell_terminal_args(server, 'rm')))
@@ -107,19 +109,23 @@ class TerminalShellMixin:
 
     def test_shell_generated_name_creates_without_listing(self):
         server, origin = self.shell_server()
-        calls = []
+        during = []
         def websocket(connection):
             read_frame(connection)
-            calls.extend(args for _, path, args, _ in server.requests if path.startswith(TERMINAL_PATH))
+            during.extend((path, args) for _, path, args, _ in server.requests if path.startswith(TERMINAL_PATH))
             connection.sendall(frame(8, struct.pack('!H', 1000)))
         server.on_websocket = websocket
         _, _, _, child = self.shell_pty(origin, None, [], program=False)
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 0, error)
-        self.assertEqual(len(calls), 1, calls)
-        self.assertEqual(calls[0][:1], ['new'])
-        self.assertRegex(calls[0][2], r'^shell-[a-z0-9]{4}$')
-        self.assertEqual(calls[0], ['new','--name',calls[0][2],'--label','origin=si-shell'])
+        self.assertEqual(during, [])
+        self.assertEqual(len(server.paths), 1, server.paths)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)
+        name = query['name'][0]
+        self.assertRegex(name, r'^shell-[a-z0-9]{6}$')
+        self.assertEqual(query['create'], ['1'])
+        self.assertEqual(query['label'], ['origin=si-shell'])
+        self.assertEqual(server.paths[0], '/bin/terminal?name=' + name + '&create=1&label=origin%3Dsi-shell')
 
     def test_shell_failed_first_connect_removes_the_generated_terminal(self):
         server, origin = self.shell_server()
@@ -129,10 +135,10 @@ class TerminalShellMixin:
         self.assertEqual(child.returncode, 3, error)
         self.assertEqual(error, b'not logged in or the key was revoked; run si login\n')
         calls = [args for _, path, args, _ in server.requests if path.startswith(TERMINAL_PATH)]
-        self.assertEqual(len(calls), 3, calls)
-        name = calls[0][2]
-        self.assertRegex(name, r'^shell-[a-z0-9]{4}$')
-        self.assertEqual(calls, [['new','--name',name,'--label','origin=si-shell'],['kill',name],['rm',name]])
+        self.assertEqual(len(calls), 2, calls)
+        name = calls[0][1]
+        self.assertRegex(name, r'^shell-[a-z0-9]{6}$')
+        self.assertEqual(calls, [['kill',name],['rm',name]])
 
     def test_shell_persistent_reconnect_reattaches(self):
         server, origin = self.shell_server()
@@ -149,10 +155,12 @@ class TerminalShellMixin:
         _, _, _, child = self.shell_pty(origin, None, [], program=False)
         _, error = child.communicate(timeout=12)
         self.assertEqual(child.returncode, 0, error)
-        created = self.shell_terminal_args(server, 'new')
-        name = created[0][2]
-        self.assertEqual(server.paths, ['/bin/terminal?name=' + name, '/bin/terminal?name=' + name])
-        self.assertEqual(self.shell_terminal_args(server, 'new'), created)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)
+        name = query['name'][0]
+        self.assertRegex(name, r'^shell-[a-z0-9]{6}$')
+        self.assertEqual(server.paths, ['/bin/terminal?name=' + name + '&create=1&label=origin%3Dsi-shell',
+                                        '/bin/terminal?name=' + name])
+        self.assertEqual([args for _,_,args,_ in server.requests if args[:1] == ['new']], [])
 
     def test_shell_persistent_named_terminals(self):
         for terminal, name, cleaned in [
@@ -197,7 +205,7 @@ class TerminalShellMixin:
         _, _, _, child = self.shell_pty(origin, {'SI_TEST_RECONNECT_GIVE_UP_S':'1'}, [], program=False)
         _, error = child.communicate(timeout=12)
         self.assertEqual(child.returncode, 75, error)
-        name = self.shell_terminal_args(server, 'new')[0][2]
+        name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
         self.assertIn(('terminal ' + name + ' is still running on ' + ID + '; si shell ' + ID + ' --name ' + name + ' resumes it').encode(), error)
         self.assertEqual(self.shell_terminal_args(server, 'kill'), [])
         self.assertEqual(self.shell_terminal_args(server, 'rm'), [])
@@ -233,6 +241,6 @@ class TerminalShellMixin:
                     if not chunk: break
                     error += chunk
                 self.assertEqual(child.returncode, code, error)
-                name = self.shell_terminal_args(server, 'new')[0][2]
+                name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
                 self.assertEqual([args for args in self.shell_terminal_args(server, 'kill')], [['kill',name]])
                 self.assertEqual([args for args in self.shell_terminal_args(server, 'rm')], [['rm',name]])

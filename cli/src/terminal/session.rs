@@ -35,6 +35,7 @@ pub(super) enum SessionMode<'a> {
 
 pub(super) fn run_session(
     url: &str,
+    reconnect_url: &str,
     connection: &Connection,
     mode: SessionMode<'_>,
     keep_awake: bool,
@@ -52,7 +53,15 @@ pub(super) fn run_session(
     } else {
         None
     };
-    let result = session(url, connection, mode, &stopped, &resized, presence);
+    let result = session(
+        url,
+        reconnect_url,
+        connection,
+        mode,
+        &stopped,
+        &resized,
+        presence,
+    );
     for signal in signals {
         signal_hook::low_level::unregister(signal);
     }
@@ -61,6 +70,7 @@ pub(super) fn run_session(
 
 fn session(
     url: &str,
+    reconnect_url: &str,
     connection: &Connection,
     mode: SessionMode<'_>,
     stopped: &AtomicBool,
@@ -143,7 +153,7 @@ fn session(
             status("connection lost, reconnecting (Ctrl+C to quit)")?;
             let headers =
                 crate::oauth::auth_headers(&connection.client, connection.svm_resource.as_deref())?;
-            match connect(url, &headers) {
+            match connect(reconnect_url, &headers) {
                 Ok(mut reconnected) => {
                     set_timeouts(&mut reconnected)?;
                     if interrupted(&receiver, &mut pending)? {
