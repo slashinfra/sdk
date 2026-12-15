@@ -1,5 +1,16 @@
 # CLI changelog
 
+## [0.5.0](https://github.com/slashinfra/sdk/compare/cli-v0.4.0...cli-v0.5.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* initial public release
+
+### Features
+
+* initial public release ([92a2bb9](https://github.com/slashinfra/sdk/commit/92a2bb9801e7dfac7dc3b58b3fa41c13b041e681))
+
 ## 0.4.0
 
 First public release.
