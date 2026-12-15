@@ -1,5 +1,10 @@
-use crate::{Result, client::user_agent, environment::environment, json::write_json};
-use reqwest::blocking::Client;
+use crate::{
+    Result,
+    client::user_agent,
+    environment::environment,
+    json::write_json,
+    timing::{Client, Response},
+};
 use semver::Version;
 use serde::Deserialize;
 use serde_json::json;
@@ -46,12 +51,14 @@ pub(super) fn run(as_json: bool) -> Result<u8> {
     fs::create_dir(&lock_path).map_err(|error| format!("cannot lock {}: {error}; if no install, update or uninstall is running, remove this empty lock directory; for a read-only install, reinstall with curl -fsSL https://slashinfra.com/install | sh", lock_path.display()))?;
     let _lock = Lock(lock_path);
     let origin = origin()?;
-    let client = Client::builder()
-        .timeout(Duration::from_secs(30))
-        .connect_timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(user_agent())
-        .build()?;
+    let client = Client::build(
+        reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(user_agent()),
+        false,
+    )?;
     let progress = Progress(!as_json && std::io::stderr().is_terminal());
     progress.show("checking for a new version")?;
     let version = latest(&client, &origin)?;
@@ -186,7 +193,7 @@ pub(super) fn latest(client: &Client, origin: &str) -> Result<Version> {
     )
 }
 
-fn redirect(response: &reqwest::blocking::Response) -> Result<&str> {
+fn redirect(response: &Response) -> Result<&str> {
     if !response.status().is_redirection() {
         return Err(format!("expected a GitHub redirect, got {}", response.status()).into());
     }

@@ -48,6 +48,7 @@ mod svc;
 mod svm;
 mod telemetry;
 mod terminal;
+mod timing;
 mod update;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -116,6 +117,13 @@ fn top_level_command(values: &[String]) -> Option<String> {
 }
 
 fn main() -> ExitCode {
+    timing::start();
+    let code = run();
+    timing::emit_exit(code);
+    ExitCode::from(code)
+}
+
+fn run() -> u8 {
     let started = Instant::now();
     completion::complete();
     let values: Vec<String> = std::env::args().skip(1).collect();
@@ -127,24 +135,24 @@ fn main() -> ExitCode {
             .all(|value| ["--json", "--version", "-V"].contains(&value.as_str()))
     {
         println!("{}", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
+        return 0;
     }
     if values == ["--build-info"] {
         println!(
             "{}",
             json!({"version":env!("CARGO_PKG_VERSION"),"source_commit":env!("SI_SOURCE_SHA"),"target":env!("SI_TARGET")})
         );
-        return ExitCode::SUCCESS;
+        return 0;
     }
     if values == ["--identity"] {
         println!("slashinfra-cli-v1");
-        return ExitCode::SUCCESS;
+        return 0;
     }
     if values == ["--background"] {
         if let Err(error) = background::run() {
             eprintln!("{error}");
         }
-        return ExitCode::SUCCESS;
+        return 0;
     }
     if values == ["--cli-schema"] {
         let mut command = Arguments::command();
@@ -154,16 +162,16 @@ fn main() -> ExitCode {
             && error.kind() != io::ErrorKind::BrokenPipe
         {
             eprintln!("{error}");
-            return ExitCode::FAILURE;
+            return 1;
         }
-        return ExitCode::SUCCESS;
+        return 0;
     }
     if help::requests_top_level_help(&values) {
         if let Err(error) = help::print_top_level_help(Arguments::command()) {
             eprintln!("{error}");
-            return ExitCode::FAILURE;
+            return 1;
         }
-        return ExitCode::SUCCESS;
+        return 0;
     }
     let matches = match Arguments::command().try_get_matches_from(std::env::args_os()) {
         Ok(matches) => matches,
@@ -171,9 +179,9 @@ fn main() -> ExitCode {
             if !error.use_stderr() {
                 if let Err(failure) = error.print() {
                     eprintln!("{failure}");
-                    return ExitCode::FAILURE;
+                    return 1;
                 }
-                return ExitCode::SUCCESS;
+                return 0;
             }
             let page = docs::cli_page(top_level_command(&values).as_deref());
             if values.iter().any(|value| value == "--json") {
@@ -181,14 +189,14 @@ fn main() -> ExitCode {
                     "{}",
                     json!({"error": error.to_string(), "code": null, "fix": null, "docs": page})
                 );
-                return ExitCode::from(2);
+                return 2;
             }
             if let Err(failure) = error.print() {
                 eprintln!("{failure}");
-                return ExitCode::FAILURE;
+                return 1;
             }
             eprintln!("  docs: {page}");
-            return ExitCode::from(2);
+            return 2;
         }
     };
     let mut arguments = match Arguments::from_arg_matches(&matches) {
@@ -197,7 +205,7 @@ fn main() -> ExitCode {
             if let Err(failure) = error.print() {
                 eprintln!("{failure}");
             }
-            return ExitCode::from(2);
+            return 2;
         }
     };
     let command = command_path(&matches);
@@ -341,7 +349,7 @@ fn main() -> ExitCode {
     if let Some(job) = &job {
         background::spawn_background(job);
     }
-    ExitCode::from(code)
+    code
 }
 
 /// The org commands and the module that runs each group.

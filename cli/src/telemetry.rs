@@ -6,8 +6,8 @@ use crate::{
     config::{Config, read_config, write_config},
     environment::environment,
     json::write_json,
+    timing::Client,
 };
-use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{
@@ -164,12 +164,14 @@ pub(super) fn deliver(event: &Event) {
 
 /// Sends one event synchronously, for `si feedback`, where the caller must know whether it arrived.
 pub(super) fn post(event: &str, properties: &Map<String, Value>, timeout: Duration) -> Result<()> {
-    let client = Client::builder()
-        .timeout(timeout)
-        .connect_timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(crate::client::user_agent())
-        .build()?;
+    let client = Client::build(
+        reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .connect_timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(crate::client::user_agent()),
+        false,
+    )?;
     let body = json!({
         "api_key": POSTHOG_KEY,
         "event": event,

@@ -45,6 +45,15 @@ pub(super) fn config_path() -> Result<PathBuf> {
 }
 
 pub(super) fn read_config() -> Result<Config> {
+    let started = crate::timing::started();
+    let result = read_config_file();
+    if let Some(started) = started {
+        crate::timing::emit("config", None, started, serde_json::json!({}));
+    }
+    result
+}
+
+fn read_config_file() -> Result<Config> {
     let path = config_path()?;
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,

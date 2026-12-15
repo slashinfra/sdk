@@ -291,6 +291,10 @@ fn pipe(
     request
         .headers_mut()
         .insert("x-si-authorization", authorization);
+    if let Some(value) = crate::timing::diag()? {
+        request.headers_mut().insert("x-si-diag", value.parse()?);
+    }
+    let started = crate::timing::started();
     let (mut socket, _) = tungstenite::connect(request).map_err(|error| {
         if headers.login
             && let tungstenite::Error::Http(response) = &error
@@ -305,6 +309,12 @@ fn pipe(
         }
         refused(error)
     })?;
+    if let Some(started) = started {
+        let host = url::Url::parse(url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
+        crate::timing::emit("websocket", host.as_deref(), started, json!({}));
+    }
     tune(&mut socket)?;
 
     let mut buffer = vec![0; 65536];

@@ -5,14 +5,12 @@ use crate::{
     Result,
     config::{Config, read_config},
     environment::{Environment, environment},
+    timing::{self, Client, Response},
     usage,
 };
 use clap_complete::engine::CompletionCandidate;
-use reqwest::{
-    Method,
-    blocking::{Client, Response},
-};
-use serde_json::Value;
+use reqwest::Method;
+use serde_json::{Value, json};
 use std::time::Duration;
 
 #[derive(Clone)]
@@ -54,12 +52,15 @@ impl Connection {
     pub(super) fn api(project: Option<&str>) -> Result<Self> {
         let config = read_config()?;
         let environment = environment()?;
-        Ok(Self {
-            client: Client::builder()
+        let client = Client::build(
+            reqwest::blocking::Client::builder()
                 .timeout(Duration::from_secs(35))
                 .redirect(reqwest::redirect::Policy::none())
-                .user_agent(user_agent())
-                .build()?,
+                .user_agent(user_agent()),
+            true,
+        )?;
+        Ok(Self {
+            client,
             base: api_base_from(&config, environment),
             svm_resource: None,
             default_svm: config.default_svm,
@@ -75,20 +76,42 @@ impl Connection {
 
     /// The API connection with the base of the resolved SVM host, and the SVM id.
     pub(super) fn svm_target(svm: Option<&str>, project: Option<&str>) -> Result<(Self, String)> {
-        let mut connection = Self::api(project)?;
-        let reference = connection.reference(svm)?;
-        let (id, url) = connection.resolve_record(&reference)?;
-        connection.named_svm = svm.map(String::from);
-        connection.svm = reference;
-        let test_origin = test_origin()?;
-        let svm_origin = match url {
-            Some(url) => svm_base(&url)?,
-            None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
-            None => connection.svm_base_from_api(&id)?,
-        };
-        connection.svm_resource = Some(svm_origin.clone());
-        connection.base = test_origin.unwrap_or(svm_origin);
-        Ok((connection, id))
+        let started = timing::started();
+        let mut control = false;
+        let result = (|| -> Result<(Self, String)> {
+            let mut connection = Self::api(project)?;
+            let reference = if svm.is_none() && connection.default_svm.is_empty() {
+                control = true;
+                connection.reference(svm)?
+            } else {
+                connection.reference(svm)?
+            };
+            let (id, url, looked_up) = connection.resolve_record(&reference)?;
+            control |= looked_up;
+            connection.named_svm = svm.map(String::from);
+            connection.svm = reference;
+            let test_origin = test_origin()?;
+            let svm_origin = match url {
+                Some(url) => svm_base(&url)?,
+                None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
+                None => {
+                    control = true;
+                    connection.svm_base_from_api(&id)?
+                }
+            };
+            connection.svm_resource = Some(svm_origin.clone());
+            connection.base = test_origin.unwrap_or(svm_origin);
+            Ok((connection, id))
+        })();
+        if let Some(started) = started {
+            timing::emit(
+                "resolve",
+                None,
+                started,
+                json!({ "source": if control { "control" } else { "local" } }),
+            );
+        }
+        result
     }
 
     /// The SVM reference the user named, the saved default, or the only SVM of the project.
@@ -120,16 +143,35 @@ impl Connection {
     }
 
     pub(super) fn resolve(&self, svm: &str) -> Result<String> {
-        Ok(self.resolve_record(svm)?.0)
+        let started = timing::started();
+        let result = self.resolve_record(svm);
+        let (id, _, looked_up) = match result {
+            Ok(record) => record,
+            Err(error) => {
+                if let Some(started) = started {
+                    timing::emit("resolve", None, started, json!({ "source": "control" }));
+                }
+                return Err(error);
+            }
+        };
+        if let Some(started) = started {
+            timing::emit(
+                "resolve",
+                None,
+                started,
+                json!({ "source": if looked_up { "control" } else { "local" } }),
+            );
+        }
+        Ok(id)
     }
 
-    /// The id of the SVM and the host of its `url` field; a bare id needs no lookup for the id itself.
-    fn resolve_record(&self, svm: &str) -> Result<(String, Option<String>)> {
+    /// The id of the SVM, the host of its `url` field and whether the API record was fetched; a bare id needs no lookup.
+    fn resolve_record(&self, svm: &str) -> Result<(String, Option<String>, bool)> {
         // `%h` of an SSH ProxyCommand is the SVM's host, `<id><suffix>.<domain>`: its first label starts with the id, so a full host
         // resolves without a lookup.
         let svm = svm_id_of_host(svm).unwrap_or(svm);
         if is_svm_id(svm) {
-            return Ok((svm.into(), None));
+            return Ok((svm.into(), None, false));
         }
         let body = self.record(svm)?;
         let id = body
@@ -138,7 +180,7 @@ impl Connection {
             .map(String::from)
             .ok_or_else(|| format!("the API did not name the id of SVM \"{svm}\"; run si ls"))?;
         let url = body.get("url").and_then(Value::as_str).map(String::from);
-        Ok((id, url))
+        Ok((id, url, true))
     }
 
     fn record(&self, svm: &str) -> Result<Value> {
@@ -155,16 +197,32 @@ impl Connection {
 
     /// The id and the host of an SVM as the API names them in its `url`: the host of a preview port is `<port>-<host>`.
     pub(super) fn svm_host(&self, svm: &str) -> Result<(String, String)> {
-        let (id, url) = self.resolve_record(svm)?;
-        let base = match url {
-            Some(url) => svm_base(&url)?,
-            None => self.svm_base_from_api(&id)?,
-        };
-        let host = url::Url::parse(&base)?
-            .host_str()
-            .ok_or("the API did not name the host of the SVM; run si ls")?
-            .to_owned();
-        Ok((id, host))
+        let started = timing::started();
+        let mut control = false;
+        let result = (|| -> Result<(String, String)> {
+            let (id, url, looked_up) = self.resolve_record(svm)?;
+            control |= looked_up;
+            let base = if let Some(url) = url {
+                svm_base(&url)?
+            } else {
+                control = true;
+                self.svm_base_from_api(&id)?
+            };
+            let host = url::Url::parse(&base)?
+                .host_str()
+                .ok_or("the API did not name the host of the SVM; run si ls")?
+                .to_owned();
+            Ok((id, host))
+        })();
+        if let Some(started) = started {
+            timing::emit(
+                "resolve",
+                None,
+                started,
+                json!({ "source": if control { "control" } else { "local" } }),
+            );
+        }
+        result
     }
 
     /// The base of `https://<host>/bin/bash` of the API record of a bare id.

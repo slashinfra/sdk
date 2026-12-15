@@ -7,14 +7,12 @@ use crate::{
     config::{config_directory, write_private_json},
     environment::environment,
     guest::SVM_IDENTITY_PATH,
+    timing::{self, Client, RequestBuilder, Response},
 };
 use base64ct::{Base64, Encoding};
-use reqwest::{
-    StatusCode,
-    blocking::{Client, RequestBuilder, Response},
-};
+use reqwest::StatusCode;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     io,
@@ -163,6 +161,15 @@ pub(super) fn lock_credentials() -> Result<std::fs::File> {
 }
 
 pub(super) fn read_credentials() -> Result<Option<Credentials>> {
+    let started = timing::started();
+    let result = read_credentials_file();
+    if let Some(started) = started {
+        timing::emit("config", None, started, json!({}));
+    }
+    result
+}
+
+fn read_credentials_file() -> Result<Option<Credentials>> {
     let path = credentials_path()?;
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -276,22 +283,33 @@ fn get_metadata<T: serde::de::DeserializeOwned>(
     url: &str,
     what: &str,
 ) -> Result<T> {
-    let response = client
-        .get(url)
-        .header("accept", "application/json")
-        .send()?;
-    let status = response.status();
-    let body = response.text()?;
-    if !status.is_success() {
-        return Err(format!(
-            "cannot read {what} from {url}: HTTP {}; check SI_API_URL",
-            status.as_u16()
-        )
-        .into());
+    let started = timing::started();
+    let result = (|| -> Result<T> {
+        let response = client
+            .get(url)
+            .header("accept", "application/json")
+            .send()?;
+        let status = response.status();
+        let body = response.text()?;
+        if !status.is_success() {
+            return Err(format!(
+                "cannot read {what} from {url}: HTTP {}; check SI_API_URL",
+                status.as_u16()
+            )
+            .into());
+        }
+        serde_json::from_str(&body).map_err(|_| {
+            format!("cannot read {what} from {url}: the answer is not JSON; check SI_API_URL")
+                .into()
+        })
+    })();
+    if let Some(started) = started {
+        let host = url::Url::parse(url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
+        timing::emit("discovery", host.as_deref(), started, json!({}));
     }
-    serde_json::from_str(&body).map_err(|_| {
-        format!("cannot read {what} from {url}: the answer is not JSON; check SI_API_URL").into()
-    })
+    result
 }
 
 #[derive(Debug, Deserialize)]
@@ -397,7 +415,7 @@ fn post_form(
         .header("accept", "application/json")
         .body(serializer.finish());
     for (name, value) in headers {
-        request = request.header(*name, value.as_str());
+        request = request.header(name, value.as_str());
     }
     Ok(request.send()?)
 }
@@ -465,26 +483,33 @@ pub(super) fn poll_device_token(
     token_endpoint: &str,
     device_code: &str,
 ) -> Result<PollResponse> {
-    let response = post_form(
-        client,
-        token_endpoint,
-        &[
-            ("grant_type", DEVICE_GRANT_TYPE),
-            ("device_code", device_code),
-            ("client_id", "si"),
-        ],
-        &[],
-    )?;
-    match parse_token_response(response)? {
-        Ok(tokens) => Ok(PollResponse::Approved(tokens)),
-        Err(failure) => Ok(match failure.code() {
-            Some("authorization_pending") => PollResponse::Pending,
-            Some("slow_down") => PollResponse::SlowDown,
-            Some("access_denied") => PollResponse::Denied,
-            Some("expired_token") => PollResponse::Expired,
-            _ => PollResponse::Failed(failure),
-        }),
+    let started = timing::started();
+    let result = (|| -> Result<PollResponse> {
+        let response = post_form(
+            client,
+            token_endpoint,
+            &[
+                ("grant_type", DEVICE_GRANT_TYPE),
+                ("device_code", device_code),
+                ("client_id", "si"),
+            ],
+            &[],
+        )?;
+        match parse_token_response(response)? {
+            Ok(tokens) => Ok(PollResponse::Approved(tokens)),
+            Err(failure) => Ok(match failure.code() {
+                Some("authorization_pending") => PollResponse::Pending,
+                Some("slow_down") => PollResponse::SlowDown,
+                Some("access_denied") => PollResponse::Denied,
+                Some("expired_token") => PollResponse::Expired,
+                _ => PollResponse::Failed(failure),
+            }),
+        }
+    })();
+    if let Some(started) = started {
+        timing::emit("token", None, started, json!({ "grant": "exchange" }));
     }
+    result
 }
 
 pub(super) fn refresh_login_token(
@@ -492,7 +517,8 @@ pub(super) fn refresh_login_token(
     token_endpoint: &str,
     refresh_token: &str,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
-    let response = post_form(
+    let started = timing::started();
+    let result = post_form(
         client,
         token_endpoint,
         &[
@@ -501,8 +527,12 @@ pub(super) fn refresh_login_token(
             ("client_id", "si"),
         ],
         &[],
-    )?;
-    parse_token_response(response)
+    )
+    .and_then(parse_token_response);
+    if let Some(started) = started {
+        timing::emit("token", None, started, json!({ "grant": "refresh" }));
+    }
+    result
 }
 
 pub(super) fn exchange_login_token(
@@ -522,8 +552,12 @@ pub(super) fn exchange_login_token(
     if let Some(details) = authorization_details {
         fields.push(("authorization_details", details));
     }
-    let response = post_form(client, token_endpoint, &fields, &[])?;
-    parse_token_response(response)
+    let started = timing::started();
+    let result = post_form(client, token_endpoint, &fields, &[]).and_then(parse_token_response);
+    if let Some(started) = started {
+        timing::emit("token", None, started, json!({ "grant": "exchange" }));
+    }
+    result
 }
 
 fn basic_authorization(client_id: &str, secret: &str) -> String {
@@ -540,13 +574,23 @@ pub(super) fn client_credentials_token(
     secret: &str,
     resource: &str,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
-    let response = post_form(
+    let started = timing::started();
+    let result = post_form(
         client,
         token_endpoint,
         &[("grant_type", "client_credentials"), ("resource", resource)],
         &[("authorization", basic_authorization(client_id, secret))],
-    )?;
-    parse_token_response(response)
+    )
+    .and_then(parse_token_response);
+    if let Some(started) = started {
+        timing::emit(
+            "token",
+            None,
+            started,
+            json!({ "grant": "client_credentials" }),
+        );
+    }
+    result
 }
 
 pub(super) fn exchange_api_key_token(
@@ -567,13 +611,18 @@ pub(super) fn exchange_api_key_token(
     if let Some(details) = authorization_details {
         fields.push(("authorization_details", details));
     }
-    let response = post_form(
+    let started = timing::started();
+    let result = post_form(
         client,
         token_endpoint,
         &fields,
         &[("authorization", basic_authorization(client_id, secret))],
-    )?;
-    parse_token_response(response)
+    )
+    .and_then(parse_token_response);
+    if let Some(started) = started {
+        timing::emit("token", None, started, json!({ "grant": "exchange" }));
+    }
+    result
 }
 
 pub(super) fn workload_token(
@@ -582,7 +631,8 @@ pub(super) fn workload_token(
     assertion: &str,
     resource: &str,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
-    let response = post_form(
+    let started = timing::started();
+    let result = post_form(
         client,
         token_endpoint,
         &[
@@ -592,8 +642,12 @@ pub(super) fn workload_token(
             ("resource", resource),
         ],
         &[],
-    )?;
-    parse_token_response(response)
+    )
+    .and_then(parse_token_response);
+    if let Some(started) = started {
+        timing::emit("token", None, started, json!({ "grant": "exchange" }));
+    }
+    result
 }
 
 /// Revokes one refresh token at the RFC 7009 endpoint with `client_id=si`. Returns the HTTP refusal reason when the server did not
@@ -761,6 +815,7 @@ impl ApiKeyState {
         if let Some(cached) = &self.api
             && cached.valid(now)
         {
+            timing::cached_token();
             return Ok(cached.access_token.clone());
         }
         let answer = client_credentials_token(
@@ -796,6 +851,7 @@ impl ApiKeyState {
         if let Some(cached) = self.resources.get(resource)
             && cached.valid(now)
         {
+            timing::cached_token();
             return Ok(cached.access_token.clone());
         }
         let answer = exchange_api_key_token(
@@ -885,6 +941,7 @@ impl WorkloadState {
         if let Some(cached) = self.tokens.get(&resource)
             && cached.valid(now)
         {
+            timing::cached_token();
             return Ok(cached.access_token.clone());
         }
         let assertion = if let Some(assertion) = &self.assertion {
@@ -977,6 +1034,7 @@ impl LoginState<'_> {
                 expires.unix().saturating_sub(now) > REFRESH_MARGIN_SECONDS
             });
         if still_valid && let Some(token) = &self.credentials.access_token {
+            timing::cached_token();
             return Ok(token.clone());
         }
         let (access_token, access_expires_at, refresh_token) = update_credentials(|credentials| {
@@ -987,7 +1045,9 @@ impl LoginState<'_> {
                 .is_some_and(|(_token, expires)| {
                     expires.unix().saturating_sub(now) > REFRESH_MARGIN_SECONDS
                 });
-            if !fresh_valid {
+            if fresh_valid {
+                timing::cached_token();
+            } else {
                 let Some(refresh_token) = credentials.refresh_token.clone() else {
                     let has_tokens = credentials.access_token.is_some();
                     return Err(if has_tokens {
@@ -1044,6 +1104,7 @@ impl LoginState<'_> {
         if let Some(cached) = self.credentials.svm_tokens.get(resource)
             && cached.expires_at.unix().saturating_sub(now) > REFRESH_MARGIN_SECONDS
         {
+            timing::cached_token();
             return Ok(cached.access_token.clone());
         }
         let api = self.api_token(client, now)?;
@@ -1271,9 +1332,11 @@ pub(super) fn expired_login_error() -> Box<dyn std::error::Error> {
 
 /// A client for OAuth requests of the CLI: no redirects and the CLI's user agent.
 pub(super) fn http_client(timeout: Duration) -> Result<Client> {
-    Ok(Client::builder()
-        .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(crate::client::user_agent())
-        .build()?)
+    Client::build(
+        reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(crate::client::user_agent()),
+        true,
+    )
 }

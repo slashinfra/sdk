@@ -29,6 +29,10 @@ SVM API at a local server), `SI_TEST_SVM_IDENTITY_PATH` (the workload identity p
 `SI_TEST_LOGIN_POLL_MS`, `SI_TEST_LOGIN_WINDOW_MS`, `SI_TEST_RECONNECT_GIVE_UP_S`, `SI_TEST_LIVENESS_S` and `SI_TEST_PRESENCE_S`. A
 release build ignores all of them.
 
+Set `SI_TIMING=1` to write one JSON line per phase (`config`, `resolve`, `discovery`, `token`, `request`, `connect`, `websocket`,
+`exit`) to standard error with its host, start offset and duration in milliseconds; leave it unset for normal output. Set `SI_DIAG=<value>`
+to send the `x-si-diag: <value>` header on requests to the API, auth and machine hosts. Neither logs credentials.
+
 The tests read the guest names from `src/guest.rs`, so a clone of this repository is enough.
 
 ## Docs

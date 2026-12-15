@@ -3,6 +3,7 @@ use super::{
     tty::{RawTerminal, ResetModes, reset_modes, status, write_output},
 };
 use crate::{Result, client::Connection, environment::environment};
+use serde_json::json;
 use std::{
     io::{self, Read},
     net::TcpStream,
@@ -327,18 +328,86 @@ fn connect(
     request
         .headers_mut()
         .insert("authorization", headers.authorization.parse()?);
+    if let Some(value) = crate::timing::diag()
+        .map_err(|error| tungstenite::Error::Io(io::Error::other(error.to_string())))?
+    {
+        request.headers_mut().insert("x-si-diag", value.parse()?);
+    }
     let target = url::Url::parse(url).map_err(|error| {
         tungstenite::Error::Io(io::Error::new(io::ErrorKind::InvalidInput, error))
     })?;
-    let stream = connect_timeout(&target)?;
-    tungstenite::client_tls_with_config(request, stream, None, None)
+    let host = target.host_str().map(str::to_owned);
+    let started = crate::timing::started();
+    let tcp = connect_timeout(&target)?;
+    let tls_started = Instant::now();
+    let stream = if target.scheme() == "wss" {
+        let domain = target.host_str().ok_or_else(|| {
+            tungstenite::Error::Io(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the terminal URL names no host",
+            ))
+        })?;
+        let domain = domain
+            .strip_prefix('[')
+            .and_then(|value| value.strip_suffix(']'))
+            .unwrap_or(domain);
+        MaybeTlsStream::Rustls(tls_stream(tcp, domain)?)
+    } else {
+        MaybeTlsStream::Plain(tcp)
+    };
+    let tls_ms = crate::timing::millis(tls_started.elapsed());
+    if let Some(started) = started {
+        crate::timing::emit(
+            "connect",
+            host.as_deref(),
+            started,
+            json!({ "tls_ms": tls_ms }),
+        );
+    }
+    let websocket_started = crate::timing::started();
+    let result = tungstenite::client::client_with_config(request, stream, None)
         .map(|(socket, _)| socket)
         .map_err(|error| match error {
             tungstenite::HandshakeError::Failure(error) => error,
             tungstenite::HandshakeError::Interrupted(_) => {
                 tungstenite::Error::Io(io::Error::other("the terminal handshake was interrupted"))
             }
-        })
+        });
+    if let Some(websocket_started) = websocket_started {
+        crate::timing::emit("websocket", host.as_deref(), websocket_started, json!({}));
+    }
+    result
+}
+
+fn tls_stream(
+    tcp: TcpStream,
+    domain: &str,
+) -> std::result::Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, tungstenite::Error>
+{
+    let loaded = rustls_native_certs::load_native_certs();
+    if loaded.certs.is_empty() {
+        return Err(tungstenite::Error::Io(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "no native root CA certificates found (errors: {:?})",
+                loaded.errors
+            ),
+        )));
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    let (_added, _ignored) = roots.add_parsable_certificates(loaded.certs);
+    let config = rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let server_name = rustls::pki_types::ServerName::try_from(domain.to_owned())
+        .map_err(|_| tungstenite::Error::Tls(tungstenite::error::TlsError::InvalidDnsName))?;
+    let connection = rustls::ClientConnection::new(std::sync::Arc::new(config), server_name)
+        .map_err(tungstenite::error::TlsError::from)?;
+    let mut stream = rustls::StreamOwned::new(connection, tcp);
+    while stream.conn.is_handshaking() {
+        stream.conn.complete_io(&mut stream.sock)?;
+    }
+    Ok(stream)
 }
 
 // The connect call of tungstenite blocks without a deadline, so a blocked connect must time out to

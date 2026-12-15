@@ -8,11 +8,9 @@ use crate::{
     oauth::{
         self, AuthKind, Credentials, DeviceCodeResponse, Pending, PollResponse, TokenResponse,
     },
+    timing::{Client, Response},
 };
-use reqwest::{
-    Method, StatusCode,
-    blocking::{Client, Response},
-};
+use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{

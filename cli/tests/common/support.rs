@@ -344,6 +344,8 @@ pub(crate) fn si_command(directory: &Path, base: &str) -> Command {
         .env("SI_TEST_DOWNLOAD_ORIGIN", "http://127.0.0.1:1")
         .env("NO_COLOR", "1")
         .env_remove("SI_API_KEY")
+        .env_remove("SI_TIMING")
+        .env_remove("SI_DIAG")
         .env_remove("SI_TEST_SVM_ORIGIN")
         .env_remove("SI_TEST_SVM_IDENTITY_PATH")
         .env_remove("SI_TEST_LOGIN_POLL_MS")

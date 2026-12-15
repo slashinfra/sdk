@@ -1,5 +1,4 @@
-use crate::{Result, client::user_agent, config::config_directory, update};
-use reqwest::blocking::Client;
+use crate::{Result, client::user_agent, config::config_directory, timing::Client, update};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -45,12 +44,14 @@ pub(super) fn refresh_latest(deadline: Instant) -> Result<()> {
     if remaining.is_zero() {
         return Ok(());
     }
-    let client = Client::builder()
-        .timeout(remaining)
-        .connect_timeout(remaining.min(Duration::from_secs(5)))
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(user_agent())
-        .build()?;
+    let client = Client::build(
+        reqwest::blocking::Client::builder()
+            .timeout(remaining)
+            .connect_timeout(remaining.min(Duration::from_secs(5)))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(user_agent()),
+        false,
+    )?;
     write(&update::latest(&client, &update::origin()?)?)
 }
 

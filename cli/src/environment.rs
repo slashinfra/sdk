@@ -8,6 +8,8 @@ pub struct Environment {
     pub home: Option<PathBuf>,
     pub si_api_key: Option<String>,
     pub si_api_url: Option<String>,
+    pub si_timing: Option<String>,
+    pub si_diag: Option<String>,
     pub si_telemetry: Option<String>,
     pub si_telemetry_url: Option<String>,
     pub si_feedback_survey_id: Option<String>,
@@ -44,6 +46,8 @@ impl Environment {
             home: std::env::var_os("HOME").map(PathBuf::from),
             si_api_key: text("SI_API_KEY", std::env::var_os("SI_API_KEY"))?,
             si_api_url: text("SI_API_URL", std::env::var_os("SI_API_URL"))?,
+            si_timing: text("SI_TIMING", std::env::var_os("SI_TIMING"))?,
+            si_diag: text("SI_DIAG", std::env::var_os("SI_DIAG"))?,
             si_telemetry: text("SI_TELEMETRY", std::env::var_os("SI_TELEMETRY"))?,
             si_telemetry_url: text("SI_TELEMETRY_URL", std::env::var_os("SI_TELEMETRY_URL"))?,
             si_feedback_survey_id: text(
