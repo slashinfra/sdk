@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>App builder</title>
+    <meta name="slashinfra-version" content="0.1.1" /> <!-- x-release-please-version -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/css/xterm.css" />
+    <style>
+      body {
+        display: flex;
+        height: 100vh;
+        margin: 0;
+      }
+      #terminal,
+      iframe {
+        flex: 1;
+        border: 0;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "@xterm/xterm": "https://esm.sh/@xterm/xterm@6.0.0",
+          "@xterm/addon-fit": "https://esm.sh/@xterm/addon-fit@0.11.0"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="terminal"></div>
+    <iframe title="The app the agent built"></iframe>
+    <script type="module">
+      const version = document.querySelector('meta[name="slashinfra-version"]').content;
+      const { Svm } = await import(`https://esm.sh/slashinfra@${version}/browser`);
+
+      const info = await (await fetch("/api")).json();
+      const vm = Svm.fromGrant(info.url);
+      const session = await vm.terminal(document.getElementById("terminal"), { name: info.name });
+      session.terminal.focus();
+      window.addEventListener("beforeunload", () => session.close());
+
+      const frame = document.querySelector("iframe");
+      for (;;) {
+        const { app } = await (await fetch("/api")).json();
+        if (app !== null) {
+          frame.src = app;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    </script>
+  </body>
+</html>

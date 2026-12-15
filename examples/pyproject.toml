@@ -1,0 +1,25 @@
+[project]
+name = "slashinfra-examples"
+version = "0.0.0"
+description = "Runnable SlashInfra examples"
+requires-python = ">=3.11"
+dependencies = ["anthropic==2.15.0", "playwright==1.65.2", "slashinfra"]
+
+[tool.uv]
+exclude-newer = "2 weeks"
+
+[tool.uv.sources]
+slashinfra = { path = "../python", editable = true }
+
+[dependency-groups]
+dev = ["ruff==0.17.6", "ty==0.0.115"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ty.src]
+exclude = ["06-software-factory/repo", "07-evals/repo"]

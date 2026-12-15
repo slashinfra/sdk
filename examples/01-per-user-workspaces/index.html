@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workspace</title>
+    <meta name="slashinfra-version" content="0.1.1" /> <!-- x-release-please-version -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/css/xterm.css" />
+    <style>
+      html,
+      body,
+      #terminal {
+        height: 100%;
+        margin: 0;
+      }
+      #terminal {
+        padding: 8px;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "@xterm/xterm": "https://esm.sh/@xterm/xterm@6.0.0",
+          "@xterm/addon-fit": "https://esm.sh/@xterm/addon-fit@0.11.0"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="terminal"></div>
+    <script type="module">
+      const version = document.querySelector('meta[name="slashinfra-version"]').content;
+      const { Svm } = await import(`https://esm.sh/slashinfra@${version}/browser`);
+
+      const grant = await fetch(location.pathname, { headers: { accept: "application/json" } });
+      const vm = Svm.fromGrant((await grant.json()).url);
+      const session = await vm.terminal(document.getElementById("terminal"));
+      session.terminal.focus();
+      window.addEventListener("beforeunload", () => session.close());
+    </script>
+  </body>
+</html>

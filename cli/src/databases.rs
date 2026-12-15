@@ -1,0 +1,253 @@
+use crate::auth::JsonBody;
+use crate::{
+    Result, auth,
+    client::{Connection, encode},
+    commands::Db,
+    json::{table, text, timestamp, write_json},
+    snapshots::stored_size,
+    usage,
+};
+use reqwest::Method;
+use serde_json::{Value, json};
+
+/// Runs one `si org db` command and returns the process exit code.
+pub(super) fn run(command: &Db, json_output: bool, project: Option<&str>) -> Result<u8> {
+    let connection = Connection::api(project)?;
+    match command {
+        Db::Create { name, size, pool } => {
+            let mut body = json!({ "name": name });
+            if let Some(object) = body.as_object_mut() {
+                let optional = [
+                    ("size", size.map(|size| json!(size))),
+                    ("pool", pool.as_ref().map(|pool| json!(pool))),
+                    ("project", project.map(|project| json!(project))),
+                ];
+                for (key, value) in optional {
+                    if let Some(value) = value {
+                        object.insert(key.to_owned(), value);
+                    }
+                }
+            }
+            let database: Value = auth::checked(
+                connection.send_json(Method::POST, "/databases", &body)?,
+                "run si org db ls",
+            )?
+            .body_json()?;
+            print_database(&database, json_output)
+        }
+        Db::Ls => {
+            let rows: Value = auth::checked(
+                connection.send(Method::GET, &connection.scoped("/databases"), vec![])?,
+                "run si login",
+            )?
+            .body_json()?;
+            if json_output {
+                write_json(&rows)?;
+            } else {
+                let rows = rows
+                    .as_array()
+                    .ok_or("the API did not return a database list")?;
+                if rows.is_empty() {
+                    eprintln!("no databases; run si org db create <name>");
+                } else {
+                    table(
+                        &["name", "id", "branches", "user"],
+                        rows.iter()
+                            .map(|row| {
+                                vec![
+                                    text(row, "name"),
+                                    text(row, "id"),
+                                    joined(row, "branches"),
+                                    text(&row["connection"], "user"),
+                                ]
+                            })
+                            .collect(),
+                    )?;
+                }
+            }
+            Ok(0)
+        }
+        Db::Get { name } => {
+            let database: Value = auth::checked(
+                connection.send(
+                    Method::GET,
+                    &connection.scoped(&format!("/databases/{}", encode(name))),
+                    vec![],
+                )?,
+                "run si org db ls",
+            )?
+            .body_json()?;
+            print_database(&database, json_output)
+        }
+        Db::Rm { name } => {
+            auth::checked(
+                connection.send(
+                    Method::DELETE,
+                    &connection.scoped(&format!("/databases/{}", encode(name))),
+                    vec![],
+                )?,
+                "run si org db ls",
+            )?;
+            if json_output {
+                write_json(&json!({ "id": name }))?;
+            } else {
+                eprintln!("deleted database {name}");
+            }
+            Ok(0)
+        }
+        Db::Branch {
+            database,
+            name,
+            from,
+            snapshot,
+        } => {
+            let mut body = json!({ "name": name });
+            if let Some(object) = body.as_object_mut() {
+                if let Some(from) = from {
+                    object.insert("from".to_owned(), json!(from));
+                }
+                if let Some(snapshot) = snapshot {
+                    object.insert("snapshot".to_owned(), json!(snapshot));
+                }
+            }
+            let branch: Value = auth::checked(
+                connection.send_json(
+                    Method::POST,
+                    &connection.scoped(&format!("/databases/{}/branches", encode(database))),
+                    &body,
+                )?,
+                "run si org db ls",
+            )?
+            .body_json()?;
+            print_database(&branch, json_output)
+        }
+        Db::Backup {
+            database,
+            cron,
+            keep,
+        } => match (cron, keep) {
+            (Some(cron), Some(keep)) => {
+                let schedule: Value = auth::checked(
+                    connection.send_json(
+                        Method::POST,
+                        &connection.scoped(&format!("/databases/{}/backups", encode(database))),
+                        &json!({ "cron": cron, "keep": keep }),
+                    )?,
+                    "run si org db ls",
+                )?
+                .body_json()?;
+                if json_output {
+                    write_json(&schedule)?;
+                } else {
+                    println!("{}", text(&schedule, "name"));
+                }
+                Ok(0)
+            }
+            (None, None) => {
+                let rows: Value = auth::checked(
+                    connection.send(
+                        Method::GET,
+                        &connection.scoped(&format!("/databases/{}/backups", encode(database))),
+                        vec![],
+                    )?,
+                    "run si org db ls",
+                )?
+                .body_json()?;
+                if json_output {
+                    write_json(&rows)?;
+                } else {
+                    let rows = rows
+                        .as_array()
+                        .ok_or("the API did not return a backup list")?;
+                    if rows.is_empty() {
+                        eprintln!(
+                            "no backups; run si org db backup {database} --cron '0 3 * * *' --keep 7"
+                        );
+                    } else {
+                        table(
+                            &["id", "name", "state", "stored", "created"],
+                            rows.iter()
+                                .map(|row| {
+                                    vec![
+                                        text(row, "id"),
+                                        text(row, "name"),
+                                        text(row, "state"),
+                                        stored_size(row),
+                                        timestamp(row["created_ms"].as_i64().unwrap_or(0)),
+                                    ]
+                                })
+                                .collect(),
+                        )?;
+                    }
+                }
+                Ok(0)
+            }
+            _ => Err(usage(
+                "give both --cron and --keep, or neither; run si org db backup --help",
+            )),
+        },
+        Db::Password { database, branch } => {
+            let branch = branch.as_deref().unwrap_or("main");
+            let body: Value = auth::checked(
+                connection.send(
+                    Method::POST,
+                    &connection.scoped(&format!(
+                        "/databases/{}/branches/{}/password",
+                        encode(database),
+                        encode(branch)
+                    )),
+                    vec![],
+                )?,
+                "run si org db ls",
+            )?
+            .body_json()?;
+            if json_output {
+                write_json(&body)?;
+            } else {
+                let password = body
+                    .get("connection")
+                    .map_or_else(|| "-".into(), |connection| text(connection, "password"));
+                println!("{password}");
+            }
+            Ok(0)
+        }
+    }
+}
+
+/// One database or branch as a block; the password line appears only in the answer that carries it.
+fn print_database(database: &Value, json_output: bool) -> Result<u8> {
+    if json_output {
+        write_json(database)?;
+        return Ok(0);
+    }
+    println!("id:          {}", text(database, "id"));
+    println!("name:        {}", text(database, "name"));
+    if let Some(parent) = database.get("database").and_then(Value::as_str) {
+        println!("database:    {parent}");
+    }
+    println!("branches:    {}", joined(database, "branches"));
+    let connection = &database["connection"];
+    println!("user:        {}", text(connection, "user"));
+    if let Some(password) = connection.get("password").and_then(Value::as_str) {
+        println!("password:    {password}");
+    }
+    println!("wss:         {}", text(connection, "wss"));
+    println!("forward:     {}", text(connection, "forward"));
+    println!("rpo:         {}", text(database, "rpo"));
+    Ok(0)
+}
+
+/// A JSON string array such as `branches`, as a comma-separated list.
+fn joined(row: &Value, field: &str) -> String {
+    let values: Vec<&str> = row
+        .get(field)
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |items| {
+            items.iter().filter_map(Value::as_str).collect()
+        });
+    if values.is_empty() {
+        "-".into()
+    } else {
+        values.join(",")
+    }
+}

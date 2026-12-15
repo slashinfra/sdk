@@ -1,0 +1,8 @@
+import type { Slashinfra, Svm } from "../../src/index.js";
+
+export async function invalidLiterals(si: Slashinfra, vm: Svm): Promise<void> {
+  // @ts-expect-error access is "authenticated" | "public" from the spec
+  await vm.ports.open(3000, { access: "bogus" });
+  // @ts-expect-error toolsets items are catalog toolset names from the spec
+  await si.svms.create({ toolsets: ["bogus-toolset"] });
+}

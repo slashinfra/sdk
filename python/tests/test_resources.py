@@ -1,0 +1,370 @@
+import json
+from typing import Any
+
+import httpx
+import pytest
+from conftest import Harness
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_projects_list_and_create(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(201, json={"id": "proj_6f1c0f0e8a", "name": "staging", "created_ms": 1})
+        return httpx.Response(
+            200,
+            json=[
+                {"id": "proj_default", "name": "default", "created_ms": 1},
+                {"id": "proj_6f1c0f0e8a", "name": "staging", "created_ms": 2},
+            ],
+        )
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.projects.list(), si.projects.create("staging")
+
+        async def go() -> object:
+            return await si.projects.list(), await si.projects.create("staging")
+
+        return go()
+
+    projects, created = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert [project.name for project in projects] == ["default", "staging"]
+    assert created.id == "proj_6f1c0f0e8a"
+    assert json.loads(requests[1].content) == {"name": "staging"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_projects_get_update_delete(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"id": "proj_6f1c0f0e8a", "name": "stage", "created_ms": 1})
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            project = si.projects.get("staging")
+            updated = si.projects.update("staging", "stage")
+            si.projects.delete("stage")
+            return project, updated
+
+        async def go() -> object:
+            project = await si.projects.get("staging")
+            updated = await si.projects.update("staging", "stage")
+            await si.projects.delete("stage")
+            return project, updated
+
+        return go()
+
+    project, updated = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert project.name == "stage"
+    assert updated.name == "stage"
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/projects/staging"),
+        ("PATCH", "/projects/staging"),
+        ("DELETE", "/projects/stage"),
+    ]
+    assert json.loads(requests[1].content) == {"name": "stage"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_profiles_create_and_update_use_the_project(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=_profile_payload())
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.profiles.create(name="worker", toolsets=["node"])
+
+        async def go() -> object:
+            return await si.profiles.create(name="worker", toolsets=["node"])
+
+        return go()
+
+    profile = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
+        run
+    )
+
+    assert profile.name == "worker"
+    assert json.loads(requests[0].content) == {"name": "worker", "toolsets": ["node"], "project": "staging"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_profiles_list_get_update_delete(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/profiles":
+            return httpx.Response(200, json=[_profile_payload()])
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json=_profile_payload(name="build"))
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            profiles = si.profiles.list()
+            profile = si.profiles.get("worker")
+            updated = si.profiles.update("worker", name="build")
+            si.profiles.delete("build")
+            return profiles, profile, updated
+
+        async def go() -> object:
+            profiles = await si.profiles.list()
+            profile = await si.profiles.get("worker")
+            updated = await si.profiles.update("worker", name="build")
+            await si.profiles.delete("build")
+            return profiles, profile, updated
+
+        return go()
+
+    profiles, profile, updated = Harness(
+        mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging"
+    ).run(run)
+
+    assert [item.name for item in profiles] == ["worker"]
+    assert profile.name == "build"
+    assert updated.name == "build"
+    assert requests[0].url.params["project"] == "staging"
+    assert json.loads(requests[2].content) == {"name": "build"}
+    assert requests[2].method == "PUT"
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_secrets_flows(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        if request.method == "GET" and request.url.path == "/secrets":
+            return httpx.Response(200, json=[_secret_payload()])
+        return httpx.Response(200 if request.method != "POST" else 201, json=_secret_payload())
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            created = si.secrets.create(name="openai", value="sk-...", description="key")
+            updated = si.secrets.update("openai", None)
+            replaced = si.secrets.replace("openai", "sk-new")
+            listed = si.secrets.list()
+            si.secrets.delete("openai")
+            return created, updated, replaced, listed
+
+        async def go() -> object:
+            created = await si.secrets.create(name="openai", value="sk-...", description="key")
+            updated = await si.secrets.update("openai", None)
+            replaced = await si.secrets.replace("openai", "sk-new")
+            listed = await si.secrets.list()
+            await si.secrets.delete("openai")
+            return created, updated, replaced, listed
+
+        return go()
+
+    created, updated, replaced, listed = Harness(
+        mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging"
+    ).run(run)
+
+    assert created.name == "openai"
+    assert updated.name == "openai"
+    assert replaced.name == "openai"
+    assert [secret.name for secret in listed] == ["openai"]
+    assert json.loads(requests[0].content) == {
+        "name": "openai",
+        "value": "sk-...",
+        "description": "key",
+        "project": "staging",
+    }
+    assert json.loads(requests[1].content) == {"description": None}
+    assert json.loads(requests[2].content) == {"value": "sk-new"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_ssh_keys_create_and_list(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(201, json=_ssh_key_payload())
+        return httpx.Response(200, json=[_ssh_key_payload()])
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.ssh_keys.create("ssh-ed25519 AAAA ada@laptop", name="laptop"), si.ssh_keys.list()
+
+        async def go() -> object:
+            return (
+                await si.ssh_keys.create("ssh-ed25519 AAAA ada@laptop", name="laptop"),
+                await si.ssh_keys.list(),
+            )
+
+        return go()
+
+    key, keys = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert key.name == "laptop"
+    assert [item.name for item in keys] == ["laptop"]
+    assert json.loads(requests[0].content) == {"public_key": "ssh-ed25519 AAAA ada@laptop", "name": "laptop"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_usage_get_encodes_from_and_to(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=_usage_payload())
+
+    usage = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
+        lambda client: client.usage.get(from_=1767225600000, to=1769904000000, label={"tenant": "acme", "tier": "api"})
+    )
+
+    assert usage.plan.max_svms == 5
+    assert str(requests[0].url) == (
+        "https://api.test/usage?project=staging&from=1767225600000&to=1769904000000&label.tenant=acme&label.tier=api"
+    )
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_snapshots_list_get_update_delete(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path == "/snapshots":
+            return httpx.Response(200, json=[_snapshot_payload()])
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json=_snapshot_payload(name="before-v2"))
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            listed = si.snapshots.list()
+            one = si.snapshots.get("before-upgrade")
+            updated = si.snapshots.update("before-upgrade", "before-v2")
+            si.snapshots.delete("before-v2")
+            return listed, one, updated
+
+        async def go() -> object:
+            listed = await si.snapshots.list()
+            one = await si.snapshots.get("before-upgrade")
+            updated = await si.snapshots.update("before-upgrade", "before-v2")
+            await si.snapshots.delete("before-v2")
+            return listed, one, updated
+
+        return go()
+
+    listed, one, updated = Harness(
+        mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging"
+    ).run(run)
+
+    assert [snapshot.name for snapshot in listed] == ["before-upgrade"]
+    assert one.name == "before-v2"
+    assert updated.name == "before-v2"
+    assert json.loads(requests[2].content) == {"name": "before-v2"}
+
+
+def _profile_payload(name: str = "worker") -> dict[str, object]:
+    return {
+        "id": "prof_6f1c0f0e8a",
+        "name": name,
+        "project": "proj_6f1c0f0e8a",
+        "concurrency": 64,
+        "created_ms": 1,
+        "updated_ms": 1,
+        "egress": {"allowed_domains": [], "filtering": False},
+        "env": {},
+        "github": None,
+        "inbox": {"allowed_senders": None, "enabled": False},
+        "readiness": None,
+        "secret_injections": [],
+        "sleep": None,
+        "toolsets": ["node"],
+    }
+
+
+def _secret_payload() -> dict[str, object]:
+    return {
+        "id": "sec_6f1c0f0e8a",
+        "name": "openai",
+        "project": "proj_6f1c0f0e8a",
+        "created_ms": 1,
+        "updated_ms": 1,
+        "version": 1,
+        "description": "key",
+    }
+
+
+def _ssh_key_payload() -> dict[str, object]:
+    return {
+        "id": "k5x2m8q1z0",
+        "name": "laptop",
+        "fingerprint": "SHA256:abc",
+        "public_key": "ssh-ed25519 AAAA",
+        "type": "ssh-ed25519",
+        "added_by": "ada@example.com",
+        "created_ms": 1,
+    }
+
+
+def _snapshot_payload(name: str = "before-upgrade") -> dict[str, object]:
+    return {
+        "id": "0zs0pshr3x",
+        "kind": "user",
+        "name": name,
+        "project": "proj_6f1c0f0e8a",
+        "state": "ready",
+        "created_ms": 1,
+        "expires_ms": None,
+        "error": None,
+        "source": "6f1c0f0e8a",
+        "used_by": [],
+        "logical_bytes": 1,
+        "stored_bytes": 1,
+    }
+
+
+def _usage_payload() -> dict[str, object]:
+    return {
+        "from_ms": 1767225600000,
+        "to_ms": 1769904000000,
+        "project": "proj_6f1c0f0e8a",
+        "plan": {
+            "databases_allowed": False,
+            "dedicated_allowed": False,
+            "id": "standard",
+            "inbox_allowed": True,
+            "max_memory_mib": 8192,
+            "max_open_ports": 50,
+            "max_snapshots": 50,
+            "max_svms": 5,
+            "max_url_ttl_s": 2592000,
+            "public_ports_allowed": True,
+            "schedule_min_interval_s": 300,
+            "schedules_max": 10,
+            "stream_max_s": 3600,
+        },
+        "svms": [],
+        "totals": {
+            "dedicated_cpu_milli_s": 0,
+            "dedicated_memory_mib_s": 0,
+            "disk_mib_ms": 0,
+            "ingress_bytes": 0,
+            "running_ms": 0,
+            "shared_cpu_milli_s": 0,
+            "shared_memory_mib_s": 0,
+            "storage_byte_s": 0,
+        },
+    }

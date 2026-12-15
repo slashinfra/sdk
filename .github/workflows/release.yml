@@ -1,0 +1,246 @@
+name: release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check the four targets without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      paths_released: ${{ steps.release.outputs.paths_released }}
+    steps:
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Publish library releases without moving the CLI latest pointer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PYTHON_TAG: ${{ steps.release.outputs.python--tag_name }}
+          JS_TAG: ${{ steps.release.outputs.js--tag_name }}
+        run: |
+          for tag in "$PYTHON_TAG" "$JS_TAG"; do
+            if [ -n "$tag" ]; then gh release edit "$tag" --draft=false --latest=false; fi
+          done
+
+  python:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'python') }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+      - name: Build
+        working-directory: python
+        run: uv build
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: python/dist/
+          attestations: true
+
+  js:
+    needs: release-please
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.dry_run) || (needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'js')) }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        working-directory: js
+        run: bun install --frozen-lockfile
+      - name: Build
+        working-directory: js
+        run: bun run build
+      - name: Publish
+        working-directory: js
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if npm view "slashinfra@$version" version > /dev/null 2>&1; then exit 0; fi
+          npm publish --provenance --access public
+
+  cli-build:
+    name: Build the CLI (${{ matrix.target }})
+    needs: release-please
+    if: ${{ github.event_name == 'workflow_dispatch' || (needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'cli')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: darwin-x64, runner: macos-15-intel }
+          - { target: darwin-arm64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the crate version
+        id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Install Rust and cross-linker
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup override set 1.100.0
+          case '${{ matrix.target }}' in
+            linux-*) python3 -m pip install --user --break-system-packages cargo-zigbuild==0.24.1 ziglang==0.17.1
+              printf '%s\n' "$HOME/.local/bin" >> "$GITHUB_PATH"
+              python3 -c 'import pathlib,ziglang; print(pathlib.Path(ziglang.__file__).parent)' >> "$GITHUB_PATH" ;;
+          esac
+      - name: Build the release binary
+        run: python3 cli/scripts/build.py --target '${{ matrix.target }}' --source "$GITHUB_SHA"
+      - name: Test the CLI
+        run: cargo test --manifest-path cli/Cargo.toml --locked --test version --test auth_keys --test auth_login --test auth_revoke --test auth_tokens --test runtime
+      - name: Check the release binary
+        run: |
+          binary="cli/out/si-${{ matrix.target }}"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n 1)
+          test "$("$binary" --version)" = "$version"
+          test "$("$binary" --identity)" = "slashinfra-cli-v1"
+          case '${{ matrix.target }}' in
+            darwin-arm64) triple=aarch64-apple-darwin ;;
+            darwin-x64) triple=x86_64-apple-darwin ;;
+            linux-arm64) triple=aarch64-unknown-linux-gnu ;;
+            linux-x64) triple=x86_64-unknown-linux-gnu ;;
+          esac
+          "$binary" --build-info | python3 -c 'import json,sys; info=json.load(sys.stdin); assert info == {"version": sys.argv[1], "source_commit": sys.argv[2], "target": sys.argv[3]}, info' "$version" "$GITHUB_SHA" "$triple"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: si-${{ matrix.target }}
+          path: cli/out/si-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 90
+
+  cli-publish:
+    name: Publish the CLI release
+    needs: cli-build
+    if: ${{ needs.cli-build.result == 'success' && !inputs.dry_run && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the crate version
+        id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n 1)" >> "$GITHUB_OUTPUT"
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: si-*
+          path: dist
+          merge-multiple: true
+      - name: Assemble the release files
+        run: python3 cli/scripts/build.py --assemble --source "$GITHUB_SHA" --output dist
+      - name: Upload the release assets to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          test "$(gh release view "cli-v$VERSION" --json isDraft --jq .isDraft)" = true
+          gh release upload "cli-v$VERSION" --clobber \
+            dist/si-darwin-arm64 dist/si-darwin-x64 dist/si-linux-arm64 dist/si-linux-x64 \
+            dist/si-darwin-arm64.gz dist/si-darwin-x64.gz dist/si-linux-arm64.gz dist/si-linux-x64.gz \
+            dist/checksums.txt dist/manifest.json dist/changelog.md
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/si-darwin-arm64
+            dist/si-darwin-x64
+            dist/si-linux-arm64
+            dist/si-linux-x64
+      - name: Publish the complete CLI release as Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release edit "cli-v$VERSION" --draft=false --latest
+
+  check-latest:
+    needs: [release-please, cli-publish]
+    if: ${{ !cancelled() && needs.release-please.outputs.releases_created == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only a CLI release can be Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.cli-publish.outputs.version }}
+        run: |
+          releases=$(gh release list --limit 1000 --json tagName,isLatest,isDraft)
+          latest=$(jq -r '.[] | select(.isLatest) | .tagName' <<< "$releases")
+          if [[ -z "$latest" ]]; then
+            jq -e 'all(.[]; .isDraft or (.tagName | startswith("cli-v") | not))' <<< "$releases"
+          else
+            [[ "$latest" =~ ^cli-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          fi
+          if [[ -n "$VERSION" ]]; then test "$latest" = "cli-v$VERSION"; fi
+
+  cli-verify:
+    name: Verify the installed CLI (${{ matrix.runner }})
+    needs: cli-publish
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Install from GitHub Releases and update
+        env:
+          VERSION: ${{ needs.cli-publish.outputs.version }}
+        run: |
+          directory="$RUNNER_TEMP/si-verify"
+          rm -rf "$directory"
+          mkdir -p "$directory"
+          curl -fsSL https://slashinfra.com/install | SI_VERSION="$VERSION" SI_INSTALL_DIR="$directory" sh
+          test "$("$directory/si" --version)" = "$VERSION"
+          "$directory/si" update --json | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["changed"] is False, result'

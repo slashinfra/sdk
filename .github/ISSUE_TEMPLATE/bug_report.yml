@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a bug in the Python SDK, the JavaScript SDK or the CLI
+labels:
+  - bug
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - Python (slashinfra on PyPI)
+        - JavaScript/TypeScript (slashinfra on npm)
+        - CLI (si)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and operating system
+      placeholder: e.g. Python 3.13 on macOS 15, or Node.js 24 on Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest code or commands that show the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true

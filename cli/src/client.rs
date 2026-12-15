@@ -1,0 +1,527 @@
+//! The HTTP client: the API, an SVM's own API, and the values that tab completion offers.
+
+use crate::auth::JsonBody;
+use crate::{
+    Result,
+    config::{Config, read_config},
+    environment::{Environment, environment},
+    usage,
+};
+use clap_complete::engine::CompletionCandidate;
+use reqwest::{
+    Method,
+    blocking::{Client, Response},
+};
+use serde_json::Value;
+use std::time::Duration;
+
+#[derive(Clone)]
+pub(super) struct Connection {
+    pub(super) client: Client,
+    pub(super) base: String,
+    /// The SVM host resource whose access token a request uses, or None for the API.
+    pub(super) svm_resource: Option<String>,
+    pub(super) default_svm: String,
+    pub(super) project: Option<String>,
+    pub(super) svm: String,
+    /// The SVM that the command named, or None when it fell back to the default: the hint of `toolset_missing` prints it.
+    pub(super) named_svm: Option<String>,
+}
+
+/// The API origin of the process: `SI_API_URL`, then the saved `api_url`, then production.
+pub(super) fn api_base_from(config: &Config, environment: &Environment) -> String {
+    environment
+        .si_api_url
+        .clone()
+        .unwrap_or_else(|| {
+            if config.api_url.is_empty() {
+                "https://api.slashinfra.com".into()
+            } else {
+                config.api_url.clone()
+            }
+        })
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+pub(super) fn api_base() -> Result<String> {
+    let config = read_config()?;
+    let environment = environment()?;
+    Ok(api_base_from(&config, environment))
+}
+
+impl Connection {
+    pub(super) fn api(project: Option<&str>) -> Result<Self> {
+        let config = read_config()?;
+        let environment = environment()?;
+        Ok(Self {
+            client: Client::builder()
+                .timeout(Duration::from_secs(35))
+                .redirect(reqwest::redirect::Policy::none())
+                .user_agent(user_agent())
+                .build()?,
+            base: api_base_from(&config, environment),
+            svm_resource: None,
+            default_svm: config.default_svm,
+            project: project.map(String::from),
+            svm: String::new(),
+            named_svm: None,
+        })
+    }
+
+    pub(super) fn svm(svm: Option<&str>, project: Option<&str>) -> Result<Self> {
+        Ok(Self::svm_target(svm, project)?.0)
+    }
+
+    /// The API connection with the base of the resolved SVM host, and the SVM id.
+    pub(super) fn svm_target(svm: Option<&str>, project: Option<&str>) -> Result<(Self, String)> {
+        let mut connection = Self::api(project)?;
+        let reference = connection.reference(svm)?;
+        let (id, url) = connection.resolve_record(&reference)?;
+        connection.named_svm = svm.map(String::from);
+        connection.svm = reference;
+        let test_origin = test_origin()?;
+        let svm_origin = match url {
+            Some(url) => svm_base(&url)?,
+            None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
+            None => connection.svm_base_from_api(&id)?,
+        };
+        connection.svm_resource = Some(svm_origin.clone());
+        connection.base = test_origin.unwrap_or(svm_origin);
+        Ok((connection, id))
+    }
+
+    /// The SVM reference the user named, the saved default, or the only SVM of the project.
+    pub(super) fn reference(&self, svm: Option<&str>) -> Result<String> {
+        if let Some(svm) = svm {
+            return Ok(svm.into());
+        }
+        if !self.default_svm.is_empty() {
+            return Ok(self.default_svm.clone());
+        }
+        let rows = svm_rows(self, &[])?;
+        match rows.as_slice() {
+            [] => Err(usage("no SVM yet; run si create")),
+            [row] => svm_id(row),
+            _ => Err(usage("several SVMs; name one or run si use")),
+        }
+    }
+
+    /// An API path with the project of the command as its `project` query, when one is set.
+    pub(super) fn scoped(&self, path: &str) -> String {
+        match &self.project {
+            Some(project) => format!(
+                "{path}{}project={}",
+                if path.contains('?') { '&' } else { '?' },
+                encode(project)
+            ),
+            None => path.into(),
+        }
+    }
+
+    pub(super) fn resolve(&self, svm: &str) -> Result<String> {
+        Ok(self.resolve_record(svm)?.0)
+    }
+
+    /// The id of the SVM and the host of its `url` field; a bare id needs no lookup for the id itself.
+    fn resolve_record(&self, svm: &str) -> Result<(String, Option<String>)> {
+        // `%h` of an SSH ProxyCommand is the SVM's host, `<id><suffix>.<domain>`: its first label starts with the id, so a full host
+        // resolves without a lookup.
+        let svm = svm_id_of_host(svm).unwrap_or(svm);
+        if is_svm_id(svm) {
+            return Ok((svm.into(), None));
+        }
+        let body = self.record(svm)?;
+        let id = body
+            .get("id")
+            .and_then(Value::as_str)
+            .map(String::from)
+            .ok_or_else(|| format!("the API did not name the id of SVM \"{svm}\"; run si ls"))?;
+        let url = body.get("url").and_then(Value::as_str).map(String::from);
+        Ok((id, url))
+    }
+
+    fn record(&self, svm: &str) -> Result<Value> {
+        let response = crate::auth::request(
+            &self.client,
+            &Method::GET,
+            &self.base,
+            None,
+            &self.scoped(&format!("/svms/{}", encode(svm))),
+            None,
+        )?;
+        crate::auth::checked(response, "run si ls")?.body_json()
+    }
+
+    /// The id and the host of an SVM as the API names them in its `url`: the host of a preview port is `<port>-<host>`.
+    pub(super) fn svm_host(&self, svm: &str) -> Result<(String, String)> {
+        let (id, url) = self.resolve_record(svm)?;
+        let base = match url {
+            Some(url) => svm_base(&url)?,
+            None => self.svm_base_from_api(&id)?,
+        };
+        let host = url::Url::parse(&base)?
+            .host_str()
+            .ok_or("the API did not name the host of the SVM; run si ls")?
+            .to_owned();
+        Ok((id, host))
+    }
+
+    /// The base of `https://<host>/bin/bash` of the API record of a bare id.
+    fn svm_base_from_api(&self, id: &str) -> Result<String> {
+        let body = self.record(id)?;
+        let url = body
+            .get("url")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("the API did not name the URL of SVM {id}; run si ls"))?;
+        svm_base(url)
+    }
+
+    pub(super) fn send(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
+        self.dispatch(method, path, body, false)
+    }
+
+    /// A file request of the SVM host: `Accept: application/json` makes a refusal the `{error, code}` body that
+    /// [`crate::auth::checked`] reads; without it the host answers plain text and the error would read as internal. A command request must not
+    /// send it, because it asks `/bin/bash` for the JSON result format.
+    pub(super) fn send_file(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
+        self.dispatch(method, path, body, true)
+    }
+
+    fn dispatch(
+        &self,
+        method: Method,
+        path: &str,
+        body: Vec<u8>,
+        accept_json: bool,
+    ) -> Result<Response> {
+        let url = format!("{}{path}", self.base);
+        let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
+        let request = headers
+            .apply(self.client.request(method, url))
+            .header("content-type", "application/octet-stream")
+            .body(body);
+        let response = if accept_json {
+            request.header("accept", "application/json")
+        } else {
+            request
+        }
+        .send()?;
+        let response = crate::auth::check_login_response(&headers, response)?;
+        if !self.svm.is_empty() && is_svm_not_found(&response) {
+            return Err(crate::auth::svm_not_found(&self.svm));
+        }
+        Ok(response)
+    }
+
+    pub(super) fn checked(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
+        self.checked_response(self.send(method, path, body)?, "run si ls")
+    }
+
+    /// [`Connection::send_file`] with the status check.
+    pub(super) fn checked_file(
+        &self,
+        method: Method,
+        path: &str,
+        body: Vec<u8>,
+    ) -> Result<Response> {
+        self.checked_response(self.send_file(method, path, body)?, "run si ls")
+    }
+
+    /// A response of the SVM host: the gate's `svm_not_found` names the SVM that the connection resolved; every other 404 is the path's.
+    pub(super) fn checked_response(&self, response: Response, hint: &str) -> Result<Response> {
+        if !self.svm.is_empty() && is_svm_not_found(&response) {
+            return Err(crate::auth::svm_not_found(&self.svm));
+        }
+        crate::auth::checked(response, hint)
+            .map_err(|error| crate::auth::naming_svm(error, self.named_svm.as_deref()))
+    }
+
+    /// An API request with a JSON body and the matching content type, without the status check.
+    pub(super) fn send_json(&self, method: Method, path: &str, body: &Value) -> Result<Response> {
+        let url = format!("{}{path}", self.base);
+        let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
+        let response = headers
+            .apply(self.client.request(method, url))
+            .json(body)
+            .send()?;
+        crate::auth::check_login_response(&headers, response)
+    }
+
+    /// An API request with a JSON body and the matching content type.
+    pub(super) fn checked_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: &Value,
+    ) -> Result<Response> {
+        self.checked_response(self.send_json(method, path, body)?, "run si ls")
+    }
+}
+
+/// Whether the answer is the gate's `svm_not_found`: the one 404 of a machine host that names the SVM, not the path in it.
+fn is_svm_not_found(response: &Response) -> bool {
+    response.status() == reqwest::StatusCode::NOT_FOUND
+        && response
+            .headers()
+            .get("x-si-error")
+            .and_then(|value| value.to_str().ok())
+            == Some("svm_not_found")
+}
+
+/// The identity every API and machine request carries: `si/<version> (<os>-<arch>)`.
+pub(super) fn user_agent() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        os => os,
+    };
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        arch => arch,
+    };
+    format!("si/{} ({os}-{arch})", env!("CARGO_PKG_VERSION"))
+}
+
+pub(super) fn encode(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20")
+}
+
+pub(super) fn query(
+    words: &[String],
+    cwd: Option<&str>,
+    timeout: Option<u64>,
+    env: &[String],
+) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    for word in words {
+        query.append_pair("arg", word);
+    }
+    if let Some(cwd) = cwd {
+        query.append_pair("cwd", cwd);
+    }
+    if let Some(timeout) = timeout {
+        query.append_pair("timeout", &timeout.to_string());
+    }
+    for variable in env {
+        query.append_pair("env", variable);
+    }
+    query.finish()
+}
+
+pub(super) fn exit_code(response: &Response, required: bool) -> Result<u8> {
+    match response.headers().get("x-exit-code") {
+        Some(value) => Ok(value
+            .to_str()?
+            .parse::<u8>()
+            .map_err(|_| "the SVM reported an invalid exit code")?),
+        None if required => Err("the SVM did not report an exit code; retry the command".into()),
+        None => Ok(0),
+    }
+}
+
+/// Every SVM of the pages that the API returns, with the `label.<key>=<value>` pairs of `si ls`.
+pub(super) fn svm_rows(connection: &Connection, labels: &[String]) -> Result<Vec<Value>> {
+    let mut rows = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        if let Some(project) = &connection.project {
+            query.append_pair("project", project);
+        }
+        for label in labels {
+            let (key, value) = label
+                .split_once('=')
+                .ok_or_else(|| usage("--label takes KEY=VALUE; run si ls --help"))?;
+            if key.is_empty() {
+                return Err(usage("--label needs a non-empty KEY in KEY=VALUE"));
+            }
+            query.append_pair(&format!("label.{key}"), value);
+        }
+        if let Some(cursor) = &cursor {
+            query.append_pair("cursor", cursor);
+        }
+        let page: Value = crate::auth::checked(
+            connection.send(Method::GET, &format!("/svms?{}", query.finish()), vec![])?,
+            "run si login",
+        )?
+        .body_json()?;
+        let page_rows = page
+            .get("svms")
+            .and_then(Value::as_array)
+            .ok_or("the API did not return an SVM list")?;
+        rows.extend(page_rows.iter().cloned());
+        match page.get("next_cursor").and_then(Value::as_str) {
+            Some(next) => cursor = Some(next.into()),
+            None => return Ok(rows),
+        }
+    }
+}
+
+pub(super) fn svm_id(row: &Value) -> Result<String> {
+    row.get("id")
+        .and_then(Value::as_str)
+        .map(String::from)
+        .ok_or_else(|| "the API did not name the id of an SVM; run si ls".into())
+}
+
+/// The id at the start of a host form `<id>[-suffix].<domain>`, or None when `svm` is not such a host.
+fn svm_id_of_host(svm: &str) -> Option<&str> {
+    let (label, _) = svm.split_once('.')?;
+    let id = label.get(..10)?;
+    (is_svm_id(id) && (label.len() == 10 || label[10..].starts_with('-'))).then_some(id)
+}
+
+fn is_svm_id(value: &str) -> bool {
+    value.len() == 10
+        && value
+            .bytes()
+            .all(|character| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&character))
+}
+
+/// The origin of the SVM API in a test: `SI_TEST_SVM_ORIGIN` points the client at a local server, and only a debug build reads it.
+fn test_origin() -> Result<Option<String>> {
+    if cfg!(debug_assertions) {
+        Ok(environment()?.si_test_svm_origin.clone())
+    } else {
+        Ok(None)
+    }
+}
+
+/// `https://<host>/bin/bash` as the base of every machine request: its scheme, host and port.
+fn svm_base(url: &str) -> Result<String> {
+    let url = url::Url::parse(url)?;
+    let host = url
+        .host_str()
+        .ok_or("the API did not name the host of the SVM; run si ls")?;
+    let port = url
+        .port()
+        .map_or_else(String::new, |port| format!(":{port}"));
+    Ok(format!("{}://{host}{port}", url.scheme()))
+}
+
+const COMPLETION_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The SVMs of `si ls` as shell completion values: the id of each row, and its name when unique.
+pub(super) fn svm_candidates() -> Vec<CompletionCandidate> {
+    completion_values(|| {
+        let connection = Connection::api(None)?;
+        let rows = svm_rows(&connection, &[])?;
+        svm_completion_candidates(&rows)
+    })
+    .unwrap_or_default()
+}
+
+/// The projects of `si org project ls` as shell completion values.
+pub(super) fn project_candidates() -> Vec<CompletionCandidate> {
+    list_candidates("/projects", "name")
+}
+
+/// The `key` of every row that `GET <path>` lists in the default project, as shell completion values.
+///
+/// ```text
+/// list_candidates("/profiles", "name") // ["ci", "web"]
+/// ```
+pub(super) fn list_candidates(path: &'static str, key: &'static str) -> Vec<CompletionCandidate> {
+    completion_values(move || {
+        let connection = Connection::api(None)?;
+        let rows: Value =
+            crate::auth::checked(connection.send(Method::GET, path, vec![])?, "run si login")?
+                .body_json()?;
+        Ok(rows
+            .as_array()
+            .ok_or("the API did not return a list")?
+            .iter()
+            .filter_map(|row| row.get(key).and_then(Value::as_str))
+            .map(CompletionCandidate::new)
+            .collect::<Vec<_>>())
+    })
+    .unwrap_or_default()
+}
+
+/// Fixed words as shell completion values, such as `auto` and `off` of a sleep mode.
+pub(super) fn fixed_candidates(values: &[&str]) -> Vec<CompletionCandidate> {
+    values
+        .iter()
+        .copied()
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+/// `--toolsets` after its last comma: the catalog names of `GET /toolsets`, `all` and `none`, each after the words already typed.
+pub(super) fn toolset_candidates(current: &std::ffi::OsStr) -> Vec<CompletionCandidate> {
+    let word = current.to_string_lossy().into_owned();
+    let (typed, last) = word
+        .rfind(',')
+        .and_then(|comma| Some((word.get(..=comma)?, word.get(comma + 1..)?)))
+        .unwrap_or(("", word.as_str()));
+    let names = completion_values(|| {
+        let connection = Connection::api(None)?;
+        let catalog: Value = crate::auth::checked(
+            connection.send(Method::GET, "/toolsets", vec![])?,
+            "run si login",
+        )?
+        .body_json()?;
+        Ok(catalog
+            .get("items")
+            .and_then(Value::as_array)
+            .ok_or("the API did not return a toolset catalog")?
+            .iter()
+            .filter_map(|item| item.get("name").and_then(Value::as_str))
+            .chain(["all", "none"])
+            .map(String::from)
+            .collect::<Vec<_>>())
+    })
+    .unwrap_or_default();
+    names
+        .iter()
+        .filter(|name| name.starts_with(last))
+        .map(|name| CompletionCandidate::new(format!("{typed}{name}")))
+        .collect()
+}
+
+fn svm_completion_candidates(rows: &[Value]) -> Result<Vec<CompletionCandidate>> {
+    let names = rows
+        .iter()
+        .filter_map(|row| row.get("name").and_then(Value::as_str))
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>();
+    rows.iter()
+        .map(|row| {
+            let id = svm_id(row)?;
+            let name = row
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty());
+            let mut candidates = vec![match name {
+                Some(name) => CompletionCandidate::new(id).help(Some(name.to_owned().into())),
+                None => CompletionCandidate::new(id),
+            }];
+            if let Some(name) = name
+                && names.iter().filter(|other| **other == name).count() == 1
+            {
+                candidates.push(CompletionCandidate::new(name));
+            }
+            Ok(candidates)
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(|candidates| candidates.into_iter().flatten().collect())
+}
+
+/// Runs a completion lookup on another thread with a total deadline, so a slow or down API prints nothing.
+pub(super) fn completion_values<T: Send + 'static>(
+    load: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Option<T> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if sender.send(load().ok()).is_err() {
+            // The deadline answered first; the caller keeps its empty candidate list.
+        }
+    });
+    match receiver.recv_timeout(COMPLETION_TIMEOUT) {
+        Ok(Some(value)) => Some(value),
+        Ok(None) | Err(_) => None,
+    }
+}

@@ -1,0 +1,21 @@
+import type { ProjectClient } from "../../src/index.js";
+
+export async function projectHasNoProjectOption(view: ProjectClient): Promise<void> {
+  // @ts-expect-error the view fixes the project
+  await view.svms.get("build-1", { project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.svms.create({ name: "build-1", project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.profiles.create({ name: "dev", project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.secrets.create({ name: "openai", value: "sk-test", project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.databases.create({ name: "app", project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.databases.list({ project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.usage.get({ project: "other" });
+  // @ts-expect-error the view fixes the project
+  await view.agentSessions.list({ project: "other" });
+  await view.accessRules.set([{ from: {}, to: {}, role: "viewer" }]);
+}

@@ -1,0 +1,22 @@
+{
+  "name": "slashinfra-examples",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "vp lint --deny-warnings",
+    "format": "vp fmt --check .",
+    "format:fix": "vp fmt .",
+    "typecheck": "vp check --no-fmt --no-lint"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "playwright-core": "1.65.1",
+    "slashinfra": "link:../js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2",
+    "vite-plus": "1.8.0"
+  }
+}

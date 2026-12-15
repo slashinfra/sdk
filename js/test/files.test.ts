@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+
+import { PreconditionFailedError, RateLimitError } from "../src/index.js";
+import { createVm, empty, json, sse, text } from "./helpers.js";
+
+describe("files", () => {
+  it("reads text and bytes from the SVM host", async () => {
+    const { vm, requests } = await createVm((request) =>
+      request.url.includes("bytes")
+        ? new Response(new Uint8Array([0, 1, 255]), {
+            status: 200,
+            headers: { "content-type": "application/octet-stream" },
+          })
+        : text("hello"),
+    );
+
+    const content = await vm.files.read("/home/user/notes.txt");
+    const bytes = await vm.files.readBytes("/home/user/bytes.bin");
+
+    expect(content).toBe("hello");
+    expect(Array.from(bytes)).toEqual([0, 1, 255]);
+    expect(requests[0]?.url).toBe("https://6f1c0f0e8a.slashinfra.dev/home/user/notes.txt");
+    expect(requests[0]?.method).toBe("GET");
+    expect(requests[1]?.url).toBe("https://6f1c0f0e8a.slashinfra.dev/home/user/bytes.bin");
+  });
+
+  it("gets a file with its ETag and content type", async () => {
+    const { vm } = await createVm(() =>
+      text("hello", 200, {
+        etag: 'W/"1234-5-1720000000000000000"',
+        "content-type": "text/plain; charset=utf-8",
+      }),
+    );
+
+    const file = await vm.files.get("/home/user/notes.txt");
+
+    expect(file.path).toBe("/home/user/notes.txt");
+    expect(file.etag).toBe('W/"1234-5-1720000000000000000"');
+    expect(file.contentType).toBe("text/plain; charset=utf-8");
+    expect(file.text()).toBe("hello");
+    expect(Array.from(file.bytes())).toEqual(Array.from(new TextEncoder().encode("hello")));
+  });
+
+  it("writes files atomically with If-Match and If-None-Match", async () => {
+    const { vm, requests } = await createVm((_request, index) => empty(index === 0 ? 204 : 201));
+
+    await vm.files.write("/home/user/notes.txt", "new", { ifMatch: 'W/"1"' });
+    await vm.files.write("/home/user/new.txt", new Uint8Array([1, 2]), { ifNoneMatch: "*" });
+
+    expect(requests[0]?.method).toBe("PUT");
+    expect(requests[0]?.headers.get("if-match")).toBe('W/"1"');
+    expect(await requests[0]?.text()).toBe("new");
+    expect(requests[1]?.headers.get("if-none-match")).toBe("*");
+  });
+
+  it("maps a failed precondition to PreconditionFailedError", async () => {
+    const { vm } = await createVm(() => empty(412));
+
+    let caught: unknown;
+    try {
+      await vm.files.write("/home/user/notes.txt", "new", { ifMatch: 'W/"old"' });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(PreconditionFailedError);
+    expect(caught).toMatchObject({ status: 412, code: "precondition_failed" });
+  });
+
+  it("lists a directory as JSON entries", async () => {
+    const entries = [
+      { name: "app.py", type: "file", size: 12, mode: 420, mtime: 1767225600 },
+      { name: "src", type: "dir", size: 4096, mode: 493, mtime: 1767225601 },
+    ];
+    const { vm, requests } = await createVm(() => json(entries));
+
+    const listing = await vm.files.list("/home/user");
+
+    expect(listing).toEqual(entries);
+    expect(requests[0]?.headers.get("accept")).toBe("application/json");
+  });
+
+  it("rejects a relative path before a request", async () => {
+    const { vm, requests } = await createVm(() => text("unused"));
+
+    await expect(vm.files.read("home/user/notes.txt")).rejects.toBeInstanceOf(RangeError);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("streams watch events across chunk boundaries", async () => {
+    const { vm, requests } = await createVm(() =>
+      sse([
+        'data: {"path":"/home/user/a.tx',
+        't","kind":"modified"}\n\n',
+        'data: {"path":"/home/user/new.txt","kind":"created"}\n\n',
+      ]),
+    );
+
+    const events = [];
+    for await (const event of vm.files.watch("/home/user")) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([
+      { path: "/home/user/a.txt", kind: "modified" },
+      { path: "/home/user/new.txt", kind: "created" },
+    ]);
+    expect(new URL(requests[0]?.url ?? "").searchParams.has("watch")).toBe(true);
+    expect(requests[0]?.headers.get("accept")).toBe("text/event-stream");
+  });
+
+  it("never retries a watch", async () => {
+    const { vm, requests } = await createVm(() =>
+      text("this computer is busy; try again soon", 429, {
+        "retry-after": "0",
+        "x-si-error": "too_many_requests",
+      }),
+    );
+
+    const events = [];
+    let caught: unknown;
+    try {
+      for await (const event of vm.files.watch("/home/user")) {
+        events.push(event);
+      }
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(events).toHaveLength(0);
+    expect(caught).toBeInstanceOf(RateLimitError);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("refuses two conditions at once and a relative watch path", async () => {
+    const { vm } = await createVm(() => empty(204));
+
+    await expect(
+      vm.files.write("/home/user/a.txt", "x", { ifMatch: "1", ifNoneMatch: "*" }),
+    ).rejects.toBeInstanceOf(RangeError);
+    expect(() => vm.files.watch("home/user")).toThrow(RangeError);
+  });
+
+  it("streams a ReadableStream body and rejects an invalid directory listing", async () => {
+    const { vm, requests } = await createVm((request) => {
+      if (request.method === "PUT") {
+        return empty(204);
+      }
+      return json({ not: "a listing" });
+    });
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("hello"));
+        controller.close();
+      },
+    });
+
+    await vm.files.write("/home/user/stream.txt", body);
+
+    expect(requests[0]?.body).not.toBeNull();
+    await expect(vm.files.list("/home/user")).rejects.toMatchObject({
+      status: 0,
+      code: "invalid_response",
+    });
+  });
+});

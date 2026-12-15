@@ -1,0 +1,619 @@
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { AuthenticationError, Slashinfra, SlashinfraError } from "../src/index.js";
+import { json, svmData, text } from "./helpers.js";
+
+const KEY = "si_key_0123456789abcdefgh.0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+const CLIENT_ID = "key_0123456789abcdefgh";
+const SECRET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
+const BASIC = `Basic ${btoa(`${CLIENT_ID}:${SECRET}`)}`;
+const ORIGIN = "https://6f1c0f0e8a.slashinfra.dev";
+
+interface Recorded {
+  method: string;
+  url: string;
+  headers: Headers;
+  form: URLSearchParams;
+}
+
+interface FakeServer {
+  fetch: typeof fetch;
+  requests: Recorded[];
+  tokenRequests: () => Recorded[];
+}
+
+function fakeServer(options: { expiresIn?: (grant: string) => number } = {}): FakeServer {
+  const requests: Recorded[] = [];
+  let apiIssued = 0;
+  let hostIssued = 0;
+  let grantIssued = 0;
+  const expiresFor = options.expiresIn ?? (() => 900);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const method = (init?.method ?? "GET").toUpperCase();
+    const headers = new Headers(init?.headers);
+    const rawBody = typeof init?.body === "string" ? init.body : "";
+    const form = new URLSearchParams(rawBody);
+    requests.push({ method, url, headers, form });
+    const parsed = new URL(url);
+    if (method === "GET" && parsed.pathname === "/.well-known/oauth-protected-resource") {
+      return json({
+        resource: parsed.origin,
+        authorization_servers: ["https://auth.test"],
+        bearer_methods_supported: ["header"],
+      });
+    }
+    if (parsed.host === "auth.test") {
+      if (method === "GET" && parsed.pathname === "/.well-known/oauth-authorization-server") {
+        return json({
+          issuer: "https://auth.test",
+          token_endpoint: "https://auth.test/oauth2/token",
+          revocation_endpoint: "https://auth.test/oauth2/revoke",
+        });
+      }
+      if (method === "POST" && parsed.pathname === "/oauth2/token") {
+        const grant = form.get("grant_type") ?? "";
+        if (grant === "client_credentials") {
+          apiIssued += 1;
+          return json({
+            access_token: `api-${apiIssued}`,
+            token_type: "Bearer",
+            expires_in: expiresFor(grant),
+          });
+        }
+        if (grant === "urn:ietf:params:oauth:grant-type:token-exchange") {
+          if (form.has("authorization_details")) {
+            grantIssued += 1;
+            return json({
+              access_token: `grant-${grantIssued}`,
+              token_type: "Bearer",
+              issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+              expires_in: expiresFor(grant),
+            });
+          }
+          hostIssued += 1;
+          return json({
+            access_token: `host-${hostIssued}`,
+            token_type: "Bearer",
+            issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+            expires_in: expiresFor(grant),
+          });
+        }
+        if (grant === "urn:ietf:params:oauth:grant-type:jwt-bearer") {
+          const resource = form.get("resource") ?? "";
+          return json({
+            access_token: `workload-${new URL(resource).host}`,
+            token_type: "Bearer",
+            expires_in: expiresFor(grant),
+          });
+        }
+        return json({ error: "unsupported_grant_type" }, 400);
+      }
+      if (method === "POST" && parsed.pathname === "/oauth2/revoke") {
+        return new Response(null, { status: 200 });
+      }
+      return json({ error: "not_found" }, 404);
+    }
+    if (parsed.origin === "https://api.test") {
+      if (parsed.pathname === "/whoami") {
+        return json({
+          org: "org_1",
+          org_name: "Acme Inc.",
+          key_name: "sdk",
+          email: null,
+          expires_at: "2027-02-21T09:00:00.000Z",
+        });
+      }
+      if (parsed.pathname === "/svms/build-1") {
+        return json(svmData());
+      }
+    }
+    if (parsed.origin === ORIGIN && parsed.pathname === "/home/user/notes.txt") {
+      return text("hello");
+    }
+    return json({ error: "not_found" }, 404);
+  };
+  return {
+    fetch: fetchImpl,
+    requests,
+    tokenRequests: () =>
+      requests.filter((request) => new URL(request.url).pathname === "/oauth2/token"),
+  };
+}
+
+function setEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+}
+
+describe("OAuth credentials", () => {
+  it("discovers the authorization server, runs client credentials with Basic auth and renews 60 s before expiry once", async () => {
+    const realNow = Date.now;
+    const base = Date.UTC(2026, 11, 15, 10, 0, 0);
+    let now = base;
+    Date.now = () => now;
+    try {
+      const server = fakeServer();
+      const si = new Slashinfra({ apiKey: KEY, baseUrl: "https://api.test", fetch: server.fetch });
+
+      await si.whoami();
+
+      expect(server.requests[0]).toMatchObject({
+        method: "GET",
+        url: "https://api.test/.well-known/oauth-protected-resource",
+      });
+      expect(server.requests[1]).toMatchObject({
+        method: "GET",
+        url: "https://auth.test/.well-known/oauth-authorization-server",
+      });
+      const tokenRequest = server.tokenRequests()[0];
+      expect(tokenRequest?.url).toBe("https://auth.test/oauth2/token");
+      expect(tokenRequest?.headers.get("authorization")).toBe(BASIC);
+      expect([...(tokenRequest?.form ?? [])]).toEqual([
+        ["grant_type", "client_credentials"],
+        ["resource", "https://api.test"],
+      ]);
+      const apiRequest = server.requests.find(
+        (request) => request.url === "https://api.test/whoami",
+      );
+      expect(apiRequest?.headers.get("authorization")).toBe("Bearer api-1");
+
+      // 61 s before expiry the token is still valid: one client_credentials request.
+      now = base + 839_000;
+      await si.whoami();
+      expect(
+        server.tokenRequests().filter((r) => r.form.get("grant_type") === "client_credentials"),
+      ).toHaveLength(1);
+
+      // Inside the 60 s margin two concurrent calls share one renewal.
+      now = base + 840_001;
+      await Promise.all([si.whoami(), si.whoami()]);
+      const renewals = server
+        .tokenRequests()
+        .filter((r) => r.form.get("grant_type") === "client_credentials");
+      expect(renewals).toHaveLength(2);
+      expect(server.requests.at(-1)?.headers.get("authorization")).toBe("Bearer api-2");
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  it("refuses an old si_ key with old_api_key before any request", async () => {
+    const server = fakeServer();
+    const si = new Slashinfra({
+      apiKey: "si_legacykey",
+      baseUrl: "https://api.test",
+      fetch: server.fetch,
+    });
+
+    let caught: unknown;
+    try {
+      await si.whoami();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(AuthenticationError);
+    expect(caught).toMatchObject({
+      code: "old_api_key",
+      fix: "Create a new key at https://console.slashinfra.com/keys and set SI_API_KEY to it.",
+    });
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it("exchanges one token per SVM host, caches it across calls and sends it as Bearer", async () => {
+    const server = fakeServer();
+    const si = new Slashinfra({ apiKey: KEY, baseUrl: "https://api.test", fetch: server.fetch });
+    const vm = await si.svms.get("build-1");
+    const before = server.requests.length;
+
+    expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
+    expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
+
+    const exchanges = server
+      .tokenRequests()
+      .filter(
+        (r) => r.form.get("grant_type") === "urn:ietf:params:oauth:grant-type:token-exchange",
+      );
+    expect(exchanges).toHaveLength(1);
+    const exchange = exchanges[0];
+    expect(exchange?.headers.get("authorization")).toBe(BASIC);
+    expect([...(exchange?.form ?? [])]).toEqual([
+      ["grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"],
+      ["subject_token", "api-1"],
+      ["subject_token_type", "urn:ietf:params:oauth:token-type:access_token"],
+      ["resource", ORIGIN],
+    ]);
+    const hostRequests = server.requests.slice(before).filter((r) => r.url.startsWith(ORIGIN));
+    expect(hostRequests).toHaveLength(2);
+    expect(hostRequests.map((r) => r.headers.get("authorization"))).toEqual([
+      "Bearer host-1",
+      "Bearer host-1",
+    ]);
+  });
+
+  it("creates a grant by token exchange with exact authorization_details and revokes it at RFC 7009", async () => {
+    const server = fakeServer();
+    const si = new Slashinfra({ apiKey: KEY, baseUrl: "https://api.test", fetch: server.fetch });
+    const vm = await si.svms.get("build-1");
+    const before = Date.now();
+
+    const grant = await vm.grants.create({
+      methods: ["GET", "POST"],
+      paths: ["/home/user/**"],
+      args: ["--release"],
+      ttl: 300,
+    });
+
+    expect(new Set(Object.keys(grant))).toEqual(new Set(["expires_at", "token", "url"]));
+    expect(grant.url).toBe(`${ORIGIN}/?si_access=grant-1`);
+    expect(grant.token).toBe("grant-1");
+    expect(grant.expires_at).toBeGreaterThanOrEqual(before + 900_000);
+    expect(grant.expires_at).toBeLessThanOrEqual(Date.now() + 900_000);
+    const exchanges = server.tokenRequests().filter((r) => r.form.has("authorization_details"));
+    const exchange = exchanges.at(-1);
+    expect(exchange?.headers.get("authorization")).toBe(BASIC);
+    expect([...(exchange?.form ?? [])]).toEqual([
+      ["grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"],
+      ["subject_token", "api-1"],
+      ["subject_token_type", "urn:ietf:params:oauth:token-type:access_token"],
+      ["resource", ORIGIN],
+      [
+        "authorization_details",
+        JSON.stringify([
+          {
+            type: "si_svm",
+            locations: [ORIGIN],
+            actions: ["GET", "POST"],
+            paths: ["/home/user/**"],
+            args: ["--release"],
+          },
+        ]),
+      ],
+    ]);
+
+    const terminalGrant = await vm.grants.terminal({ ttl: 900 });
+    const terminalExchanges = server
+      .tokenRequests()
+      .filter((r) => r.form.has("authorization_details"));
+    const terminalExchange = terminalExchanges.at(-1);
+    expect(JSON.parse(terminalExchange?.form.get("authorization_details") ?? "")).toEqual([
+      { type: "si_svm", locations: [ORIGIN], actions: ["GET"], paths: ["/bin/terminal"] },
+    ]);
+    expect(terminalGrant.token).toBe("grant-2");
+
+    await vm.grants.revoke(grant);
+    const revoke = server.requests.at(-1);
+    expect(revoke?.method).toBe("POST");
+    expect(revoke?.url).toBe("https://auth.test/oauth2/revoke");
+    expect(revoke?.headers.get("authorization")).toBe(BASIC);
+    expect([...(revoke?.form ?? [])]).toEqual([
+      ["token", "grant-1"],
+      ["token_type_hint", "access_token"],
+    ]);
+  });
+
+  it("refuses a grant ttl above 900 s with invalid_ttl before any request", async () => {
+    const server = fakeServer();
+    const si = new Slashinfra({ apiKey: KEY, baseUrl: "https://api.test", fetch: server.fetch });
+    const vm = await si.svms.get("build-1");
+    const before = server.requests.length;
+
+    let caught: unknown;
+    try {
+      await vm.grants.create({ methods: ["GET"], paths: ["/home/user/**"], ttl: 901 });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(SlashinfraError);
+    expect(caught).toMatchObject({
+      code: "invalid_ttl",
+      summary: "A grant lives at most 15 minutes.",
+    });
+    expect(server.requests).toHaveLength(before);
+  });
+
+  it("uses the workload identity program for the JWT bearer grant when inside an SVM", async () => {
+    const previous = {
+      key: process.env.SI_API_KEY,
+      path: process.env.SI_TEST_SVM_IDENTITY_PATH,
+      log: process.env.SI_TEST_IDENTITY_LOG,
+    };
+    setEnv("SI_API_KEY", undefined);
+    const directory = mkdtempSync(join(tmpdir(), "slashinfra-identity-"));
+    const identity = join(directory, "si-identity");
+    const log = join(directory, "args.txt");
+    writeFileSync(
+      identity,
+      `#!/bin/sh\nprintf '%s\\n' "$@" > "$SI_TEST_IDENTITY_LOG"\nprintf 'workload-assertion\\n'\n`,
+    );
+    chmodSync(identity, 0o755);
+    setEnv("SI_TEST_SVM_IDENTITY_PATH", identity);
+    setEnv("SI_TEST_IDENTITY_LOG", log);
+    try {
+      const server = fakeServer();
+      const si = new Slashinfra({ baseUrl: "https://api.test", fetch: server.fetch });
+
+      await si.whoami();
+      const vm = await si.svms.get("build-1");
+      expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
+
+      const jwtRequests = server
+        .tokenRequests()
+        .filter((r) => r.form.get("grant_type") === "urn:ietf:params:oauth:grant-type:jwt-bearer");
+      expect(jwtRequests).toHaveLength(2);
+      expect(jwtRequests[0]?.headers.get("authorization")).toBeNull();
+      expect([...(jwtRequests[0]?.form ?? [])]).toEqual([
+        ["grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+        ["client_id", "svm"],
+        ["assertion", "workload-assertion"],
+        ["resource", "https://api.test"],
+      ]);
+      expect(jwtRequests[1]?.form.get("resource")).toBe(ORIGIN);
+      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+        "--audience",
+        "https://auth.test/oauth2/token",
+      ]);
+      const apiRequest = server.requests.find((r) => r.url === "https://api.test/whoami");
+      expect(apiRequest?.headers.get("authorization")).toBe("Bearer workload-api.test");
+      const hostRequest = server.requests.find((r) => r.url === `${ORIGIN}/home/user/notes.txt`);
+      expect(hostRequest?.headers.get("authorization")).toBe(
+        "Bearer workload-6f1c0f0e8a.slashinfra.dev",
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      setEnv("SI_API_KEY", previous.key);
+      setEnv("SI_TEST_SVM_IDENTITY_PATH", previous.path);
+      setEnv("SI_TEST_IDENTITY_LOG", previous.log);
+    }
+  });
+
+  it("refuses a narrowed grant under the SVM's own identity instead of returning full control", async () => {
+    const previous = { key: process.env.SI_API_KEY, path: process.env.SI_TEST_SVM_IDENTITY_PATH };
+    setEnv("SI_API_KEY", undefined);
+    const directory = mkdtempSync(join(tmpdir(), "slashinfra-identity-"));
+    const identity = join(directory, "si-identity");
+    writeFileSync(identity, "#!/bin/sh\nprintf 'workload-assertion\\n'\n");
+    chmodSync(identity, 0o755);
+    setEnv("SI_TEST_SVM_IDENTITY_PATH", identity);
+    try {
+      const server = fakeServer();
+      const si = new Slashinfra({ baseUrl: "https://api.test", fetch: server.fetch });
+      const vm = await si.svms.get("build-1");
+      const before = server.tokenRequests().length;
+      let caught: unknown;
+      try {
+        await vm.grants.create({ methods: ["GET"], paths: ["/home/user/**"] });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toMatchObject({ code: "grant_needs_api_key" });
+      expect(server.tokenRequests()).toHaveLength(before);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      setEnv("SI_API_KEY", previous.key);
+      setEnv("SI_TEST_SVM_IDENTITY_PATH", previous.path);
+    }
+  });
+});
+
+function encodeJwtPart(value: unknown): string {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+function jwtWithExp(exp: number): string {
+  return `${encodeJwtPart({ alg: "ES256", typ: "at+jwt" })}.${encodeJwtPart({ exp })}.sig`;
+}
+
+function tokenFetch(token: () => Response): typeof fetch {
+  return (input) => {
+    const url = new URL(
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    if (url.pathname === "/.well-known/oauth-protected-resource") {
+      return Promise.resolve(
+        json({ resource: url.origin, authorization_servers: ["https://auth.test"] }),
+      );
+    }
+    if (url.pathname === "/.well-known/oauth-authorization-server") {
+      return Promise.resolve(
+        json({
+          issuer: "https://auth.test",
+          token_endpoint: "https://auth.test/oauth2/token",
+          revocation_endpoint: "https://auth.test/oauth2/revoke",
+        }),
+      );
+    }
+    if (url.pathname === "/oauth2/token") {
+      return Promise.resolve(token());
+    }
+    return Promise.resolve(
+      json({
+        org: "org_1",
+        org_name: "Acme Inc.",
+        key_name: "sdk",
+        email: null,
+        expires_at: "2027-02-21T09:00:00.000Z",
+      }),
+    );
+  };
+}
+
+describe("OAuth errors and fallbacks", () => {
+  it("refuses a missing key with api_key_missing and an old key without a dot with old_api_key", async () => {
+    const previous = {
+      key: process.env.SI_API_KEY,
+      path: process.env.SI_TEST_SVM_IDENTITY_PATH,
+    };
+    setEnv("SI_API_KEY", undefined);
+    setEnv("SI_TEST_SVM_IDENTITY_PATH", join(tmpdir(), "slashinfra-no-identity-program"));
+    try {
+      const server = fakeServer();
+      const si = new Slashinfra({ baseUrl: "https://api.test", fetch: server.fetch });
+      await expect(si.whoami()).rejects.toMatchObject({ code: "api_key_missing" });
+      expect(server.requests).toHaveLength(0);
+
+      const old = new Slashinfra({
+        apiKey: "si_old",
+        baseUrl: "https://api.test",
+        fetch: server.fetch,
+      });
+      await expect(old.whoami()).rejects.toMatchObject({ code: "old_api_key" });
+      const empty = new Slashinfra({
+        apiKey: "si_key_empty.",
+        baseUrl: "https://api.test",
+        fetch: server.fetch,
+      });
+      await expect(empty.whoami()).rejects.toMatchObject({ code: "old_api_key" });
+      expect(server.requests).toHaveLength(0);
+    } finally {
+      setEnv("SI_API_KEY", previous.key);
+      setEnv("SI_TEST_SVM_IDENTITY_PATH", previous.path);
+    }
+  });
+
+  it("maps token errors and malformed token answers", async () => {
+    const failing = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: tokenFetch(() =>
+        json({ error: "invalid_client", error_description: "bad secret" }, 401),
+      ),
+    });
+    await expect(failing.whoami()).rejects.toMatchObject({
+      code: "invalid_client",
+      summary: "bad secret",
+      status: 401,
+    });
+
+    const notJson = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: tokenFetch(() => new Response("not json", { status: 200 })),
+    });
+    await expect(notJson.whoami()).rejects.toMatchObject({ code: "invalid_response" });
+
+    const noToken = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: tokenFetch(() => json({ token_type: "Bearer", expires_in: 900 })),
+    });
+    await expect(noToken.whoami()).rejects.toMatchObject({ code: "invalid_response" });
+
+    const noExpiry = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: tokenFetch(() => json({ access_token: "opaque-token", token_type: "Bearer" })),
+    });
+    await expect(noExpiry.whoami()).rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it("reads the expiry of a JWT answer when expires_in is absent", async () => {
+    const token = jwtWithExp(Math.floor(Date.now() / 1000) + 3600);
+    const si = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: tokenFetch(() => json({ access_token: token, token_type: "Bearer" })),
+    });
+    await expect(si.whoami()).resolves.toMatchObject({ org: "org_1" });
+  });
+
+  it("refuses malformed discovery documents", async () => {
+    const missingServer = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: async () => json({ resource: "https://api.test", authorization_servers: [] }),
+    });
+    await expect(missingServer.whoami()).rejects.toMatchObject({ code: "invalid_response" });
+
+    const missingEndpoint = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: async (input) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        return url.pathname === "/.well-known/oauth-protected-resource"
+          ? json({ resource: url.origin, authorization_servers: ["https://auth.test"] })
+          : json({ issuer: "https://auth.test" });
+      },
+    });
+    await expect(missingEndpoint.whoami()).rejects.toMatchObject({ code: "invalid_response" });
+
+    const badDiscovery = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: async () => new Response("<html>", { status: 200 }),
+    });
+    await expect(badDiscovery.whoami()).rejects.toMatchObject({ code: "invalid_response" });
+
+    const failedDiscovery = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: async () => json({ error: "server_error" }, 500),
+    });
+    await expect(failedDiscovery.whoami()).rejects.toMatchObject({
+      code: "server_error",
+      status: 500,
+    });
+  });
+
+  it("reports a failing identity program and refuses a missing revocation endpoint", async () => {
+    const previous = {
+      key: process.env.SI_API_KEY,
+      path: process.env.SI_TEST_SVM_IDENTITY_PATH,
+    };
+    setEnv("SI_API_KEY", undefined);
+    const directory = mkdtempSync(join(tmpdir(), "slashinfra-identity-fail-"));
+    const identity = join(directory, "si-identity");
+    writeFileSync(identity, "#!/bin/sh\necho broken >&2\nexit 1\n");
+    chmodSync(identity, 0o755);
+    setEnv("SI_TEST_SVM_IDENTITY_PATH", identity);
+    try {
+      const failing = new Slashinfra({
+        baseUrl: "https://api.test",
+        fetch: tokenFetch(() => json({})),
+      });
+      await expect(failing.whoami()).rejects.toMatchObject({ code: "identity_unavailable" });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      setEnv("SI_API_KEY", previous.key);
+      setEnv("SI_TEST_SVM_IDENTITY_PATH", previous.path);
+    }
+
+    const noRevocation = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: async (input) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        if (url.pathname === "/.well-known/oauth-protected-resource") {
+          return json({ resource: url.origin, authorization_servers: ["https://auth.test"] });
+        }
+        if (url.pathname === "/.well-known/oauth-authorization-server") {
+          return json({
+            issuer: "https://auth.test",
+            token_endpoint: "https://auth.test/oauth2/token",
+          });
+        }
+        if (url.pathname === "/oauth2/token") {
+          return json({ access_token: "api-1", token_type: "Bearer", expires_in: 900 });
+        }
+        return json(svmData());
+      },
+    });
+    const vm = await noRevocation.svms.get("build-1");
+    await expect(
+      vm.grants.revoke({ url: `${ORIGIN}/?si_access=token`, token: "token", expires_at: 1 }),
+    ).rejects.toMatchObject({
+      code: "invalid_response",
+    });
+  });
+});

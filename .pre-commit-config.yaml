@@ -1,0 +1,106 @@
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+        exclude: ^js/api/
+      - id: mixed-line-ending
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # v8.30.1
+    hooks:
+      - id: gitleaks
+      - id: gitleaks
+        name: gitleaks (working tree)
+        alias: gitleaks-tree
+        entry: gitleaks dir --redact --no-banner .
+        pass_filenames: false
+        stages: [manual]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^(python|examples)/
+        types: [python]
+      - id: ruff-format
+        files: ^(python|examples)/
+        types: [python]
+
+  - repo: local
+    hooks:
+      - id: vp-fmt
+        name: vp fmt (js)
+        entry: |
+          root=$PWD
+          args=()
+          for f in "$@"; do args+=("$root/$f"); done
+          exec ./js/node_modules/.bin/vp -C js fmt --no-error-on-unmatched-pattern "${args[@]}"
+        language: system
+        shell: bash
+        files: ^js/
+        exclude: ^js/api/
+      - id: vp-lint
+        name: vp lint (js)
+        entry: |
+          root=$PWD
+          args=()
+          for f in "$@"; do args+=("$root/$f"); done
+          exec ./js/node_modules/.bin/vp -C js lint --deny-warnings --no-error-on-unmatched-pattern "${args[@]}"
+        language: system
+        shell: bash
+        files: ^js/
+        exclude: ^js/api/
+        types_or: [javascript, ts, tsx, jsx]
+      - id: vp-fmt-examples
+        name: vp fmt (examples)
+        entry: |
+          root=$PWD
+          args=()
+          for f in "$@"; do args+=("$root/$f"); done
+          exec ./examples/node_modules/.bin/vp -C examples fmt --no-error-on-unmatched-pattern "${args[@]}"
+        language: system
+        shell: bash
+        files: ^examples/
+        exclude: \.html$
+      - id: vp-lint-examples
+        name: vp lint (examples)
+        entry: |
+          root=$PWD
+          args=()
+          for f in "$@"; do args+=("$root/$f"); done
+          exec ./examples/node_modules/.bin/vp -C examples lint --deny-warnings "${args[@]}"
+        language: system
+        shell: bash
+        files: ^examples/
+        types_or: [javascript, ts, tsx, jsx]
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: |
+          cd cli
+          exec cargo fmt
+        language: system
+        shell: bash
+        files: ^cli/.*\.rs$
+        pass_filenames: false
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # v1.33.1
+    hooks:
+      - id: zizmor

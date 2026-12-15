@@ -1,0 +1,72 @@
+name: python
+
+on:
+  pull_request:
+    paths:
+      - "python/**"
+      - "spec/**"
+      - ".github/workflows/python.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "python/**"
+      - "spec/**"
+      - ".github/workflows/python.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - "3.11"
+          - "3.12"
+          - "3.13"
+          - "3.14"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - name: Install
+        working-directory: python
+        run: uv sync --locked
+      - name: Lint
+        working-directory: python
+        run: uv run ruff check .
+      - name: Format
+        working-directory: python
+        run: uv run ruff format --check .
+      - name: Type check
+        working-directory: python
+        run: uv run ty check --error-on-warning
+      - name: Test
+        working-directory: python
+        run: uv run pytest
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          python-version: "3.14"
+          enable-cache: true
+      - name: Install
+        working-directory: python
+        run: uv sync --locked
+      - name: Check the public API
+        run: make api-check PKG=python

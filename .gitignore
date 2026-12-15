@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+python/dist/
+*.egg-info/
+
+# JavaScript
+node_modules/
+js/dist/
+js/coverage/
+*.tsbuildinfo
+
+# Examples
+examples/*/patches/*.diff
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

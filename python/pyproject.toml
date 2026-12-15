@@ -1,0 +1,93 @@
+[build-system]
+requires = ["uv_build==0.13.10"]
+build-backend = "uv_build"
+
+[project]
+name = "slashinfra"
+version = "0.1.1"
+description = "Python client for the SlashInfra API and the SVM API"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{ name = "SlashInfra" }]
+keywords = ["slashinfra", "sdk", "api", "cloud"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = ["httpx>=0.29", "pydantic>=2", "websockets>=15"]
+
+[project.urls]
+Homepage = "https://slashinfra.com"
+Documentation = "https://slashinfra.com/docs"
+Repository = "https://github.com/slashinfra/sdk"
+Changelog = "https://github.com/slashinfra/sdk/blob/main/python/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+  "datamodel-code-generator==0.106.0",
+  "griffe==2.4.1",
+  "playwright==1.65.2",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.6",
+  "ty==0.0.115",
+]
+
+[tool.uv]
+exclude-newer = "2 weeks"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "I",
+  "UP",
+  "B",
+  "SIM",
+  "RUF",
+  "N",
+  "D",
+  "ANN",
+  "PT",
+  "S",
+  "PL",
+  "PERF",
+  "RET",
+  "TRY",
+  "C4",
+  "PIE",
+  "T20",
+  "ERA",
+  "FBT",
+  "ARG",
+  "PTH",
+  "TID",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"src/slashinfra/_fields.py" = ["E501", "RUF001", "RUF002", "RUF003", "ERA001"]
+"src/slashinfra/_models.py" = ["E501", "RUF001", "RUF002", "RUF003", "ERA001", "S105"]
+"src/slashinfra/_*.py" = ["D"]
+"tests/**" = ["D", "S101", "ANN", "PLR2004"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: runs against a real SlashInfra deployment"]
+addopts = ["--cov=slashinfra", "--cov-report=term-missing:skip-covered", "--cov-fail-under=80"]
+
+[tool.ty.src]
+exclude = ["tests/type_fixtures"]

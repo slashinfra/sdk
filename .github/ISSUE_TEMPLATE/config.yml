@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://slashinfra.com/docs
+    about: Guides and the API reference on slashinfra.com/docs.
+  - name: Report a vulnerability
+    url: https://github.com/slashinfra/sdk/security/advisories/new
+    about: Open a private security advisory instead of a public issue.

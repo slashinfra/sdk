@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a feature for the Python SDK, the JavaScript SDK or the CLI
+labels:
+  - enhancement
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - Python (slashinfra on PyPI)
+        - JavaScript/TypeScript (slashinfra on npm)
+        - CLI (si)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: The problem the feature would solve, and what you do today instead.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like the SDK or the CLI to do.
+    validations:
+      required: true

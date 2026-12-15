@@ -1,0 +1,669 @@
+//! The SVM commands: `si create`, `si ls`, `si use`, `si rm`, `si toolsets` and the `si svm` group.
+
+use crate::auth::JsonBody;
+use crate::{
+    Result, auth,
+    client::{Connection, encode, svm_id, svm_rows},
+    commands::{Arguments, Command, SvmCommand},
+    config::{clear_default_svm, set_default_svm},
+    json::{amount, field, table, text, timestamp, write_json},
+    ports::duration_seconds,
+    resources, usage,
+};
+use reqwest::Method;
+use serde_json::{Value, json};
+use std::io::{self, IsTerminal};
+
+/// Runs `si create`, `si ls`, `si use`, `si rm` and `si toolsets`, and returns the process exit code.
+pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
+    let project = arguments.project.as_deref();
+    let connection = Connection::api(project)?;
+    if let Command::Ls { label } = &arguments.command {
+        return print_svms(&svm_rows(&connection, label)?, arguments.json);
+    }
+    let (method, path, body, hint) = match &arguments.command {
+        Command::Create {
+            name,
+            compute,
+            size,
+            sleep,
+            ssh_keys,
+            snapshot,
+            fork,
+            email,
+            allow_sender,
+            profile,
+            env,
+            egress_filter,
+            allow_domain,
+            inject,
+            inject_rule,
+            github,
+            make_default: _,
+            ttl,
+            get_or_create,
+            toolsets,
+        } => {
+            if fork.is_some() && !ssh_keys.is_empty() {
+                return Err(refusal(
+                    "ssh_keys_fork",
+                    "A fork keeps the keys of its source.",
+                ));
+            }
+            let dedicated = compute == "dedicated";
+            let memory_mib = size.unwrap_or(if dedicated {
+                resources::DEDICATED_SIZE_DEFAULT_MIB
+            } else {
+                resources::SIZE_DEFAULT_MIB
+            });
+            if dedicated && !resources::dedicated_size_mib(memory_mib) {
+                return Err(refusal("invalid_memory", "The memory is not valid."));
+            }
+            let mut body = json!({"compute_mode": compute, "memory_mib": memory_mib});
+            if let Some(sleep) = sleep {
+                field(&mut body, "sleep", policy_body(sleep)?);
+            }
+            if !ssh_keys.is_empty() {
+                field(
+                    &mut body,
+                    "ssh_keys",
+                    crate::ssh_keys::selection(&connection, ssh_keys)?,
+                );
+            }
+            let mut settings = crate::profiles::env_object(env)?;
+            if let Some(project) = project {
+                field(&mut body, "project", json!(project));
+            }
+            if let Some(name) = name {
+                field(&mut body, "name", json!(name));
+            }
+            if let Some(ttl) = ttl {
+                field(&mut body, "ttl_s", json!(crate::ports::ttl_seconds(ttl)?));
+            }
+            if *get_or_create {
+                field(&mut body, "get_or_create", json!(true));
+            }
+            if let Some(toolsets) = toolsets {
+                field(&mut body, "toolsets", toolsets_selection(toolsets));
+            }
+            if let Some(snapshot) = snapshot {
+                field(&mut body, "snapshot", json!(snapshot));
+            }
+            if let Some(fork) = fork {
+                field(&mut body, "fork_of", json!(fork));
+            }
+            if let Some(profile) = profile {
+                field(&mut body, "profile_id", json!(profile));
+            }
+            if *email || !allow_sender.is_empty() {
+                let mut inbox = json!({"enabled": true});
+                if !allow_sender.is_empty() {
+                    field(&mut inbox, "allowed_senders", json!(allow_sender));
+                }
+                field(&mut body, "inbox", inbox);
+            }
+            if *egress_filter || !allow_domain.is_empty() {
+                let mut egress = json!({});
+                if *egress_filter {
+                    field(&mut egress, "filtering", json!(true));
+                }
+                if !allow_domain.is_empty() {
+                    field(&mut egress, "allowed_domains", json!(allow_domain));
+                }
+                field(&mut body, "egress", egress);
+            }
+            if !inject.is_empty() || !inject_rule.is_empty() {
+                let injections = crate::secrets::injection_rules(&connection, inject, inject_rule)?;
+                field(&mut body, "secret_injections", injections.rules);
+                for (name, value) in injections.env {
+                    settings.entry(name).or_insert_with(|| json!(value));
+                }
+            }
+            if let Some(github) = github {
+                field(
+                    &mut body,
+                    "github",
+                    json!(crate::connections::github_connection(&connection, github)?),
+                );
+            }
+            if !settings.is_empty() {
+                field(&mut body, "env", json!(settings));
+            }
+            let hint = if snapshot.is_some() || fork.is_some() {
+                "run si snapshot ls"
+            } else {
+                "choose another name, then run si ls"
+            };
+            (Method::POST, "/svms".into(), Some(body), hint)
+        }
+        Command::Rm { svm } => {
+            // A delete never picks the only SVM by itself: it needs a name or the default the user chose.
+            if svm.is_none() && connection.default_svm.is_empty() {
+                return Err(usage("name the SVM to delete: si rm <svm>"));
+            }
+            let id = connection.resolve(&connection.reference(svm.as_deref())?)?;
+            (
+                Method::DELETE,
+                format!("/svms/{}", encode(&id)),
+                None,
+                "run si ls",
+            )
+        }
+        Command::Ls { .. }
+        | Command::Use { .. }
+        | Command::Login { .. }
+        | Command::Logout { .. }
+        | Command::Whoami { .. }
+        | Command::Shell { .. }
+        | Command::Exec(_)
+        | Command::Cp { .. }
+        | Command::Job { .. }
+        | Command::Agent { .. }
+        | Command::Port { .. }
+        | Command::Svm { .. }
+        | Command::Snapshot { .. }
+        | Command::Toolsets { .. }
+        | Command::Org { .. }
+        | Command::Feedback { .. }
+        | Command::Telemetry { .. }
+        | Command::Update { .. } => return Err("unknown SVM command".into()),
+    };
+    let response = auth::request(
+        &connection.client,
+        &method,
+        &connection.base,
+        connection.svm_resource.as_deref(),
+        &path,
+        body.as_ref(),
+    )?;
+    let response = auth::checked(response, hint)?;
+    if let Command::Rm { .. } = &arguments.command {
+        let id = path.rsplit('/').next().ok_or("missing SVM id")?;
+        clear_default_svm(id)?;
+        if arguments.json {
+            write_json(&json!({"id":id}))?;
+        } else {
+            eprintln!("deleted {id}");
+        }
+        return Ok(0);
+    }
+    let mut body: Value = response.body_json()?;
+    if matches!(
+        arguments.command,
+        Command::Create {
+            make_default: true,
+            ..
+        }
+    ) {
+        let id = body
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or("the API did not name the id of the new SVM; run si ls")?;
+        set_default_svm(id)?;
+        field(&mut body, "default", json!(true));
+    }
+    if arguments.json {
+        write_json(&body)?;
+    } else if let Command::Create { make_default, .. } = &arguments.command {
+        let id = text(&body, "id");
+        println!("{id}");
+        if *make_default {
+            eprintln!("{id} is the default SVM");
+        }
+    } else {
+        println!("{}", text(&body, "state"));
+    }
+    Ok(0)
+}
+
+/// `si use`: saves the SVM that commands use when they name none.
+pub(super) fn use_svm(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Result<u8> {
+    let connection = Connection::api(project)?;
+    let id = match svm {
+        Some(svm) => Some(connection.resolve(svm)?),
+        None => choose_svm(&connection, json_output)?,
+    };
+    let Some(id) = id else {
+        return Ok(130);
+    };
+    set_default_svm(&id)?;
+    if json_output {
+        write_json(&json!({"id": id}))?;
+    } else {
+        println!("default SVM is {id}");
+    }
+    Ok(0)
+}
+
+/// The SVM of `si use` without a name: the only one, or the choice of the picker.
+fn choose_svm(connection: &Connection, json_output: bool) -> Result<Option<String>> {
+    let rows = svm_rows(connection, &[])?;
+    match rows.as_slice() {
+        [] => Err(usage("no SVM yet; run si create")),
+        [row] => Ok(Some(svm_id(row)?)),
+        _ if json_output || !(io::stdin().is_terminal() && io::stderr().is_terminal()) => {
+            Err(usage("several SVMs; name one with si use <svm>"))
+        }
+        rows => pick_svm(rows),
+    }
+}
+
+/// The picker of `si use` without a name: one option per SVM, in the order of `si ls`.
+fn pick_svm(rows: &[Value]) -> Result<Option<String>> {
+    let options = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{} {} {}",
+                text(row, "name"),
+                text(row, "id"),
+                text(row, "state")
+            )
+        })
+        .collect::<Vec<_>>();
+    match inquire::Select::new("Default SVM", options.clone())
+        .without_filtering()
+        .prompt()
+    {
+        Ok(choice) => {
+            let row = options
+                .iter()
+                .position(|option| *option == choice)
+                .and_then(|index| rows.get(index))
+                .ok_or("the picker returned an SVM outside the list; run si use <svm>")?;
+            Ok(Some(svm_id(row)?))
+        }
+        Err(
+            inquire::InquireError::OperationCanceled | inquire::InquireError::OperationInterrupted,
+        ) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// `si toolsets`: the catalog, or the toolsets of an SVM that the next boot takes.
+pub(super) fn toolsets(
+    svm: Option<&str>,
+    names: Option<&str>,
+    json_output: bool,
+    project: Option<&str>,
+) -> Result<u8> {
+    let connection = Connection::api(project)?;
+    let Some(svm) = svm else {
+        if names.is_some() {
+            return Err(usage(
+                "name the SVM whose toolsets to change; run si toolsets --help",
+            ));
+        }
+        let catalog: Value = auth::checked(
+            connection.send(Method::GET, "/toolsets", vec![])?,
+            "run si login",
+        )?
+        .body_json()?;
+        if json_output {
+            write_json(&catalog)?;
+            return Ok(0);
+        }
+        let items = catalog
+            .get("items")
+            .and_then(Value::as_array)
+            .ok_or("the API did not return a toolset catalog")?;
+        for item in items {
+            let requires =
+                item.get("requires")
+                    .and_then(Value::as_array)
+                    .map_or_else(String::new, |names| {
+                        names
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    });
+            let needs = if requires.is_empty() {
+                String::new()
+            } else {
+                format!(" (needs {requires})")
+            };
+            println!(
+                "{}  {}{}",
+                text(item, "name"),
+                text(item, "includes"),
+                needs
+            );
+        }
+        return Ok(0);
+    };
+    let Some(names) = names else {
+        return Err(usage("give all, none or names; run si toolsets --help"));
+    };
+    let path = connection.scoped(&format!("/svms/{}", encode(svm)));
+    let machine: Value = auth::checked(
+        connection.send_json(
+            Method::PATCH,
+            &path,
+            &json!({ "toolsets": toolsets_selection(names) }),
+        )?,
+        "run si toolsets --help",
+    )?
+    .body_json()?;
+    if json_output {
+        write_json(&machine)?;
+    } else {
+        println!("toolsets saved; they apply at the next restart (si svm stop {svm})");
+    }
+    Ok(0)
+}
+
+/// The toolsets of `--toolsets` and `si toolsets`: `all` is `full`, `none` is `minimal`, else the names.
+fn toolsets_selection(value: &str) -> Value {
+    match value {
+        "all" => json!("full"),
+        "none" => json!("minimal"),
+        names => json!(toolset_names(names)),
+    }
+}
+
+/// The refusal that the API would answer, with its catalog sentence and code, without a request.
+fn refusal(code: &str, message: &str) -> Box<dyn std::error::Error> {
+    auth::error_of(&json!({ "error": message, "code": code }).to_string(), "")
+}
+
+/// The comma-separated toolsets of `--toolsets` as the names of a create or settings body.
+pub(crate) fn toolset_names(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// One line per SVM, or the whole rows as JSON.
+fn print_svms(rows: &[Value], json_output: bool) -> Result<u8> {
+    if json_output {
+        write_json(&Value::Array(rows.to_vec()))?;
+        return Ok(0);
+    }
+    if rows.is_empty() {
+        eprintln!("no SVMs; run si create");
+    } else {
+        table(
+            &[
+                "id",
+                "name",
+                "compute mode",
+                "size",
+                "cpu",
+                "state",
+                "created",
+            ],
+            rows.iter()
+                .map(|row| {
+                    vec![
+                        text(row, "id"),
+                        text(row, "name"),
+                        text(row, "compute_mode"),
+                        amount(row, "memory_mib", resources::memory_text),
+                        amount(row, "cpu_millis", resources::cpu_text),
+                        text(row, "state"),
+                        timestamp(row.get("created_ms").and_then(Value::as_i64).unwrap_or(0)),
+                    ]
+                })
+                .collect(),
+        )?;
+    }
+    Ok(0)
+}
+
+/// The SVM and the id of a nested resource: one value names the resource of the default SVM, two name both.
+pub(super) fn svm_and_value<'a>(
+    svm: Option<&'a String>,
+    value: Option<&'a String>,
+    missing: &str,
+    hint: &str,
+) -> Result<(Option<&'a str>, &'a str)> {
+    match (svm.map(String::as_str), value.map(String::as_str)) {
+        (Some(svm), Some(value)) => Ok((Some(svm), value)),
+        (Some(value), None) | (None, Some(value)) => Ok((None, value)),
+        (None, None) => Err(usage(format!("{missing}; {hint}"))),
+    }
+}
+
+/// Runs one `si svm` command and returns the process exit code.
+pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Result<u8> {
+    match command {
+        SvmCommand::Start { svm } => power("start", svm.as_deref(), json_output, project),
+        SvmCommand::Stop { svm } => power("stop", svm.as_deref(), json_output, project),
+        SvmCommand::Pause { svm } => power("pause", svm.as_deref(), json_output, project),
+        SvmCommand::Wait {
+            svm,
+            state,
+            generation,
+            timeout,
+        } => {
+            wait(
+                &Connection::api(project)?,
+                svm.as_deref(),
+                state,
+                *generation,
+                *timeout,
+                json_output,
+            )?;
+            Ok(0)
+        }
+        SvmCommand::Sleep { svm, mode } => {
+            sleep(
+                &Connection::api(project)?,
+                svm,
+                mode.as_deref(),
+                json_output,
+            )?;
+            Ok(0)
+        }
+        SvmCommand::Github { svm, connection } => {
+            github(
+                &Connection::api(project)?,
+                svm,
+                connection.as_deref(),
+                json_output,
+            )?;
+            Ok(0)
+        }
+        SvmCommand::Desktop { svm } => desktop(svm.as_deref(), json_output, project),
+        SvmCommand::Svc { svm, command } => {
+            crate::svc::run(svm.as_deref(), command, json_output, project)
+        }
+        SvmCommand::Terminal { svm, command } => {
+            crate::terminal::command(svm.as_deref(), command, json_output, project)
+        }
+        SvmCommand::Schedule { command } => crate::schedule::run(command, json_output, project),
+        SvmCommand::Inbox { svm, command } => {
+            crate::inbox::run(svm.as_deref(), command.as_ref(), json_output, project)
+        }
+        SvmCommand::Grant { command } => crate::grants::run(command, json_output, project),
+    }
+}
+
+/// Wakes, stops or pauses an SVM and prints its observed state.
+fn power(action: &str, svm: Option<&str>, json_output: bool, project: Option<&str>) -> Result<u8> {
+    let connection = Connection::api(project)?;
+    let reference = connection.reference(svm)?;
+    let body: Value = connection
+        .checked(
+            Method::POST,
+            &connection.scoped(&format!("/svms/{}/{action}", encode(&reference))),
+            vec![],
+        )?
+        .body_json()?;
+    if json_output {
+        write_json(&body)?;
+    } else {
+        println!("{}", text(&body, "state"));
+    }
+    Ok(0)
+}
+
+/// The noVNC page of the SVM's desktop: the agent starts the desktop on the first connection to port 6080.
+fn desktop(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Result<u8> {
+    let connection = Connection::api(project)?;
+    let (id, host) = connection.svm_host(&connection.reference(svm)?)?;
+    let url = format!("https://6080-{host}/vnc.html?autoconnect=1&resize=remote");
+    if json_output {
+        write_json(&json!({"id": id, "url": url}))?;
+    } else {
+        println!("{url}");
+    }
+    Ok(0)
+}
+
+/// Shows the sleep policy of an SVM, or puts `auto`, `off` or a timer with its duration.
+fn sleep(connection: &Connection, svm: &str, mode: Option<&str>, json_output: bool) -> Result<()> {
+    let reference = encode(svm);
+    let policy = match mode {
+        None => {
+            let machine: Value = auth::checked(
+                connection.send(
+                    Method::GET,
+                    &connection.scoped(&format!("/svms/{reference}")),
+                    vec![],
+                )?,
+                "run si ls",
+            )?
+            .body_json()?;
+            machine
+                .get("sleep")
+                .cloned()
+                .ok_or("the API did not return a sleep policy; run si ls")?
+        }
+        Some(mode) => put(connection, &reference, &policy_body(mode)?)?,
+    };
+    if json_output {
+        write_json(&policy)?;
+    } else {
+        println!("{}", policy_text(&policy)?);
+    }
+    Ok(())
+}
+
+/// The sleep policy of one `--sleep` or `si svm sleep` value: `auto`, `off` or a timer duration such as `30m`.
+pub(super) fn policy_body(value: &str) -> Result<Value> {
+    match value {
+        "auto" => Ok(json!({ "mode": "auto" })),
+        "off" => Ok(json!({ "mode": "off" })),
+        duration => Ok(json!({
+            "mode": "timer",
+            "after_s": duration_seconds(duration, "the sleep duration")?
+        })),
+    }
+}
+
+/// Prints the GitHub connection of an SVM, or attaches (`CONNECTION`) or removes (`off`) it with `PATCH /svms/:ref`.
+fn github(
+    connection: &Connection,
+    svm: &str,
+    reference: Option<&str>,
+    json_output: bool,
+) -> Result<()> {
+    let path = connection.scoped(&format!("/svms/{}", encode(svm)));
+    let machine: Value = match reference {
+        None => {
+            auth::checked(connection.send(Method::GET, &path, vec![])?, "run si ls")?.body_json()?
+        }
+        Some(reference) => {
+            let github = if reference == "off" {
+                Value::Null
+            } else {
+                json!(crate::connections::github_connection(
+                    connection, reference
+                )?)
+            };
+            auth::checked(
+                connection.send_json(Method::PATCH, &path, &json!({ "github": github }))?,
+                "run si svm github --help",
+            )?
+            .body_json()?
+        }
+    };
+    let attached = machine.get("github").and_then(Value::as_str);
+    if json_output {
+        write_json(&json!({ "github": attached }))?;
+    } else if let Some(id) = attached {
+        println!(
+            "github {} ({id})",
+            crate::connections::github_account(connection, id)?
+        );
+    } else {
+        println!("github off");
+    }
+    Ok(())
+}
+
+/// `PUT /svms/:ref/sleep`: the stored policy, applied at once.
+fn put(connection: &Connection, reference: &str, body: &Value) -> Result<Value> {
+    auth::checked(
+        connection.send_json(
+            Method::PUT,
+            &connection.scoped(&format!("/svms/{reference}/sleep")),
+            body,
+        )?,
+        "run si svm sleep --help",
+    )?
+    .body_json()
+}
+
+/// `GET /svms/:ref/wait`: holds until the SVM reports the state of the generation.
+fn wait(
+    connection: &Connection,
+    svm: Option<&str>,
+    state: &str,
+    generation: u64,
+    timeout: Option<u64>,
+    json_output: bool,
+) -> Result<()> {
+    let reference = connection.reference(svm)?;
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("state", state);
+    query.append_pair("generation", &generation.to_string());
+    if let Some(timeout) = timeout {
+        query.append_pair("timeout_s", &timeout.to_string());
+    }
+    let path = connection.scoped(&format!(
+        "/svms/{}/wait?{}",
+        encode(&reference),
+        query.finish()
+    ));
+    let machine: Value =
+        auth::checked(connection.send(Method::GET, &path, vec![])?, "run si ls")?.body_json()?;
+    if json_output {
+        write_json(&machine)?;
+    } else {
+        println!("{}", text(&machine, "state"));
+    }
+    Ok(())
+}
+
+/// One policy as a line: `auto`, `off`, or `timer 30m`.
+fn policy_text(policy: &Value) -> Result<String> {
+    match policy.get("mode").and_then(Value::as_str) {
+        Some("auto") => Ok("auto".into()),
+        Some("off") => Ok("off".into()),
+        Some("timer") => {
+            let seconds = policy
+                .get("after_s")
+                .and_then(Value::as_u64)
+                .ok_or("the API did not return the timer duration")?;
+            Ok(format!("timer {}", duration_text(seconds)))
+        }
+        _ => Err("the API did not return a sleep policy".into()),
+    }
+}
+
+/// A duration in seconds as the shortest whole unit: `1h`, `30m` or `45s`.
+fn duration_text(seconds: u64) -> String {
+    if seconds >= 3600 && seconds.is_multiple_of(3600) {
+        format!("{}h", seconds / 3600)
+    } else if seconds >= 60 && seconds.is_multiple_of(60) {
+        format!("{}m", seconds / 60)
+    } else {
+        format!("{seconds}s")
+    }
+}

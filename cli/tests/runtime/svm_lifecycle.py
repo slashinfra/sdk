@@ -1,0 +1,450 @@
+import fcntl
+import json
+import os
+import pathlib
+import pty
+import select
+import socket
+import struct
+import termios
+import time
+
+from .fixture import (
+    AGENT_PATH,
+    BINARY,
+    ERRORS_PAGE,
+    HOME,
+    ID,
+    api_error,
+    error_body,
+    spawn,
+    svm_rows,
+)
+
+
+class SvmLifecycleMixin:
+    def test_svm_commands(self):
+        for command in ['create', 'svm start', 'svm stop', 'svm pause', 'rm']:
+            with self.subTest(command=command):
+                words = command.split()
+                args = words + (['--json'] if command == 'create' else [ID, '--json'])
+                self.assertEqual(json.loads(self.run_cli(*args).stdout)['id'], ID)
+                method,path,headers,body = self.server.requests[-1]
+                self.assertEqual(method, 'DELETE' if command == 'rm' else 'POST')
+                self.assertEqual(path, '/svms' if command == 'create' else '/svms/'+ID+('' if command == 'rm' else '/'+words[-1]))
+        self.run_cli('create', '--size', '8g')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 8192})
+        self.run_cli('create', '--size', '2g')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048})
+        for size in ['0', 'g', '2', '2048', '3g', '32g', '2G']:
+            self.run_cli('create', '--size', size, code=2)
+        self.run_cli('create', '--compute', 'dedicated')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'dedicated', 'memory_mib': 4096})
+        self.run_cli('create', '--compute', 'dedicated', '--size', '16g')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'dedicated', 'memory_mib': 16384})
+        self.run_cli('create', '--compute', 'bogus', code=2)
+        self.server.route = lambda *args: (422, {}, error_body('invalid_memory'))
+        refused = self.run_cli('create', '--size', '4g', code=1)
+        self.assertIn(b'error: The memory is not valid. (invalid_memory)', refused.stderr)
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'state': 'running', 'created_ms': 0})
+        self.run_cli('create', '--email')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'inbox': {'enabled': True}})
+        self.run_cli('create', '--allow-sender', 'ada@example.com', '--allow-sender', 'bob@example.com')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'inbox': {'enabled': True, 'allowed_senders': ['ada@example.com', 'bob@example.com']}})
+        self.run_cli('create', '--profile', 'dev', '--env', 'DEBUG=1', '--env', 'TZ=UTC', '--egress-filter', '--allow-domain', 'api.example.com')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {
+            'compute_mode': 'shared', 'memory_mib': 2048, 'profile_id': 'dev', 'env': {'DEBUG': '1', 'TZ': 'UTC'},
+            'egress': {'filtering': True, 'allowed_domains': ['api.example.com']}})
+        self.run_cli('create', '--allow-domain', 'api.example.com')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'egress': {'allowed_domains': ['api.example.com']}})
+        self.run_cli('create', '--name', 'pr-1', '--ttl', '72h', '--get-or-create')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'name': 'pr-1', 'ttl_s': 259200, 'get_or_create': True})
+        self.run_cli('create', '--ttl', '90s')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'ttl_s': 90})
+        self.run_cli('create', '--ttl', '1w', code=2)
+        self.run_cli('create', '--ttl', '0', code=2)
+        self.run_cli('create', '--get-or-create', code=2)
+        # --json prints the whole create answer, the expiry included, also when get_or_create reused an SVM.
+        answer = {'id': ID, 'url': 'https://' + ID + '.slashinfra.dev/bin/bash', 'region': None, 'expires_at': 1767225600000}
+        self.server.route = lambda *args: (200, {}, answer)
+        reused = self.run_cli('create', '--name', 'pr-1', '--ttl', '72h', '--get-or-create', '--json')
+        self.assertEqual(json.loads(reused.stdout), answer)
+        self.run_cli('create', '--env', 'BROKEN', code=2)
+        self.run_cli('create', '--env', '=value', code=2)
+        rows = [{'id': ID, 'name': 'test', 'compute_mode': 'shared', 'memory_mib': 8192, 'cpu_millis': 4000, 'state': 'running', 'created_ms': 0}]
+        self.server.route = lambda *args: (200, {}, {'svms': rows, 'next_cursor': None})
+        self.assertEqual(json.loads(self.run_cli('ls', '--json').stdout), rows)
+        out = self.run_cli('ls').stdout.decode()
+        self.assertIn('1970-01-01 00:00:00Z', out)
+        self.assertIn('8 GiB', out)
+        self.assertIn('4 CPU', out)
+        self.assertIn('shared', out)
+        lines = out.strip().splitlines()
+        def cells(line):
+            return [cell for cell in (part.strip() for part in line.strip().split('  ')) if cell]
+        self.assertEqual(cells(lines[0]), ['id', 'name', 'compute mode', 'size', 'cpu', 'state', 'created'])
+        self.assertEqual(cells(lines[1])[3:5], ['8 GiB', '4 CPU'])
+
+    def test_create_flags(self):
+        self.server.route = lambda *args: (201, {}, {'id': ID})
+        self.run_cli('create')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048})
+        self.run_cli('create', '--compute', 'dedicated')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'dedicated', 'memory_mib': 4096})
+        for size, mib in [('2g', 2048), ('4g', 4096), ('8g', 8192), ('16g', 16384)]:
+            with self.subTest(size=size):
+                self.run_cli('create', '--size', size)
+                self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': mib})
+        for size, mib in [('4g', 4096), ('8g', 8192), ('16g', 16384)]:
+            with self.subTest(dedicated_size=size):
+                self.run_cli('create', '--compute', 'dedicated', '--size', size)
+                self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'dedicated', 'memory_mib': mib})
+        # 2 GiB is shared only, and the CLI refuses it for dedicated before any request.
+        self.server.requests.clear()
+        refused = self.run_cli('create', '--compute', 'dedicated', '--size', '2g', code=1)
+        self.assertEqual(refused.stderr, api_error('invalid_memory'))
+        self.assertEqual(self.server.requests, [])
+        for size in ['1g', '3g', '2048', '2G', '']:
+            self.run_cli('create', '--size', size, code=2)
+
+        # --sleep: auto, off or a timer duration; the API decides whether a shared SVM may use it.
+        self.server.route = lambda *args: (201, {}, {'id': ID})
+        self.run_cli('create', '--sleep', 'auto')
+        self.assertEqual(json.loads(self.server.requests[-1][3])['sleep'], {'mode': 'auto'})
+        self.run_cli('create', '--sleep', 'off')
+        self.assertEqual(json.loads(self.server.requests[-1][3])['sleep'], {'mode': 'off'})
+        for duration, seconds in [('30m', 1800), ('2h', 7200), ('90', 90)]:
+            with self.subTest(duration=duration):
+                self.run_cli('create', '--sleep', duration)
+                self.assertEqual(json.loads(self.server.requests[-1][3])['sleep'], {'mode': 'timer', 'after_s': seconds})
+        self.run_cli('create', '--sleep', '0', code=2)
+        self.run_cli('create', '--sleep', 'soon', code=2)
+        self.server.route = lambda *args: (400, {}, error_body('sleep_shared_auto'))
+        refused = self.run_cli('create', '--sleep', 'off', code=1)
+        self.assertEqual(refused.stderr, api_error('sleep_shared_auto'))
+
+        # --ssh-key: all, or names and ids resolved through the key list.
+        keys = [
+            {'id': 'key0000001', 'name': 'laptop', 'type': 'ssh-ed25519', 'fingerprint': 'SHA256:abc'},
+            {'id': 'key0000002', 'name': 'server', 'type': 'ssh-ed25519', 'fingerprint': 'SHA256:def'},
+        ]
+        def key_route(method, path, body):
+            if method == 'GET' and path == '/ssh-keys': return 200, {}, keys
+            return 201, {}, {'id': ID}
+        self.server.route = key_route
+        self.run_cli('create', '--ssh-key', 'laptop')
+        self.assertEqual(json.loads(self.server.requests[-1][3])['ssh_keys'], ['key0000001'])
+        self.assertEqual([request[1] for request in self.server.requests[-2:]], ['/ssh-keys', '/svms'])
+        self.run_cli('create', '--ssh-key', 'key0000002', '--ssh-key', 'laptop')
+        self.assertEqual(json.loads(self.server.requests[-1][3])['ssh_keys'], ['key0000002', 'key0000001'])
+        self.run_cli('create', '--ssh-key', 'all', '--ssh-key', 'laptop')
+        self.assertEqual(json.loads(self.server.requests[-1][3])['ssh_keys'], 'all')
+        self.assertEqual(self.server.requests[-1][1], '/svms')
+        self.server.requests.clear()
+        refused = self.run_cli('create', '--fork', 'web', '--ssh-key', 'laptop', code=1)
+        self.assertEqual(refused.stderr, api_error('ssh_keys_fork'))
+        self.assertEqual(self.server.requests, [])
+        # A key that no name or id matches goes to the API, which answers ssh_key_not_found.
+        def missing_route(method, path, body):
+            if method == 'GET' and path == '/ssh-keys': return 200, {}, keys
+            return 404, {}, error_body('ssh_key_not_found')
+        self.server.route = missing_route
+        refused = self.run_cli('create', '--ssh-key', 'missing', code=4)
+        self.assertIn(b'error: This SSH key does not exist. (ssh_key_not_found)', refused.stderr)
+
+    def test_toolsets(self):
+        catalog = {'items': [
+            {'name': 'node', 'description': 'Node.js, npm and Bun', 'includes': '26 · 24 · 22 · pnpm · Bun',
+             'requires': [], 'provides': []},
+            {'name': 'browser', 'description': 'Chromium with the Playwright CLI and MCP',
+             'includes': 'Chromium · Playwright', 'requires': ['node'], 'provides': ['port:9222', 'port:8931']},
+            {'name': 'desktop', 'description': 'A remote desktop: TigerVNC, Openbox and noVNC',
+             'includes': 'noVNC · Openbox', 'requires': ['browser'], 'provides': ['port:6080']},
+        ]}
+        def route(method, path, body):
+            if path == '/toolsets': return 200, {}, catalog
+            return 200, {}, {'id': ID, 'toolsets': ['node', 'browser'], 'applies_at': 'next_boot'}
+        self.server.route = route
+        # The catalog is one line per toolset: its name, what it includes and the toolsets it needs.
+        listing = self.run_cli('toolsets').stdout.decode()
+        self.assertEqual(listing, 'node  26 · 24 · 22 · pnpm · Bun\nbrowser  Chromium · Playwright (needs node)\n'
+                                  'desktop  noVNC · Openbox (needs browser)\n')
+        self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('GET', '/toolsets'))
+        # The JSON output is the API's catalog whole, the features of a toolset included.
+        self.assertEqual(json.loads(self.run_cli('toolsets', '--json').stdout), catalog)
+        # A settings change sends the list and names the disk-only restart that makes it apply.
+        saved = self.run_cli('toolsets', ID, 'node, browser')
+        self.assertEqual(saved.stdout.decode(), 'toolsets saved; they apply at the next restart (si svm stop ' + ID + ')\n')
+        method, path, headers, body = self.server.requests[-1]
+        self.assertEqual((method, path), ('PATCH', '/svms/' + ID))
+        self.assertEqual(json.loads(body), {'toolsets': ['node', 'browser']})
+        self.run_cli('toolsets', ID, 'none')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'toolsets': 'minimal'})
+        self.run_cli('toolsets', ID, 'all')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'toolsets': 'full'})
+        self.assertEqual(json.loads(self.run_cli('toolsets', ID, 'node', '--json').stdout)['applies_at'], 'next_boot')
+        self.run_cli('toolsets', ID, 'node', '--minimal', code=2)
+        self.run_cli('toolsets', ID, code=2)
+        self.run_cli('toolsets', '--minimal', code=2)
+        # A create sends its toolsets; without the flag the API default is all.
+        self.run_cli('create', '--toolsets', 'node,python')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'toolsets': ['node', 'python']})
+        self.run_cli('create', '--toolsets', 'none')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'toolsets': 'minimal'})
+        self.run_cli('create', '--toolsets', 'all')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'toolsets': 'full'})
+        self.run_cli('create', '--toolsets', 'go', '--minimal', code=2)
+        # A fork without the flag keeps the source SVM's list: the body names no toolsets.
+        self.run_cli('create', '--fork', 'web')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'fork_of': 'web'})
+        self.run_cli('create', '--fork', 'web', '--toolsets', 'go')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 2048, 'fork_of': 'web', 'toolsets': ['go']})
+
+    def test_toolset_missing_hint(self):
+        # A toolset_missing refusal prints the command that adds the toolset on its own line, without an API call of its own.
+        self.server.route = lambda *args: (409, {}, error_body('toolset_missing', toolset='agents', feature='agent:codex'))
+        failed = self.run_cli('exec', ID, '--', 'true', code=1)
+        fix = 'Add the agents toolset with si toolsets ' + ID + ' <names>, then restart the SVM.'
+        self.assertEqual(failed.stderr, api_error('toolset_missing', fix=fix))
+        self.assertEqual(len(self.server.requests), 1)
+        body = json.loads(self.run_cli('--json', 'exec', ID, '--', 'true', code=1).stderr)
+        self.assertEqual(body, {'error': 'This SVM has no agents toolset.', 'code': 'toolset_missing',
+                                'fix': fix, 'docs': ERRORS_PAGE + 'toolset_missing'})
+        # A command that names no SVM prints the literal <svm>: the hint never resolves one with an extra lookup.
+        def no_default(method, path, body):
+            if method == 'GET' and path.split('?')[0] == '/svms':
+                return 200, {}, {'svms': [{'id': ID, 'name': 'web'}], 'next_cursor': None}
+            return 409, {}, {'error': 'This SVM has no desktop toolset.', 'code': 'toolset_missing',
+                             'toolset': 'desktop', 'feature': 'port:6080'}
+        self.server.route = no_default
+        self.server.requests.clear()
+        failed = self.run_cli('exec', '--', 'true', code=1)
+        self.assertEqual(failed.stderr, api_error('toolset_missing', fix='Add the desktop toolset with si toolsets <svm> <names>, then restart the SVM.', message='This SVM has no desktop toolset.'))
+        self.assertEqual([path.split('?')[0] for _, path, _, _ in self.server.requests], ['/svms', '/usr/bin/env'])
+
+    def test_desktop_prints_the_novnc_address_of_the_named_or_default_svm(self):
+        # The host comes from the API's url, suffix included: a host may be <id>-<suffix>.<domain>.
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web', 'url': 'https://' + ID + '-x.slashinfra.dev/bin/bash'})
+        url = 'https://6080-' + ID + '-x.slashinfra.dev/vnc.html?autoconnect=1&resize=remote'
+        self.assertEqual(self.run_cli('svm', 'desktop', 'web').stdout.decode(), url + '\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/web')
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'desktop', ID).stdout), {'id': ID, 'url': url})
+        self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
+        self.assertIn(b'no SVM yet; run si create', self.run_cli('svm', 'desktop', code=2).stderr)
+
+    def test_svm_host_forms_resolve_without_a_lookup(self):
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web'})
+        # A host form names its id: the first label is stripped without a lookup.
+        self.assertEqual(self.run_cli('use', ID + '.slashinfra.dev').stdout, b'default SVM is ' + ID.encode() + b'\n')
+        self.assertEqual(self.run_cli('use', ID + '-x.slashinfra.dev').stdout, b'default SVM is ' + ID.encode() + b'\n')
+        self.assertEqual(self.server.requests, [])
+        # A dotted name whose first label is not an id is a reference like any other: the API resolves it.
+        self.assertEqual(self.run_cli('use', 'web.example.test').stdout, b'default SVM is ' + ID.encode() + b'\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/web.example.test')
+
+    def test_default_svm(self):
+        config = pathlib.Path(self.home.name)/'config.json'
+        saved = lambda: json.loads(config.read_text())
+        # Without a saved default, a command that names no SVM uses the only SVM; here there is none.
+        self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
+        error = json.loads(self.run_cli('--json','svm','stop',code=2).stderr)['error']
+        self.assertIn('no SVM yet; run si create', error)
+        # si use resolves a name and saves the id.
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web'})
+        self.assertEqual(self.run_cli('use','web').stdout, b'default SVM is '+ID.encode()+b'\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/web')
+        self.assertEqual(saved()['default_svm'], ID)
+        self.assertEqual(json.loads(self.run_cli('--json','use','web').stdout), {'id': ID})
+        # The commands use the saved id when they name no SVM.
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'state': 'running', 'created_ms': 0})
+        for command in ['svm start','svm stop','svm pause']:
+            with self.subTest(command=command):
+                words = command.split()
+                self.assertEqual(json.loads(self.run_cli(*words,'--json').stdout)['state'], 'running')
+                self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('POST', '/svms/'+ID+'/'+words[-1]))
+        self.server.route = lambda *args: (200, {'X-Exit-Code': '0'}, b'ran\n')
+        self.assertEqual(self.run_cli('exec','--','true').stdout, b'ran\n')
+        self.assertEqual(self.server.requests[-1][1].split('?')[0], '/usr/bin/env')
+        self.assertEqual(self.run_cli('exec','-c','true').stdout, b'ran\n')
+        self.assertEqual(self.server.requests[-1][1].split('?')[0], '/bin/bash')
+        # A lone number is the port or the job number; a lone session id is the session.
+        self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'public'})
+        self.assertEqual(json.loads(self.run_cli('--json','port','open','3000').stdout)['port'], 3000)
+        self.assertEqual(self.server.requests[-1][1], '/svms/'+ID+'/ports/3000')
+        self.server.route = lambda *args: (200, {}, [])
+        self.run_cli('port','ls')
+        self.assertEqual(self.server.requests[-1][1], '/svms/'+ID+'/ports')
+        self.server.route = lambda *args: (200, {'X-Exit-Code': '0'}, b'job output\n')
+        self.assertEqual(self.run_cli('job','logs','12').stdout, b'job output\n')
+        self.assertEqual(self.server.requests[-1][1], '/var/log/jobs/12.log')
+        session = {'session':'session-1','agent':'codex','state':'done','name':'agent-ab12','cwd':'/tmp','updated_ms':1000}
+        def agent_route(method,path,body):
+            if path.startswith(AGENT_PATH + '?'): return 200,{'X-Exit-Code':'0'},json.dumps([session])
+            if method == 'PUT': return 200,{},b''
+            if 'arg=-q' in path: return 200,{},b'12\n'
+            if 'arg=wait' in path: return 200,{'X-Exit-Code':'0'},b'done'
+            # the job log, once: a later range read is past its end
+            offset = next((headers.get('range', 'bytes=0-') for _,p,headers,_ in reversed(self.server.requests) if p.endswith('.log')), 'bytes=0-')
+            return (200,{},b'agent result') if offset == 'bytes=0-' else (416,{},b'')
+        self.server.route = agent_route
+        self.assertEqual(self.run_cli('agent','send','session-1','--','more').stdout, b'agent result')
+        self.assertIn(b'session-1', self.run_cli('agent','sessions').stdout)
+        self.server.route = lambda *args: (202, {}, {'id': 'snap1'})
+        self.assertEqual(self.run_cli('snapshot','create').stdout, b'snap1\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/'+ID+'/snapshots')
+        self.server.route = lambda *args: (200, {}, {'enabled': False, 'address': ID+'@slashinfra.dev', 'webhook_url': None})
+        self.assertIn(ID.encode(), self.run_cli('svm', 'inbox').stdout)
+        self.assertEqual(self.server.requests[-1][1], '/svms/'+ID+'/inbox')
+        self.server.route = lambda *args: (200, {}, b'file\n')
+        self.assertEqual(self.run_cli('cp',':file','-').stdout, b'file\n')
+        self.assertEqual(self.server.requests[-1][1], HOME + '/file')
+        busy = socket.socket()
+        busy.bind(('127.0.0.1', 0))
+        busy.listen(1)
+        self.addCleanup(busy.close)
+        self.assertIn(b'local port', self.run_cli('port', 'forward','3000:'+str(busy.getsockname()[1]),code=1).stderr)
+        # si create --default saves the new SVM and says so.
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'url': 'https://'+ID+'.slashinfra.dev'})
+        created = self.run_cli('create','--default')
+        self.assertEqual(created.stdout, ID.encode()+b'\n')
+        self.assertIn(ID.encode()+b' is the default SVM', created.stderr)
+        self.assertEqual(saved()['default_svm'], ID)
+        self.assertEqual(json.loads(self.run_cli('create','--default','--json').stdout), {'id': ID, 'url': 'https://'+ID+'.slashinfra.dev', 'default': True})
+        # Deleting the default clears it.
+        self.server.route = lambda *args: (204, {}, b'')
+        self.assertIn(b'deleted '+ID.encode(), self.run_cli('rm').stderr)
+        self.assertNotIn('default_svm', saved())
+        self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
+        self.assertIn(b'name the SVM to delete: si rm <svm>', self.run_cli('rm',code=2).stderr)
+
+    def test_default_svm_is_the_only_svm(self):
+        rows = svm_rows()
+        def route(method, path, body):
+            if method == 'GET' and path.startswith('/svms?'):
+                return 200, {}, {'svms': rows[:self.server.svm_count], 'next_cursor': None}
+            return 200, {'X-Exit-Code': '0'}, b'ran\n'
+        self.server.route = route
+        for count, code, message in [(1, 0, None), (0, 2, b'no SVM yet; run si create'),
+                                     (2, 2, b'several SVMs; name one or run si use')]:
+            with self.subTest(count=count):
+                self.server.svm_count = count
+                self.server.requests.clear()
+                process = self.run_cli('exec','--','true',code=code)
+                if message:
+                    self.assertIn(message, process.stderr)
+                else:
+                    self.assertEqual(process.stdout, b'ran\n')
+                    self.assertEqual(self.server.requests[-1][1].split('?')[0], '/usr/bin/env')
+        # A saved default wins over the only-SVM rule and over several SVMs.
+        self.server.svm_count = 2
+        self.run_cli('use','9876543210')
+        self.server.requests.clear()
+        self.assertEqual(self.run_cli('exec','--','true').stdout, b'ran\n')
+        self.assertEqual(self.server.requests[-1][1].split('?')[0], '/usr/bin/env')
+        self.assertFalse(any(path.startswith('/svms?') for _,path,_,_ in self.server.requests))
+
+    def test_use_without_a_name(self):
+        rows = svm_rows()
+        def route(method, path, body):
+            if method == 'GET' and path.startswith('/svms?'):
+                return 200, {}, {'svms': rows[:self.server.svm_count], 'next_cursor': None}
+            return 200, {'X-Exit-Code': '0'}, b'ran\n'
+        self.server.route = route
+        config = pathlib.Path(self.home.name)/'config.json'
+        self.server.svm_count = 1
+        self.assertEqual(self.run_cli('use').stdout, b'default SVM is '+ID.encode()+b'\n')
+        self.assertEqual(json.loads(config.read_text())['default_svm'], ID)
+        # A second command reads the saved default back, even when the project has no SVM left.
+        self.server.svm_count = 0
+        self.server.requests.clear()
+        self.assertEqual(self.run_cli('exec','--','true').stdout, b'ran\n')
+        self.assertFalse(any(path.startswith('/svms?') for _,path,_,_ in self.server.requests))
+        # Several SVMs without a terminal name the choice.
+        self.server.svm_count = 2
+        refused = self.run_cli('use',code=2)
+        self.assertIn(b'several SVMs; name one with si use <svm>', refused.stderr)
+        self.assertEqual(json.loads(config.read_text())['default_svm'], ID)
+        refused = self.run_cli('--json','use',code=2)
+        self.assertEqual(json.loads(refused.stderr)['error'], 'several SVMs; name one with si use <svm>')
+        self.assertEqual(json.loads(config.read_text())['default_svm'], ID)
+        # No SVM at all is a usage error.
+        self.server.svm_count = 0
+        self.assertIn(b'no SVM yet; run si create', self.run_cli('use',code=2).stderr)
+
+    def test_rm_never_picks_the_only_svm(self):
+        rows = svm_rows()
+        self.server.route = lambda method, path, body: (200, {}, {'svms': rows[:1], 'next_cursor': None}) if method == 'GET' else (204, {}, b'')
+        refused = self.run_cli('rm', code=2)
+        self.assertIn(b'name the SVM to delete: si rm <svm>', refused.stderr)
+        self.assertFalse(any(method == 'DELETE' for method,_,_,_ in self.server.requests))
+
+    def test_use_without_a_name_picks_under_a_terminal(self):
+        rows = svm_rows()
+        def route(method, path, body):
+            if path.startswith('/svms?'):
+                return 200, {}, {'svms': rows, 'next_cursor': None}
+            return 200, {}, {}
+        self.server.route = route
+        config = pathlib.Path(self.home.name)/'config.json'
+        def start():
+            master, slave = pty.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+            self.addCleanup(os.close, master)
+            self.addCleanup(os.close, slave)
+            child = spawn([BINARY, 'use'], stdin=slave, stdout=slave, stderr=slave, env=self.environment)
+            self.addCleanup(lambda: child.kill() if child.poll() is None else None)
+            output = b''
+            deadline = time.monotonic()+3
+            while not (b'web' in output and b'api' in output) and time.monotonic()<deadline:
+                ready,_,_ = select.select([master],[],[],max(0,deadline-time.monotonic()))
+                if ready: output += os.read(master,4096)
+            self.assertIn(b'web', output)
+            self.assertIn(b'api', output)
+            return master, child
+        # Enter selects the first listed SVM.
+        master, child = start()
+        os.write(master,b'\r')
+        child.wait(timeout=4)
+        self.assertEqual(child.returncode, 0)
+        self.assertEqual(json.loads(config.read_text())['default_svm'], ID)
+        # Esc ends the picker with 130 and leaves the saved default alone.
+        config.write_text(json.dumps({'api_url': '', 'key': '', 'default_svm': '9876543210'}))
+        master, child = start()
+        os.write(master,b'\x1b')
+        child.wait(timeout=4)
+        self.assertEqual(child.returncode, 130)
+        self.assertEqual(json.loads(config.read_text())['default_svm'], '9876543210')
+
+    def test_svm_sleep(self):
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'sleep': {'mode': 'auto'}})
+        self.assertEqual(self.run_cli('svm', 'sleep', ID).stdout, b'auto\n')
+        self.assertEqual(self.server.requests[-1][:2], ('GET', '/svms/' + ID))
+        self.assertEqual(self.run_cli('svm', 'sleep', 'web').stdout, b'auto\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/web')
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'sleep', ID).stdout), {'mode': 'auto'})
+        def route(method, path, body):
+            if method == 'PUT':
+                return 200, {}, json.loads(body)
+            return 200, {}, {'id': ID, 'sleep': {'mode': 'timer', 'after_s': 3600}}
+        self.server.route = route
+        self.assertEqual(self.run_cli('svm', 'sleep', ID, 'auto').stdout, b'auto\n')
+        self.assertEqual(self.server.requests[-1][:2], ('PUT', '/svms/' + ID + '/sleep'))
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'mode': 'auto'})
+        self.assertEqual(self.run_cli('svm', 'sleep', ID).stdout, b'timer 1h\n')
+        self.assertEqual(self.run_cli('svm', 'sleep', ID, 'off').stdout, b'off\n')
+        self.assertEqual(self.server.requests[-1][:2], ('PUT', '/svms/' + ID + '/sleep'))
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'mode': 'off'})
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'sleep': {'mode': 'off'}})
+        self.assertEqual(self.run_cli('svm', 'sleep', ID).stdout, b'off\n')
+        self.server.route = route
+        self.assertEqual(self.run_cli('svm', 'sleep', ID, '30m').stdout, b'timer 30m\n')
+        self.assertEqual(json.loads(self.server.requests[-1][3]), {'mode': 'timer', 'after_s': 1800})
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'sleep', ID, '3600').stdout),
+                         {'mode': 'timer', 'after_s': 3600})
+        self.run_cli('svm', 'sleep', ID, 'on', code=2)
+        self.run_cli('svm', 'sleep', ID, 'timer', '30m', code=2)
+        self.run_cli('svm', 'sleep', ID, '0', code=2)
+        self.run_cli('svm', 'sleep', ID, 'auto', '1h', code=2)
+        self.run_cli('svm', 'sleep', ID, 'never', code=2)
+        self.server.route = lambda *args: (400, {}, error_body('invalid_sleep'))
+        self.assertIn(b'error: The sleep policy is not valid. (invalid_sleep)', self.run_cli('svm', 'sleep', ID, '10', code=1).stderr)

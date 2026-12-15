@@ -1,0 +1,51 @@
+[package]
+name = "slashinfra-cli"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "Apache-2.0"
+build = "build.rs"
+
+[[bin]]
+name = "si"
+path = "src/si.rs"
+
+[dependencies]
+base64ct = { version = "1.8.3", features = ["std"] }
+chrono = { version = "0.4.45", features = ["serde"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+clap_complete = { version = "=4.6.12", features = ["unstable-dynamic"] }
+crossterm = "0.29.0"
+getrandom = "0.4.3"
+inquire = { version = "=0.9.5", default-features = false, features = ["crossterm"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
+semver = "1.0.28"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+signal-hook = "0.4.6"
+tempfile = "3.27.0"
+tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
+url = "2.5.9"
+
+[dev-dependencies]
+libc = "0.2.191"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+too_many_lines = "allow"
+struct_field_names = "allow"
+unwrap_used = "deny"
+let_underscore_must_use = "deny"
+let_underscore_untyped = "warn"
+let_underscore_future = "deny"
+panic = "deny"
+wildcard_enum_match_arm = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"

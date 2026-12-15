@@ -1,0 +1,216 @@
+import asyncio
+import json
+from typing import Any
+
+import httpx
+import pytest
+from conftest import Harness, sse_response, svm_created_payload, svm_payload, with_svm
+
+from slashinfra import RateLimitError, SlashinfraError
+
+
+def patch_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    sleeps: list[float] = []
+    monkeypatch.setattr("slashinfra._client.time.sleep", sleeps.append)
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    return sleeps
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_get_429_is_retried_with_retry_after(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    responses = [429, 200]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        status = responses.pop(0)
+        if status == 429:
+            return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+        assert "project=staging" in str(request.url)
+        return httpx.Response(200, json=svm_payload())
+
+    vm = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
+        lambda client: client.svms.get("6f1c0f0e8a")
+    )
+
+    assert vm.id == "6f1c0f0e8a"
+    assert sleeps == [0.0]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_get_503_uses_exponential_backoff(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    monkeypatch.setattr("slashinfra._core.jitter", lambda: 1.0)
+    responses = [503, 200]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        status = responses.pop(0)
+        if status == 503:
+            return httpx.Response(503, text="overloaded")
+        return httpx.Response(200, json=svm_payload())
+
+    Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: client.svms.get("6f1c0f0e8a")
+    )
+
+    assert sleeps == [0.5]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_retry_after_is_capped_at_sixty_seconds(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    responses = [429, 200]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        status = responses.pop(0)
+        if status == 429:
+            return httpx.Response(429, headers={"retry-after": "999"}, json={"error": "busy", "code": "busy"})
+        return httpx.Response(200, json=svm_payload())
+
+    Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: client.svms.get("6f1c0f0e8a")
+    )
+
+    assert sleeps == [60.0]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_retries_stop_after_the_configured_count(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+
+    with pytest.raises(RateLimitError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", max_retries=2).run(
+            lambda client: client.svms.get("6f1c0f0e8a")
+        )
+
+    assert len(requests) == 3
+    assert len(sleeps) == 2
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_exec_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_sleeps(monkeypatch)
+    svm_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.test":
+            return httpx.Response(200, json=svm_payload())
+        svm_requests.append(request)
+        return sse_response([], status=503, headers={"x-si-error": "wake_timeout"})
+
+    def run(si: Any) -> object:
+        return with_svm(mode, si, lambda vm: vm.exec("true"))
+
+    with pytest.raises(SlashinfraError) as raised:
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert raised.value.status == 503
+    assert len(svm_requests) == 1
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_watch_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    svm_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.test":
+            return httpx.Response(200, json=svm_payload())
+        svm_requests.append(request)
+        return httpx.Response(503, headers={"retry-after": "0", "x-si-error": "wake_timeout"}, text="busy")
+
+    def run(si: Any) -> object:
+        return with_svm(mode, si, lambda vm: vm.files.watch("/home/user"))
+
+    with pytest.raises(SlashinfraError) as raised:
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert raised.value.status == 503
+    assert len(svm_requests) == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_get_or_create_is_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    posts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal posts
+        if request.method == "POST":
+            posts += 1
+            if posts == 1:
+                return httpx.Response(503, headers={"retry-after": "0"}, text="wake queue full")
+            return httpx.Response(201, json=svm_created_payload())
+        return httpx.Response(200, json=svm_payload())
+
+    vm = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: client.svms.get_or_create(name="user-ada")
+    )
+
+    assert posts == 2
+    assert vm.id == "6f1c0f0e8a"
+    assert sleeps == [0.0]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_plain_create_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(503, text="wake queue full")
+
+    with pytest.raises(SlashinfraError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+            lambda client: client.svms.create(name="user-ada")
+        )
+
+    assert len(requests) == 1
+    assert json.loads(requests[0].content) == {"name": "user-ada"}
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_create_without_a_name_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    posts = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal posts
+        posts += 1
+        return httpx.Response(503, text="wake queue full")
+
+    with pytest.raises(SlashinfraError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+            lambda client: client.svms.create()
+        )
+
+    assert posts == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_patch_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_sleeps(monkeypatch)
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+
+    with pytest.raises(RateLimitError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+            lambda client: client.projects.update("staging", "stage")
+        )
+
+    assert len(requests) == 1

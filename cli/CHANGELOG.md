@@ -1,0 +1,57 @@
+# CLI changelog
+
+## 0.4.0 (2026-12-15)
+
+First public release.
+
+- `si login` runs the OAuth 2.1 device grant for a Bearer access token and a rotating refresh token. In a terminal it opens the browser and waits for approval; without a terminal it prints the link for an agent to hand over and exits 75, and a later `si login` finishes the login. `--json` reports `pending`, `logged_in` or `access_denied`. `--key` and `--key-stdin` are removed.
+- `si` keeps the tokens in `~/.config/si/credentials.json` (mode 0600, written atomically), refreshes 60 s before expiry, exchanges and caches one token per SVM host until 60 s before its expiry, and ends a login after 30 days. `config.json` no longer holds a key; a leftover 0.2.x key is ignored and dropped on the next write.
+- `si logout` revokes the refresh token and deletes the credentials file; a failed revoke still logs out locally and exits 1. `si whoami` replaces `si auth whoami` and `si auth` is removed.
+- `SI_API_KEY` takes the new one-string key (`si_<client_id>.<secret>`) and runs client credentials with Bearer tokens; a 0.2.x key is refused with a message to create a new one. Inside an SVM with no login and no key, `si` uses the SVM workload token through the JWT bearer grant.
+
+## 0.2.0
+
+- `si shell` keeps its shell: a dropped connection reattaches the same shell, so a full-screen program and its state survive. Closing the window or `exit` ends it; if `si` cannot finish (the laptop sleeps), it prints how to resume it with `si shell <svm> --name <name>`, and the SVM ends an unattended shell after an hour. `si shell` names the detached shells it finds, and `--program` keeps the plain shell.
+- `si svm terminal ls|new|read|send|keys|kill|rm` manage the SVM's persistent terminals.
+- `si create --get-or-create` returns the SVM with that name or creates it (it replaces `--if-absent`).
+- `si cp` to a missing remote directory says which directory is missing and the `mkdir` that creates it, instead of "SVM not found"; a missing remote file says "no such file".
+- Tab completion of `~/` paths keeps them expandable in zsh.
+- After a lost connection `si shell` turns off the mouse, focus, paste and keyboard modes that a full-screen program left on, and Ctrl+C works when the terminal uses the kitty keyboard protocol.
+- `si agent` runs agents through the SVM's `agent` program; its output is unchanged.
+
+## 0.1.4
+
+- `si svm inbox wake [<svm>] on|off` sets whether a new message wakes the SVM.
+- `si org project rules <project>` prints a project's access rules, and `--set <file|->` replaces them with a `{"rules": [...]}` file.
+
+## 0.1.3
+
+- `si shell` no longer freezes when its SVM goes to sleep: it ends with "si: build-1 went to sleep; run si shell build-1 to wake it, or add --keep-awake to keep it awake". A connection that sends nothing for 75 s reconnects.
+- `si shell --keep-awake` keeps the SVM awake while the shell is open, also when it is idle.
+- `si cp` works like `scp` with folders: a copy into an existing folder keeps the source's name, for one file and for `-r`, in both directions. A missing local file names its path, and `si cp --help` shows examples.
+- Tab completes `si cp` paths (local, and remote on a running SVM), SVM names, `--toolsets` after a comma, and most flag values.
+- `si update` prints what changed in the new version.
+
+## 0.1.2
+
+- `si exec` no longer hangs in a script, a CI step or a service whose standard input stays open: it reads standard input only from a pipe or a file.
+- A refusal from an SVM host keeps its code: a burst of dedicated creates prints "No dedicated core is free right now." (`dedicated_capacity`) instead of `the request failed (internal)`.
+
+## 0.1.1
+
+- A smaller download: the release binary is about a third smaller, and the installer fetches a gzip copy of about 2.9 MB.
+- The installer shows what it will install and change, asks before it starts when you run it from a terminal, shows a progress bar, and lets a slow download finish.
+
+## 0.1.0
+
+The first public release of `si`.
+
+- Start: `login` (browser, SSH-friendly device code, or `--key-stdin`), `create`, `ls`, `use`.
+- Work in an SVM: `shell`, `exec`, `cp`, `job`, `agent`, `port` (open, close, links, `forward`).
+- Manage: `rm`, `svm` (start, stop, pause, wait, sleep, desktop, services, schedules, inbox, grants), `snapshot`.
+- Account: `auth` (logout, whoami), `org` (projects, secrets, SSH keys, profiles, connections, databases, audit), `update`.
+- No SVM id needed when the project has one SVM or a default is set; tab completion of SVMs and projects.
+- JSON output when piped, one-line JSON errors with a code and a hint, and exit codes by failure kind.
+- `si agent run` gives the agent full access inside the SVM; a limit error names how to free a slot; `org` subcommands use `ls` and `rm`.
+- A daily update notice, and `si update` with verified, atomic replacement.
+- GitHub in one step: `si create --github`, `si svm github`, `--github` on profiles, and `si org connection add github` waits for the approval.

@@ -1,0 +1,3 @@
+- [ ] Conventional-commit title scoped by package
+- [ ] Tests for behaviour changes
+- [ ] `make check test` green

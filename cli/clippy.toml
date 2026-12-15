@@ -1,0 +1,12 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+doc-valid-idents = ["SlashInfra", ".."]
+
+disallowed-methods = [
+  { path = "std::env::var", reason = "read it once in crate::environment Environment" },
+  { path = "std::env::var_os", reason = "read it once in crate::environment Environment" },
+  { path = "std::env::vars", reason = "read it once in crate::environment Environment" },
+]
