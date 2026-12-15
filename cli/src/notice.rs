@@ -1,4 +1,4 @@
-use crate::{Result, background, client::user_agent, config::config_directory, update};
+use crate::{Result, client::user_agent, config::config_directory, update};
 use reqwest::blocking::Client;
 use serde::Deserialize;
 use serde_json::json;
@@ -18,13 +18,9 @@ struct Latest {
     version: String,
 }
 
-/// Starts one detached refresh of the latest CLI version when the cached copy is missing or a day old.
-pub(super) fn prepare() -> Result<()> {
-    if cached()?.is_some_and(|latest| fresh(&latest)) {
-        return Ok(());
-    }
-    background::spawn_background(&background::Job::RefreshLatest);
-    Ok(())
+/// Whether the cached latest CLI version is missing or a day old; the caller starts the detached refresh after the command.
+pub(super) fn needs_refresh() -> Result<bool> {
+    Ok(!cached()?.is_some_and(|latest| fresh(&latest)))
 }
 
 /// Prints the one update line after a command, on a terminal and without JSON output in effect.

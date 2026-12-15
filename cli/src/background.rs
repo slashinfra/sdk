@@ -1,4 +1,4 @@
-use crate::{Result, notice};
+use crate::{Result, notice, telemetry};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{self, Read},
@@ -10,11 +10,13 @@ use std::{
 
 const DEADLINE: Duration = Duration::from_secs(3);
 
-/// The one job of `si --background`; today it only refreshes the cached latest version.
+/// The job of `si --background`: the update check, the telemetry event of the command, or both in one process.
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum Job {
     RefreshLatest,
+    Telemetry { event: telemetry::Event },
+    RefreshLatestAndTelemetry { event: telemetry::Event },
 }
 
 /// Runs the job of `si --background`; the caller exits 0 even when a job fails or times out.
@@ -25,6 +27,14 @@ pub(super) fn run() -> Result<()> {
     };
     match job {
         Job::RefreshLatest => notice::refresh_latest(deadline),
+        Job::Telemetry { event } => {
+            telemetry::deliver(&event);
+            Ok(())
+        }
+        Job::RefreshLatestAndTelemetry { event } => {
+            telemetry::deliver(&event);
+            notice::refresh_latest(deadline)
+        }
     }
 }
 
@@ -45,7 +55,7 @@ fn read_job(deadline: Instant) -> Result<Option<Job>> {
 
 /// Starts `si --background` in its own process group with the job on stdin, without waiting.
 pub(super) fn spawn_background(job: &Job) {
-    // The update check is best effort: a failure to spawn must never fail the command that asked for it.
+    // The update check and telemetry are best effort: a failure to spawn must never fail the command that asked for it.
     if spawn(job).is_err() {}
 }
 

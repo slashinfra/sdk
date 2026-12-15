@@ -224,9 +224,14 @@ fn main() -> ExitCode {
         if telemetry::show_notice().is_err() {}
     }
     let updates = !matches!(&arguments.command, Command::Update { .. });
-    if updates && let Err(error) = notice::prepare() {
-        eprintln!("{error}");
-    }
+    let refresh_latest = updates
+        && match notice::needs_refresh() {
+            Ok(refresh) => refresh,
+            Err(error) => {
+                eprintln!("{error}");
+                false
+            }
+        };
     let result = match &arguments.command {
         Command::Login { .. } | Command::Logout { .. } | Command::Whoami { .. } => {
             auth::run(&arguments)
@@ -319,11 +324,22 @@ fn main() -> ExitCode {
     if updates && let Err(error) = notice::finish(arguments.json) {
         eprintln!("{error}");
     }
-    if !notice
+    let telemetry = if !notice
         && let Some(state) = &telemetry
         && sends_telemetry(&command)
     {
-        telemetry::send(state, &command, code, error_code.as_deref(), started);
+        telemetry::event(state, &command, code, error_code.as_deref(), started)
+    } else {
+        None
+    };
+    let job = match (refresh_latest, telemetry) {
+        (false, None) => None,
+        (true, None) => Some(background::Job::RefreshLatest),
+        (false, Some(event)) => Some(background::Job::Telemetry { event }),
+        (true, Some(event)) => Some(background::Job::RefreshLatestAndTelemetry { event }),
+    };
+    if let Some(job) = &job {
+        background::spawn_background(job);
     }
     ExitCode::from(code)
 }

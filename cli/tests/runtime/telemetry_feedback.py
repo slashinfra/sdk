@@ -121,6 +121,24 @@ class TelemetryFeedbackMixin:
         config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
         self.assertIs(config['telemetry'], True)
 
+    def test_telemetry_does_not_block_the_foreground(self):
+        server = self.telemetry_capture()
+        server.delay = 2
+        self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
+        started = time.monotonic()
+        self.run_cli('ls', '--json')
+        self.assertLess(time.monotonic() - started, .5)
+        deadline = time.monotonic() + 5
+        while not server.posts and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertTrue(server.posts, 'no telemetry event arrived')
+        self.assertEqual(json.loads(server.posts[0][2])['properties']['command'], 'ls')
+        server.posts.clear()
+        server.received.clear()
+        self.environment['SI_TELEMETRY'] = '0'
+        self.run_cli('ls', '--json')
+        self.assertFalse(server.received.wait(2), 'a disabled telemetry command sent an event')
+
     def test_telemetry_dead_endpoint_adds_at_most_a_second(self):
         self.telemetry_capture()
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})

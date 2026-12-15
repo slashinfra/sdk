@@ -8,11 +8,11 @@ use crate::{
     json::write_json,
 };
 use reqwest::blocking::Client;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{
     fmt::Write as _,
     io::{self, IsTerminal},
-    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -116,17 +116,30 @@ pub(super) fn run(command: &TelemetryCommand, as_json: bool) -> Result<u8> {
     Ok(0)
 }
 
-/// Sends the event of this run in a background thread with a one-second budget; every failure is dropped on purpose, because telemetry
-/// must never delay a command, print, or change its exit code.
-pub(super) fn send(state: &State, command: &str, code: u8, error: Option<&str>, started: Instant) {
+/// One telemetry event, serialized into the detached background job.
+#[derive(Deserialize, Serialize)]
+pub(super) struct Event {
+    pub(super) event: String,
+    pub(super) properties: Map<String, Value>,
+}
+
+/// Builds the event of this run; every failure is dropped on purpose, because telemetry must never delay a command, print, or change
+/// its exit code.
+pub(super) fn event(
+    state: &State,
+    command: &str,
+    code: u8,
+    error: Option<&str>,
+    started: Instant,
+) -> Option<Event> {
     if !state.enabled {
-        return;
+        return None;
     }
     let Ok(mut config) = read_config() else {
-        return;
+        return None;
     };
     let Ok(distinct_id) = install_id(&mut config) else {
-        return;
+        return None;
     };
     let mut properties = platform_properties();
     properties.insert("command".into(), json!(command));
@@ -138,22 +151,15 @@ pub(super) fn send(state: &State, command: &str, code: u8, error: Option<&str>, 
     properties.insert("distinct_id".into(), json!(distinct_id));
     properties.insert("$process_person_profile".into(), json!(false));
     properties.insert("$geoip_disable".into(), json!(true));
-    capture("cli command", properties, BUDGET);
-}
-
-/// Sends one capture event and waits at most `budget` for it: the process may exit with the thread still in the request.
-pub(super) fn capture(event: &'static str, properties: Map<String, Value>, budget: Duration) {
-    let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        send_quietly(event, &properties, budget);
-        if sender.send(()).is_err() {}
-    });
-    if receiver.recv_timeout(budget).is_err() {}
+    Some(Event {
+        event: "cli command".into(),
+        properties,
+    })
 }
 
 /// Sends one event and drops every error: telemetry is best effort and must never delay a command or change its output.
-fn send_quietly(event: &'static str, properties: &Map<String, Value>, budget: Duration) {
-    if post(event, properties, budget).is_err() {}
+pub(super) fn deliver(event: &Event) {
+    if post(&event.event, &event.properties, BUDGET).is_err() {}
 }
 
 /// Sends one event synchronously, for `si feedback`, where the caller must know whether it arrived.

@@ -330,10 +330,16 @@ class Capture(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         self.server.posts.append((self.path, dict(self.headers), body))
         self.server.received.set()
-        self.send_response(self.server.status)
-        self.send_header('Content-Length', '0')
-        self.send_header('Connection', 'close')
-        self.end_headers()
+        if self.server.delay:
+            time.sleep(self.server.delay)
+        try:
+            self.send_response(self.server.status)
+            self.send_header('Content-Length', '0')
+            self.send_header('Connection', 'close')
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError):
+            # The captured sender may have reached its timeout before this delayed answer.
+            pass
         self.close_connection = True
 
 
@@ -427,6 +433,7 @@ class RuntimeFixture(unittest.TestCase):
         server.posts = []
         server.received = threading.Event()
         server.status = 200
+        server.delay = 0
         threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
