@@ -224,6 +224,13 @@ class ShellHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.reply(200, b'', {'X-Exit-Code': '0'})
     def do_GET(self):
+        if self.server.upgrade_refusal is not None:
+            status, headers = self.server.upgrade_refusal
+            self.send_response(status)
+            for key, value in headers.items(): self.send_header(key, value)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         if self.headers.get('Upgrade', '').lower() != 'websocket':
             self.reply(404, b'')
             return
@@ -247,6 +254,7 @@ class ShellServer(LocalServer):
         self.terminals = []
         self.agent_sessions = []
         self.on_websocket = lambda connection: None
+        self.upgrade_refusal = None
 
 def abort_connection(stream):
     # An RST makes the drop unmistakable instead of a graceful close handshake.

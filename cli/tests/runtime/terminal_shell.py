@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import select
 import signal
 import struct
@@ -88,26 +87,13 @@ class TerminalShellMixin:
 
     def test_shell_persistent_start_and_clean_exit(self):
         server, origin = self.shell_server()
-        server.terminals = [{'name':'shell-old','command':['claude'],'state':'running','exit_code':None,
-                             'labels':{},'created_ms':0,'detached_ms':int(time.time()*1000)-12*60*1000}]
-        clear = b'\x1b[2J'
         def websocket(connection):
             read_frame(connection)
-            # The real attach: capability queries, a mode set, then the full-screen repaint that clears the screen.
-            connection.sendall(frame(1, b'\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\\x1b[16t\x1b[c'))
-            connection.sendall(frame(1, b'\x1b[?1004h'))
-            connection.sendall(frame(1, b'\x1b[H' + clear + b'$ '))
             connection.sendall(frame(8, struct.pack('!H', 1000)))
         server.on_websocket = websocket
-        master, slave, before, child = self.shell_pty(origin, None, [], program=False)
+        _, slave, before, child = self.shell_pty(origin, None, [], program=False)
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 0, error)
-        ready,_,_ = select.select([master],[],[],1)
-        output = os.read(master,65536) if ready else b''
-        line = (ID + ' has 1 detached shell: shell-old (claude, 12 min); si shell ' + ID + ' --name shell-old resumes it').encode()
-        self.assert_notice_above_prompt(output, line, clear)
-        listing = self.shell_terminal_args(server, 'ls')
-        self.assertEqual(listing[0], ['ls','--json','--all'])
         created = self.shell_terminal_args(server, 'new')
         self.assertEqual(len(created), 1)
         name = created[0][2]
@@ -119,38 +105,34 @@ class TerminalShellMixin:
         self.assertTrue(all(name in args for args in self.shell_terminal_args(server, 'kill') + self.shell_terminal_args(server, 'rm')))
         self.assertEqual(terminal_mode(slave), before)
 
-    def test_shell_persistent_lists_detached_shells(self):
+    def test_shell_generated_name_creates_without_listing(self):
         server, origin = self.shell_server()
-        now = int(time.time()*1000)
-        server.terminals = [
-            {'name':'shell-a','command':['bash'],'state':'running','exit_code':None,'labels':{},'created_ms':0,'detached_ms':now-60_000},
-            {'name':'shell-b','command':['bash'],'state':'running','exit_code':None,'labels':{},'created_ms':0,'detached_ms':now-2*3_600_000},
-            {'name':'shell-c','command':['bash'],'state':'running','exit_code':None,'labels':{},'created_ms':0,'detached_ms':now-3*60_000},
-            {'name':'shell-d','command':['bash'],'state':'running','exit_code':None,'labels':{},'created_ms':0,'detached_ms':now-4*60_000},
-        ]
-        clear = b'\x1b[2J'
+        calls = []
         def websocket(connection):
             read_frame(connection)
-            connection.sendall(frame(1, b'\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b]12;?\x1b\\\x1b[16t\x1b[c'))
-            connection.sendall(frame(1, b'\x1b[?1004h'))
-            connection.sendall(frame(1, b'\x1b[H' + clear + b'$ '))
+            calls.extend(args for _, path, args, _ in server.requests if path.startswith(TERMINAL_PATH))
             connection.sendall(frame(8, struct.pack('!H', 1000)))
         server.on_websocket = websocket
-        master, _, _, child = self.shell_pty(origin, None, [], program=False)
+        _, _, _, child = self.shell_pty(origin, None, [], program=False)
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 0, error)
-        ready,_,_ = select.select([master],[],[],1)
-        output = os.read(master,65536) if ready else b''
-        line = (ID + ' has 4 detached shells: shell-a (bash, 1 min), shell-c (bash, 3 min), '
-                'shell-d (bash, 4 min), and 1 more; si shell ' + ID + ' --name <name> resumes one').encode()
-        self.assert_notice_above_prompt(output, line, clear)
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0][:1], ['new'])
+        self.assertRegex(calls[0][2], r'^shell-[a-z0-9]{4}$')
+        self.assertEqual(calls[0], ['new','--name',calls[0][2],'--label','origin=si-shell'])
 
-    def assert_notice_above_prompt(self, output, line, clear):
-        # The repaint leaves the cursor after the prompt: the notice goes into new lines at the top and the cursor returns to the prompt.
-        placed = re.search(rb'\x1b7\x1b\[H\x1b\[(\d+)L' + re.escape(line) + rb'\x1b8\x1b\[(\d+)B', output)
-        self.assertIsNotNone(placed, output)
-        self.assertEqual(placed.group(1), placed.group(2))
-        self.assertGreater(placed.start(), output.index(clear + b'$ '))
+    def test_shell_failed_first_connect_removes_the_generated_terminal(self):
+        server, origin = self.shell_server()
+        server.upgrade_refusal = (401, {'WWW-Authenticate': 'Bearer error="invalid_token"'})
+        _, _, _, child = self.shell_pty(origin, None, [], program=False)
+        _, error = child.communicate(timeout=10)
+        self.assertEqual(child.returncode, 3, error)
+        self.assertEqual(error, b'not logged in or the key was revoked; run si login\n')
+        calls = [args for _, path, args, _ in server.requests if path.startswith(TERMINAL_PATH)]
+        self.assertEqual(len(calls), 3, calls)
+        name = calls[0][2]
+        self.assertRegex(name, r'^shell-[a-z0-9]{4}$')
+        self.assertEqual(calls, [['new','--name',name,'--label','origin=si-shell'],['kill',name],['rm',name]])
 
     def test_shell_persistent_reconnect_reattaches(self):
         server, origin = self.shell_server()

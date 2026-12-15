@@ -1,6 +1,6 @@
 use super::{
     require_terminal,
-    tty::{RawTerminal, ResetModes, notice_after, reset_modes, status, write_notice, write_output},
+    tty::{RawTerminal, ResetModes, reset_modes, status, write_output},
 };
 use crate::{Result, client::Connection, environment::environment};
 use std::{
@@ -38,7 +38,6 @@ pub(super) fn run_session(
     connection: &Connection,
     mode: SessionMode<'_>,
     keep_awake: bool,
-    notice: Option<&str>,
 ) -> Result<End> {
     require_terminal()?;
     let stopped = Arc::new(AtomicBool::new(false));
@@ -53,7 +52,7 @@ pub(super) fn run_session(
     } else {
         None
     };
-    let result = session(url, connection, mode, &stopped, &resized, presence, notice);
+    let result = session(url, connection, mode, &stopped, &resized, presence);
     for signal in signals {
         signal_hook::low_level::unregister(signal);
     }
@@ -67,7 +66,6 @@ fn session(
     stopped: &AtomicBool,
     resized: &AtomicBool,
     presence: Option<Duration>,
-    notice: Option<&str>,
 ) -> Result<End> {
     let mut socket = first_connect(url, connection)?;
     set_timeouts(&mut socket)?;
@@ -97,19 +95,10 @@ fn session(
     let terminal = RawTerminal;
     let _reset = ResetModes;
     let mut pending = Vec::new();
-    let mut notice = notice.map(str::to_owned);
     let liveness = Duration::from_secs(liveness_limit()?);
     let mut last_error;
     loop {
-        last_error = match run(
-            &mut socket,
-            &receiver,
-            stopped,
-            resized,
-            liveness,
-            presence,
-            &mut notice,
-        )? {
+        last_error = match run(&mut socket, &receiver, stopped, resized, liveness, presence)? {
             Ended::Finished(code) => {
                 reset_modes()?;
                 if stopped.load(Ordering::Relaxed) {
@@ -207,9 +196,6 @@ enum Ended {
     Lost(String),
 }
 
-/// A screen that never clears still shows the line after a moment; a query or a mode set does not count as screen content.
-const NOTICE_FALLBACK: Duration = Duration::from_millis(500);
-
 fn run(
     socket: &mut Socket,
     receiver: &Receiver<io::Result<Vec<u8>>>,
@@ -217,19 +203,11 @@ fn run(
     resized: &AtomicBool,
     liveness: Duration,
     presence: Option<Duration>,
-    notice: &mut Option<String>,
 ) -> Result<Ended> {
     resized.store(true, Ordering::Relaxed);
     let mut last_frame = Instant::now();
     let mut next_presence = Instant::now();
-    let mut first_frame: Option<Instant> = None;
     loop {
-        if let Some(started) = first_frame
-            && notice.is_some()
-            && started.elapsed() >= NOTICE_FALLBACK
-        {
-            write_notice(notice)?;
-        }
         if stopped.load(Ordering::Relaxed) {
             return Ok(Ended::Finished(1));
         }
@@ -260,14 +238,11 @@ fn run(
         match message {
             Ok(Message::Binary(bytes)) => {
                 write_output(&bytes)?;
-                notice_after(notice, &bytes, &mut first_frame)?;
             }
             Ok(Message::Text(text)) => {
                 write_output(text.as_bytes())?;
-                notice_after(notice, text.as_bytes(), &mut first_frame)?;
             }
             Ok(Message::Close(frame)) => {
-                write_notice(notice)?;
                 match frame.map(|frame| u16::from(frame.code)) {
                     Some(1000) => return Ok(Ended::Finished(0)),
                     Some(4001) => return Ok(Ended::Slept),

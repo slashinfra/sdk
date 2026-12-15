@@ -34,13 +34,7 @@ pub(super) fn open(
         query(arguments, None, None, &[])
     );
     let name = svm.unwrap_or(&id);
-    match run_session(
-        &url,
-        &connection,
-        SessionMode::Plain(program),
-        keep_awake,
-        None,
-    )? {
+    match run_session(&url, &connection, SessionMode::Plain(program), keep_awake)? {
         End::Finished(code) => Ok(code),
         End::Interrupted => Ok(130),
         End::Stopped => Ok(1),
@@ -69,16 +63,21 @@ pub(super) fn shell(
     let (connection, _) = Connection::svm_target(svm, project)?;
     let reference = connection.svm.clone();
     let Some(name) = name else {
-        let terminals = list_terminals(&connection)?;
-        let notice = detached_line(&reference, &terminals);
-        let name = create_shell(&connection, &terminals)?;
-        let end = run_session(
+        let name = create_shell(&connection)?;
+        let end = match run_session(
             &attach_url(&connection.base, &name),
             &connection,
             SessionMode::Persistent,
             keep_awake,
-            notice.as_deref(),
-        )?;
+        ) {
+            Ok(end) => end,
+            Err(error) => {
+                if let Err(cleanup_error) = cleanup(&connection, &name) {
+                    eprintln!("si: could not remove terminal {name}: {cleanup_error}");
+                }
+                return Err(error);
+            }
+        };
         return finish_generated(&connection, &name, &reference, end);
     };
     let generated = is_generated_shell(&connection, name)?;
@@ -87,7 +86,6 @@ pub(super) fn shell(
         &connection,
         SessionMode::Persistent,
         keep_awake,
-        None,
     )?;
     if generated {
         finish_generated(&connection, name, &reference, end)
@@ -106,7 +104,6 @@ pub(super) fn attach(svm: Option<&str>, name: &str, project: Option<&str>) -> Re
         &connection,
         SessionMode::Persistent,
         false,
-        None,
     )?;
     match end {
         End::Finished(code) => Ok(code),
@@ -220,7 +217,7 @@ fn passthrough(connection: &Connection, words: &[String]) -> Result<u8> {
     Ok(code)
 }
 
-/// The stable view of one terminal, with the detach time that the guest program adds for `si shell`'s line.
+/// The stable view of one terminal.
 #[derive(Deserialize)]
 struct Terminal {
     name: String,
@@ -241,77 +238,6 @@ impl Terminal {
         } else {
             self.command.join(" ")
         }
-    }
-
-    /// The program of the command, without its arguments or directory: the parenthetical of the detached-shell line.
-    fn command_name(&self) -> String {
-        self.command
-            .first()
-            .and_then(|word| word.rsplit('/').next())
-            .filter(|name| !name.is_empty())
-            .unwrap_or("-")
-            .to_owned()
-    }
-}
-
-fn list_terminals(connection: &Connection) -> Result<Vec<Terminal>> {
-    let (code, output) = guest::run(
-        connection,
-        TERMINAL_PATH,
-        &words(&["ls", "--json", "--all"]),
-    )?;
-    if code != 0 {
-        return Err(format!("the SVM could not list its terminals: {}", output.trim()).into());
-    }
-    Ok(serde_json::from_str(&output)?)
-}
-
-/// The one line before a new persistent shell when kept `shell-*` terminals have no viewer. It is written after the
-/// first screen of the attach: that screen starts with a clear, which would erase a line written before it.
-fn detached_line(reference: &str, terminals: &[Terminal]) -> Option<String> {
-    let mut detached: Vec<&Terminal> = terminals
-        .iter()
-        .filter(|terminal| {
-            terminal.detached_ms.is_some()
-                && terminal.state == "running"
-                && terminal.name.starts_with("shell-")
-        })
-        .collect();
-    if detached.is_empty() {
-        return None;
-    }
-    detached.sort_by_key(|terminal| std::cmp::Reverse(terminal.detached_ms.unwrap_or_default()));
-    let now = now_ms();
-    let listed = detached
-        .iter()
-        .take(3)
-        .map(|terminal| {
-            format!(
-                "{} ({}, {})",
-                terminal.name,
-                terminal.command_name(),
-                age(now, terminal.detached_ms.unwrap_or_default())
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    let listed = if detached.len() > 3 {
-        format!("{listed}, and {} more", detached.len() - 3)
-    } else {
-        listed
-    };
-    let count = detached.len();
-    if count == 1 {
-        let name = detached
-            .first()
-            .map_or("-", |terminal| terminal.name.as_str());
-        Some(format!(
-            "{reference} has 1 detached shell: {listed}; si shell {reference} --name {name} resumes it"
-        ))
-    } else {
-        Some(format!(
-            "{reference} has {count} detached shells: {listed}; si shell {reference} --name <name> resumes one"
-        ))
     }
 }
 
@@ -334,13 +260,10 @@ fn is_generated_shell(connection: &Connection, name: &str) -> Result<bool> {
 }
 
 /// Starts the login-shell terminal of a generated name, labelled so the reaper ends it after an hour without a viewer.
-fn create_shell(connection: &Connection, terminals: &[Terminal]) -> Result<String> {
+fn create_shell(connection: &Connection) -> Result<String> {
     let mut last = String::new();
     for _ in 0..5 {
         let name = generated_name();
-        if terminals.iter().any(|terminal| terminal.name == name) {
-            continue;
-        }
         let arguments = words(&["new", "--name", &name, "--label", "origin=si-shell"]);
         let (code, output) = guest::run(connection, TERMINAL_PATH, &arguments)?;
         if code == 0 {
