@@ -9,16 +9,14 @@ info:
     request. The first request starts the SVM. A request also wakes an SVM that is
     stopped or paused.
 
-    A key holds a role. A `viewer` key reads files, directories and the SVM's state.
-    A `member` key also runs programs, writes files, forwards ports and opens a
-    terminal. A key never holds more than the current role of the person who created
-    it.
+    A key holds permissions. `svms:read` reads files, directories and the SVM's
+    state. `svms:exec` runs programs, writes files, forwards ports and opens a
+    terminal.
 
     A preview host is `https://<port>-<id>.slashinfra.dev`. It sends requests to the
     TCP port in the SVM. The app keeps its own `Authorization` header, so send the
-    API key in `X-Si-Authorization`. A `closed` port accepts members of the
-    organization with the `viewer` role or above, and the desktop (port 6080) needs
-    the `member` role. An `authenticated` port also accepts an expiring preview link.
+    API key in `X-Si-Authorization`. A `closed` port accepts people and
+    keys with `svms:read`, and the desktop (port 6080) needs `svms:exec`. An `authenticated` port also accepts an expiring preview link.
     A `public` port accepts anyone. Requests to a preview host go to the app on that
     port.
 
@@ -47,8 +45,9 @@ info:
 
     - `401`: no key, an invalid key, or a deleted key. The body is `unauthorized`, and
       the reply carries `WWW-Authenticate: Bearer`.
-    - `403`: the key's role is below the request. A `viewer` key may not run a
-      program, write a file, forward a port or open a terminal.
+    - `403`: the key does not hold the permission of the request. Without
+      `svms:exec` it may not run a program, write a file, forward a port or open a
+      terminal.
     - `404`: the host label is not an SVM id, no such SVM, an SVM that is
       being deleted, or an SVM of another organization. The body is `not_found` in
       each case.
