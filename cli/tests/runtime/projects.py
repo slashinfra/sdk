@@ -124,7 +124,7 @@ class ProjectsMixin:
         self.assertIn(b'error: The default project cannot be changed. (default_project)', self.run_cli('org', 'project', 'rm', 'default', code=1).stderr)
         # A missing permission is the API's 403 with its code, not a login failure.
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
+        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'project', 'create', 'blocked', code=3).stderr)
         # An unknown project is the API's 404 with its code.
         self.server.route = lambda *args: (404, {}, error_body('project_not_found'))

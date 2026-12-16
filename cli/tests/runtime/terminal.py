@@ -8,7 +8,6 @@ import pty
 import select
 import socket
 import struct
-import subprocess
 import termios
 import threading
 import time

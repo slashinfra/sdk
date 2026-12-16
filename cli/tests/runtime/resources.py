@@ -61,7 +61,7 @@ class ResourcesMixin:
         self.server.route = lambda *args: (422, {}, error_body('storage_check_failed', check='conditional_delete'))
         self.assertIn(b'error: The bucket did not pass its checks. (storage_check_failed)', self.run_cli(*connect, '--secret-key-stdin', input=b'key', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
+        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'storage', 'list', code=3).stderr)
 
     def test_pools(self):
@@ -102,7 +102,7 @@ class ResourcesMixin:
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'delete', 'own').stdout), {'id': 'own'})
         self.assertIn(b'error: This pool is in use. (pool_in_use)', self.run_cli('org', 'pool', 'delete', 'platform', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
+        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'pool', 'create', 'own', '--region', 'eu-west',
                                    '--storage', 'stc_0123456789', code=3).stderr)
 
@@ -147,7 +147,7 @@ class ResourcesMixin:
         self.assertIn(b'error: The reason is not valid. (invalid_reason)',
                       self.run_cli('org', 'node', 'revoke', 'own-a1b2c3', '--reason', 'retired', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
+        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'node', 'drain', 'own-a1b2c3', code=3).stderr)
 
     def test_databases(self):
@@ -236,7 +236,7 @@ class ResourcesMixin:
         self.assertEqual(self.run_cli('--project', 'missing', 'org', 'db', 'ls', code=4).stderr,
                          api_error('project_not_found', fix='run si login'))
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
+        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'db', 'create', 'app', code=3).stderr)
 
     def test_audit(self):
@@ -298,5 +298,5 @@ class ResourcesMixin:
         self.server.route = lambda *args: (200, {}, {'entries': [], 'next_cursor': None})
         self.assertEqual(self.run_cli('org', 'audit').stderr, b'no audit rows\n')
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
+        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'audit', code=3).stderr)

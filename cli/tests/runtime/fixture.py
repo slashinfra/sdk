@@ -50,7 +50,7 @@ ERROR_MESSAGES = {
     'connection_in_use': 'This connection is in use.',
     'default_project': 'The default project cannot be changed.',
     'forbidden': 'This request is not allowed.',
-    'forbidden_permission': 'The credential does not have this role.',
+    'forbidden_permission': 'The credential does not have this permission.',
     'generation_moved': 'The SVM changed during the wait.',
     'github_conflict': 'Another rule already sends a credential to GitHub.',
     'inbox_not_allowed': 'Your plan does not include inboxes.',
