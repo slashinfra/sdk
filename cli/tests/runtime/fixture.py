@@ -198,6 +198,8 @@ class ShellHandler(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         args = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('arg', [])
         self.server.requests.append((self.command, self.path, args, body))
+        if args[:1] == ['-lc'] and self.server.cleanup_delay:
+            time.sleep(self.server.cleanup_delay)
         if self.path.startswith(AGENT_PATH + '?') and args == ['sessions', '--json']:
             self.reply(200, self.server.agent_sessions, {'X-Exit-Code': '0'})
         elif args[:1] == ['ls']:
@@ -255,6 +257,7 @@ class ShellServer(LocalServer):
         self.agent_sessions = []
         self.on_websocket = lambda connection: None
         self.upgrade_refusal = None
+        self.cleanup_delay = 0
 
 def abort_connection(stream):
     # An RST makes the drop unmistakable instead of a graceful close handshake.

@@ -315,15 +315,36 @@ fn finish_named(reference: &str, name: &str, end: End) -> Result<u8> {
     }
 }
 
-/// Ends and removes a generated terminal; a terminal that already ended has no process to kill.
+/// Ends and removes a generated terminal in one detached background request.
 fn cleanup(connection: &Connection, name: &str) -> Result<()> {
-    for command in ["kill", "rm"] {
-        let (code, output) = guest::run(connection, TERMINAL_PATH, &words(&[command, name]))?;
-        if code != 0 && code != 3 {
-            return Err(format!("terminal {name}: {}", output.trim()).into());
+    let base = connection.request_base();
+    let resource = connection.request_resource();
+    crate::background::spawn_terminal_cleanup(&base, resource.as_deref(), name)
+}
+
+/// The one detached request that kills and removes a generated terminal; the guest's reaper removes anything left.
+pub(super) fn cleanup_remote(base: &str, resource: Option<&str>, name: &str) -> Result<()> {
+    let client = crate::oauth::http_client(std::time::Duration::from_secs(35))?;
+    let script = format!(r#"{TERMINAL_PATH} kill "$1"; {TERMINAL_PATH} rm "$1""#);
+    let words = vec!["-lc".to_owned(), script, "si".to_owned(), name.to_owned()];
+    let url = format!("{base}/bin/bash?{}", query(&words, None, None, &[]));
+    let mut refreshed = false;
+    loop {
+        let headers = crate::oauth::auth_headers(&client, resource)?;
+        let response = headers
+            .apply(client.post(&url))
+            .header("content-type", "application/octet-stream")
+            .send()?;
+        if !refreshed
+            && crate::oauth::is_invalid_token(response.status(), response.headers())
+            && headers.invalidate()?
+        {
+            refreshed = true;
+            continue;
         }
+        let _response = crate::auth::check_login_response(&headers, response)?;
+        return Ok(());
     }
-    Ok(())
 }
 
 fn still_running(reference: &str, name: &str) {

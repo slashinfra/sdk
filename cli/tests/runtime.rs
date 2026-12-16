@@ -102,6 +102,7 @@ process_test!(test_terminal_silent_connection_reconnects);
 process_test!(test_terminal_keep_awake_sends_presence);
 process_test!(test_terminal_authentication_failure_restores_mode);
 process_test!(test_terminal_websocket_with_a_private_ca);
+process_test!(test_shell_cleanup_returns_before_the_server_answers);
 process_test!(test_recursive_roundtrip);
 
 process_test!(test_followed_log_failure_returns_while_job_runs);

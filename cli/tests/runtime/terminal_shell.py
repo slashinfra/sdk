@@ -20,6 +20,26 @@ from .fixture import (
 
 
 class TerminalShellMixin:
+    def cleanup_requests(self, server):
+        return [args for method, path, args, _ in server.requests if method == 'POST' and path.startswith('/bin/bash?') and args[:1] == ['-lc']]
+
+    def wait_cleanup_request(self, server, name=None):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            for args in self.cleanup_requests(server):
+                if name is None or args[-1] == name:
+                    return args
+            time.sleep(0.01)
+        return None
+
+    def assert_cleanup(self, server, name):
+        args = self.wait_cleanup_request(server, name)
+        self.assertIsNotNone(args, server.requests)
+        self.assertIn('terminal kill "$1";', args[1])
+        self.assertIn('terminal rm "$1"', args[1])
+        self.assertEqual(args[-1], name)
+        self.assertEqual(len(self.cleanup_requests(server)), 1)
+
     def test_svm_terminal_commands(self):
         terminals = [
             {'name':'dev','command':['claude'],'state':'running','exit_code':None,'labels':{},
@@ -102,9 +122,7 @@ class TerminalShellMixin:
         self.assertEqual(query['label'], ['origin=si-shell'])
         self.assertEqual(server.paths[0], '/bin/terminal?name=' + name + '&create=1&label=origin%3Dsi-shell')
         self.assertEqual([args for _,_,args,_ in server.requests if args[:1] == ['new']], [])
-        self.assertEqual([args[0] for args in self.shell_terminal_args(server, 'kill') + self.shell_terminal_args(server, 'rm')],
-                         ['kill','rm'])
-        self.assertTrue(all(name in args for args in self.shell_terminal_args(server, 'kill') + self.shell_terminal_args(server, 'rm')))
+        self.assert_cleanup(server, name)
         self.assertEqual(terminal_mode(slave), before)
 
     def test_shell_generated_name_creates_without_listing(self):
@@ -134,11 +152,11 @@ class TerminalShellMixin:
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 3, error)
         self.assertEqual(error, b'not logged in or the key was revoked; run si login\n')
-        calls = [args for _, path, args, _ in server.requests if path.startswith(TERMINAL_PATH)]
-        self.assertEqual(len(calls), 2, calls)
-        name = calls[0][1]
+        args = self.wait_cleanup_request(server)
+        self.assertIsNotNone(args, server.requests)
+        name = args[-1]
         self.assertRegex(name, r'^shell-[a-z0-9]{6}$')
-        self.assertEqual(calls, [['kill',name],['rm',name]])
+        self.assert_cleanup(server, name)
 
     def test_shell_persistent_reconnect_reattaches(self):
         server, origin = self.shell_server()
@@ -184,12 +202,10 @@ class TerminalShellMixin:
                 self.assertEqual(child.returncode, 0, error)
                 self.assertEqual(server.paths, ['/bin/terminal?name=' + name])
                 self.assertEqual([args for _,_,args,_ in server.requests if args[:1] == ['new']], [])
-                cleanup = [args for _,_,args,_ in server.requests if args[:1] in (['kill'],['rm'])]
                 if cleaned:
-                    self.assertEqual([args[0] for args in cleanup], ['kill','rm'])
-                    self.assertTrue(all(args[1] == name for args in cleanup))
+                    self.assert_cleanup(server, name)
                 else:
-                    self.assertEqual(cleanup, [])
+                    self.assertEqual(self.cleanup_requests(server), [])
         self.run_cli('shell','--name','dev','--program','bash',ID,code=2)
 
     def test_shell_persistent_gives_up_and_keeps_the_terminal(self):
@@ -209,6 +225,7 @@ class TerminalShellMixin:
         self.assertIn(('terminal ' + name + ' is still running on ' + ID + '; si shell ' + ID + ' --name ' + name + ' resumes it').encode(), error)
         self.assertEqual(self.shell_terminal_args(server, 'kill'), [])
         self.assertEqual(self.shell_terminal_args(server, 'rm'), [])
+        self.assertEqual(self.cleanup_requests(server), [])
 
     def test_shell_persistent_local_exit_ends_the_generated_terminal(self):
         for stop_signal, code in [(signal.SIGHUP, 1), (signal.SIGTERM, 1), (None, 130)]:
@@ -242,5 +259,25 @@ class TerminalShellMixin:
                     error += chunk
                 self.assertEqual(child.returncode, code, error)
                 name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
-                self.assertEqual([args for args in self.shell_terminal_args(server, 'kill')], [['kill',name]])
-                self.assertEqual([args for args in self.shell_terminal_args(server, 'rm')], [['rm',name]])
+                self.assert_cleanup(server, name)
+
+    def test_shell_cleanup_returns_before_the_server_answers(self):
+        server, origin = self.shell_server()
+        server.cleanup_delay = 3
+        closed = []
+        def websocket(connection):
+            read_frame(connection)
+            closed.append(time.monotonic())
+            connection.sendall(frame(8, struct.pack('!H', 1000)))
+        server.on_websocket = websocket
+        _, _, _, child = self.shell_pty(origin, None, [], program=False)
+        _, error = child.communicate(timeout=10)
+        exited = time.monotonic()
+        self.assertEqual(child.returncode, 0, error)
+        self.assertTrue(closed)
+        self.assertLess(exited - closed[0], 0.5)
+        name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
+        args = self.wait_cleanup_request(server, name)
+        self.assertIsNotNone(args)
+        self.assertEqual(len(self.cleanup_requests(server)), 1)
+        self.assertEqual(args[-1], name)

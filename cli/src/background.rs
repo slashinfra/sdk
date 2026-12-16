@@ -15,8 +15,17 @@ const DEADLINE: Duration = Duration::from_secs(3);
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum Job {
     RefreshLatest,
-    Telemetry { event: telemetry::Event },
-    RefreshLatestAndTelemetry { event: telemetry::Event },
+    Telemetry {
+        event: telemetry::Event,
+    },
+    RefreshLatestAndTelemetry {
+        event: telemetry::Event,
+    },
+    TerminalCleanup {
+        base: String,
+        resource: Option<String>,
+        name: String,
+    },
 }
 
 /// Runs the job of `si --background`; the caller exits 0 even when a job fails or times out.
@@ -35,6 +44,11 @@ pub(super) fn run() -> Result<()> {
             telemetry::deliver(&event);
             notice::refresh_latest(deadline)
         }
+        Job::TerminalCleanup {
+            base,
+            resource,
+            name,
+        } => crate::terminal::cleanup_remote(&base, resource.as_deref(), &name),
     }
 }
 
@@ -51,6 +65,15 @@ fn read_job(deadline: Instant) -> Result<Option<Job>> {
         Ok(result) => Ok(Some(serde_json::from_str(&result?)?)),
         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => Ok(None),
     }
+}
+
+/// Starts the detached terminal cleanup in its own process group and returns without waiting.
+pub(super) fn spawn_terminal_cleanup(base: &str, resource: Option<&str>, name: &str) -> Result<()> {
+    spawn(&Job::TerminalCleanup {
+        base: base.to_owned(),
+        resource: resource.map(str::to_owned),
+        name: name.to_owned(),
+    })
 }
 
 /// Starts `si --background` in its own process group with the job on stdin, without waiting.
