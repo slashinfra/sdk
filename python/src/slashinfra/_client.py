@@ -200,12 +200,12 @@ class Slashinfra:
         create_by_name: bool = False,
         timeout: float | None = None,
     ) -> httpx.Response:
-        prepared = _auth.with_bearer(spec, self._auth.api_token())
+        prepared = _auth.authorized_spec(spec, self._auth.api_token, self._auth.invalidate_api)
         return self._transport.send(prepared, create_by_name=create_by_name, timeout=timeout)
 
     @contextmanager
     def _authorized_stream(self, spec: RequestSpec, *, retry: bool) -> Generator[httpx.Response, None, None]:
-        prepared = _auth.with_bearer(spec, self._auth.api_token())
+        prepared = _auth.authorized_spec(spec, self._auth.api_token, self._auth.invalidate_api)
         with self._transport.stream(prepared, retry=retry) as response:
             yield response
 
@@ -367,12 +367,12 @@ class AsyncSlashinfra:
         create_by_name: bool = False,
         timeout: float | None = None,
     ) -> httpx.Response:
-        prepared = _auth.with_bearer(spec, await self._auth.api_token())
+        prepared = await _auth.async_authorized_spec(spec, self._auth.api_token, self._auth.invalidate_api)
         return await self._transport.send(prepared, create_by_name=create_by_name, timeout=timeout)
 
     @asynccontextmanager
     async def _authorized_stream(self, spec: RequestSpec, *, retry: bool) -> AsyncGenerator[httpx.Response, None]:
-        prepared = _auth.with_bearer(spec, await self._auth.api_token())
+        prepared = await _auth.async_authorized_spec(spec, self._auth.api_token, self._auth.invalidate_api)
         async with self._transport.stream(prepared, retry=retry) as response:
             yield response
 
@@ -394,6 +394,7 @@ class _Transport:
         timeout: float | None = None,
     ) -> httpx.Response:
         attempt = 0
+        auth_retried = False
         limit = self._timeout if timeout is None else timeout
         while True:
             try:
@@ -411,6 +412,11 @@ class _Transport:
                     attempt += 1
                     continue
                 raise _core.connection_error(error) from error
+            if not auth_retried and spec.refresh_auth is not None and _core.is_invalid_token_response(response):
+                auth_retried = True
+                response.close()
+                spec = spec.refresh_auth()
+                continue
             if (
                 _core.is_retryable_status(response.status_code)
                 and _core.can_retry(spec.method, create_by_name=create_by_name)
@@ -432,6 +438,7 @@ class _Transport:
     @contextmanager
     def stream(self, spec: RequestSpec, *, retry: bool = True) -> Generator[httpx.Response, None, None]:
         attempt = 0
+        auth_retried = False
         while True:
             manager = self._http.stream(
                 spec.method,
@@ -449,6 +456,12 @@ class _Transport:
                     attempt += 1
                     continue
                 raise _core.connection_error(error) from error
+            if not auth_retried and spec.refresh_auth is not None and _core.is_invalid_token_response(response):
+                auth_retried = True
+                response.read()
+                manager.__exit__(None, None, None)
+                spec = spec.refresh_auth()
+                continue
             if (
                 retry
                 and _core.is_retryable_status(response.status_code)
@@ -492,6 +505,7 @@ class _AsyncTransport:
         timeout: float | None = None,
     ) -> httpx.Response:
         attempt = 0
+        auth_retried = False
         limit = self._timeout if timeout is None else timeout
         while True:
             try:
@@ -509,6 +523,11 @@ class _AsyncTransport:
                     attempt += 1
                     continue
                 raise _core.connection_error(error) from error
+            if not auth_retried and spec.refresh_auth is not None and _core.is_invalid_token_response(response):
+                auth_retried = True
+                await response.aclose()
+                spec = await spec.refresh_auth()
+                continue
             if (
                 _core.is_retryable_status(response.status_code)
                 and _core.can_retry(spec.method, create_by_name=create_by_name)
@@ -530,6 +549,7 @@ class _AsyncTransport:
     @asynccontextmanager
     async def stream(self, spec: RequestSpec, *, retry: bool = True) -> AsyncGenerator[httpx.Response, None]:
         attempt = 0
+        auth_retried = False
         while True:
             manager = self._http.stream(
                 spec.method,
@@ -547,6 +567,12 @@ class _AsyncTransport:
                     attempt += 1
                     continue
                 raise _core.connection_error(error) from error
+            if not auth_retried and spec.refresh_auth is not None and _core.is_invalid_token_response(response):
+                auth_retried = True
+                await response.aread()
+                await manager.__aexit__(None, None, None)
+                spec = await spec.refresh_auth()
+                continue
             if (
                 retry
                 and _core.is_retryable_status(response.status_code)

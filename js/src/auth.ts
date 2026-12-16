@@ -168,6 +168,19 @@ function runIdentityProgram(path: string, audience: string): string {
   return output;
 }
 
+/** The machines resource of an SVM host: its origin without the first host label; undefined for a preview port host. */
+export function machinesResource(origin: string): string | undefined {
+  const url = new URL(origin);
+  const [label, ...rest] = url.hostname.split(".");
+  if (label === undefined || rest.length === 0) {
+    return undefined;
+  }
+  if (/^\d{1,5}-/u.test(label)) {
+    return undefined;
+  }
+  return `https://${rest.join(".")}`;
+}
+
 export class Auth {
   readonly #apiKey: string | undefined;
   readonly #apiOrigin: string;
@@ -188,11 +201,24 @@ export class Auth {
   }
 
   apiToken(): Promise<string> {
-    return this.#tokenForResource(this.#apiOrigin);
+    return this.#tokenForResource(this.#apiOrigin, "control");
   }
 
   hostToken(origin: string): Promise<string> {
-    return this.#tokenForResource(origin);
+    const machines = machinesResource(origin);
+    if (machines !== undefined) {
+      return this.#tokenForResource(machines, "machines");
+    }
+    return this.#tokenForResource(origin, "host");
+  }
+
+  invalidateApi(): void {
+    this.#tokens.delete(this.#apiOrigin);
+  }
+
+  invalidateHost(origin: string): void {
+    const machines = machinesResource(origin);
+    this.#tokens.delete(machines ?? origin);
   }
 
   async exchange(
@@ -212,7 +238,7 @@ export class Auth {
     if (credential.kind === "workload") {
       return this.#workloadGrant(credential, resource, discovery, signal);
     }
-    const apiToken = await this.#tokenForResource(this.#apiOrigin);
+    const apiToken = await this.#tokenForResource(this.#apiOrigin, "control");
     return this.#exchangeToken(
       credential,
       apiToken,
@@ -264,7 +290,7 @@ export class Auth {
     return this.#credential;
   }
 
-  #tokenForResource(resource: string): Promise<string> {
+  #tokenForResource(resource: string, kind: "control" | "machines" | "host"): Promise<string> {
     const cached = this.#tokens.get(resource);
     if (cached !== undefined && cached.expiresAtMs - Date.now() > EXPIRY_MARGIN_MS) {
       return Promise.resolve(cached.accessToken);
@@ -273,7 +299,7 @@ export class Auth {
     if (existing !== undefined) {
       return existing.then((token) => token.accessToken);
     }
-    const renewal = this.#obtainForResource(resource)
+    const renewal = this.#obtainForResource(resource, kind)
       .then((token) => {
         this.#tokens.set(resource, token);
         return token;
@@ -285,7 +311,11 @@ export class Auth {
     return renewal.then((token) => token.accessToken);
   }
 
-  async #obtainForResource(resource: string, signal?: AbortSignal): Promise<OAuthToken> {
+  async #obtainForResource(
+    resource: string,
+    kind: "control" | "machines" | "host",
+    signal?: AbortSignal,
+  ): Promise<OAuthToken> {
     const credential = this.#resolveCredential();
     if (credential.kind === "none") {
       throw missingApiKeyError();
@@ -294,21 +324,25 @@ export class Auth {
     if (credential.kind === "workload") {
       return this.#workloadGrant(credential, resource, discovery, signal);
     }
-    if (resource === this.#apiOrigin) {
-      return this.#clientCredentials(credential, discovery, signal);
+    if (kind === "control") {
+      return this.#clientCredentials(credential, discovery, this.#apiOrigin, signal);
     }
-    const apiToken = await this.#tokenForResource(this.#apiOrigin);
+    if (kind === "machines") {
+      return this.#clientCredentials(credential, discovery, resource, signal);
+    }
+    const apiToken = await this.#tokenForResource(this.#apiOrigin, "control");
     return this.#exchangeToken(credential, apiToken, resource, undefined, discovery, signal);
   }
 
   async #clientCredentials(
     credential: Extract<Credential, { kind: "key" }>,
     discovery: Discovery,
+    resource: string,
     signal: AbortSignal | undefined,
   ): Promise<OAuthToken> {
     const form: [string, string][] = [
       ["grant_type", "client_credentials"],
-      ["resource", this.#apiOrigin],
+      ["resource", resource],
     ];
     return this.#tokenRequest(
       discovery.tokenEndpoint,

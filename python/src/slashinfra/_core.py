@@ -9,9 +9,9 @@ import math
 import random
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.metadata import version
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 from urllib.parse import quote, urlencode, urljoin, urlsplit
 
 if TYPE_CHECKING:
@@ -25,6 +25,7 @@ API_VERSION = "2026-12-10"
 VERSION = version("slashinfra")
 DEFAULT_BASE_URL = "https://api.slashinfra.com"
 
+_UNAUTHORIZED = 401
 _RETRY_STATUSES = frozenset({429, 503})
 _RETRY_METHODS = frozenset({"GET", "PUT", "DELETE"})
 _MIN_EXEC_TIMEOUT = 1
@@ -53,6 +54,14 @@ class RequestSpec:
     url: str
     headers: dict[str, str]
     content: bytes | None
+    refresh_auth: Any = field(default=None, compare=False, repr=False)
+
+
+def is_invalid_token_response(response: httpx.Response) -> bool:
+    return (
+        response.status_code == _UNAUTHORIZED
+        and "invalid_token" in (response.headers.get("www-authenticate") or "").lower()
+    )
 
 
 @dataclass(frozen=True)

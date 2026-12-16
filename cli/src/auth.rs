@@ -339,6 +339,11 @@ fn finish_login(
     })?;
     oauth::store_login_token(base, &login_id, &tokens.access_token, tokens.expires_in)?;
     set_api_url(base)?;
+    if let Err(_error) =
+        oauth::fetch_login_machines_token(client, base, &login_id, &tokens.access_token)
+    {
+        // The login succeeded; the machines token is fetched again at the first machine request.
+    }
     if let Some(old_refresh) = old_refresh
         && old_refresh != refresh_token
         && let Some(endpoint) = revocation_endpoint

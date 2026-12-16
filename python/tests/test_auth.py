@@ -7,6 +7,7 @@ import json
 import stat
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
@@ -22,6 +23,8 @@ CLIENT_ID = "key_0123456789abcdefgh"
 SECRET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG"  # noqa: S105 - a fixture secret
 BASIC = "Basic " + base64.b64encode(f"{CLIENT_ID}:{SECRET}".encode()).decode("ascii")
 ORIGIN = "https://6f1c0f0e8a.slashinfra.dev"
+ORIGIN2 = "https://bbbbbbbbbb.slashinfra.dev"
+MACHINES = "https://slashinfra.dev"
 EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange"
 JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"  # noqa: S105 - a token type name
@@ -31,10 +34,11 @@ class FakeServer:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.api_issued = 0
+        self.machines_issued = 0
         self.host_issued = 0
         self.grant_issued = 0
 
-    def handler(self, request: httpx.Request) -> httpx.Response:
+    def handler(self, request: httpx.Request) -> httpx.Response:  # noqa: PLR0911 - fixture routes
         self.requests.append(request)
         path = request.url.path
         if request.method == "GET" and path == "/.well-known/oauth-protected-resource":
@@ -53,7 +57,14 @@ class FakeServer:
                 return httpx.Response(200, json=whoami_payload())
             if path == "/svms/user-ada":
                 return httpx.Response(200, json=svm_payload())
+            if path == "/svms/user-two":
+                return httpx.Response(
+                    200,
+                    json=svm_payload(id="bbbbbbbbbb", name="user-two", url=f"{ORIGIN2}/bin/bash"),
+                )
         if str(request.url).startswith(ORIGIN) and path == "/home/user/notes.txt":
+            return httpx.Response(200, text="hello")
+        if str(request.url).startswith(ORIGIN2) and path == "/home/user/notes.txt":
             return httpx.Response(200, text="hello")
         return httpx.Response(404, json={"error": "not_found"})
 
@@ -74,8 +85,12 @@ class FakeServer:
             form = dict(parse_qsl(request.content.decode()))
             grant = form.get("grant_type", "")
             if grant == "client_credentials":
-                self.api_issued += 1
-                token = f"api-{self.api_issued}"
+                if form.get("resource") == MACHINES:
+                    self.machines_issued += 1
+                    token = f"machines-{self.machines_issued}"
+                else:
+                    self.api_issued += 1
+                    token = f"api-{self.api_issued}"
             elif grant == EXCHANGE:
                 if "authorization_details" in form:
                     self.grant_issued += 1
@@ -110,6 +125,14 @@ class FakeServer:
 
 def form_of(request: httpx.Request) -> list[tuple[str, str]]:
     return parse_qsl(request.content.decode(), keep_blank_values=True)
+
+
+def machines_requests(server: FakeServer) -> list[httpx.Request]:
+    return [
+        request
+        for request in server.token_requests("client_credentials")
+        if dict(form_of(request)).get("resource") == MACHINES
+    ]
 
 
 def run_client(
@@ -212,7 +235,7 @@ def test_old_api_key_is_refused_before_any_request(mode: str) -> None:
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-def test_per_host_exchange_is_cached_across_two_calls(mode: str) -> None:
+def test_machines_token_is_cached_across_two_calls(mode: str) -> None:
     server = FakeServer()
 
     def run(si: Any) -> object:
@@ -232,20 +255,18 @@ def test_per_host_exchange_is_cached_across_two_calls(mode: str) -> None:
         return go()
 
     assert run_client(mode, server, run) == ("hello", "hello")
-    exchanges = server.token_requests(EXCHANGE)
-    assert len(exchanges) == 1
-    exchange = exchanges[0]
-    assert exchange.headers["Authorization"] == BASIC
-    assert form_of(exchange) == [
-        ("grant_type", EXCHANGE),
-        ("subject_token", "api-1"),
-        ("subject_token_type", ACCESS_TOKEN_TYPE),
-        ("resource", ORIGIN),
+    machines = machines_requests(server)
+    assert len(machines) == 1
+    assert machines[0].headers["Authorization"] == BASIC
+    assert form_of(machines[0]) == [
+        ("grant_type", "client_credentials"),
+        ("resource", MACHINES),
     ]
+    assert server.token_requests(EXCHANGE) == []
     host_requests = [request for request in server.requests if str(request.url).startswith(ORIGIN)]
     assert [request.headers["Authorization"] for request in host_requests] == [
-        "Bearer host-1",
-        "Bearer host-1",
+        "Bearer machines-1",
+        "Bearer machines-1",
     ]
 
 
@@ -391,12 +412,12 @@ def test_workload_identity_program_jwt_bearer_grant(mode: str, monkeypatch: pyte
         ("assertion", "workload-assertion"),
         ("resource", "https://api.test"),
     ]
-    assert dict(form_of(jwt_requests[1]))["resource"] == ORIGIN
+    assert dict(form_of(jwt_requests[1]))["resource"] == MACHINES
     assert log.read_text().splitlines() == ["--audience", "https://auth.test/oauth2/token"]
     api_request = next(request for request in server.requests if str(request.url) == "https://api.test/whoami")
     assert api_request.headers["Authorization"] == "Bearer workload-api.test"
     host_request = next(request for request in server.requests if str(request.url) == f"{ORIGIN}/home/user/notes.txt")
-    assert host_request.headers["Authorization"] == "Bearer workload-6f1c0f0e8a.slashinfra.dev"
+    assert host_request.headers["Authorization"] == "Bearer workload-slashinfra.dev"
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
@@ -432,3 +453,126 @@ def test_workload_identity_refuses_a_narrowed_grant(mode: str, monkeypatch: pyte
         return go()
 
     assert run_client(mode, server, run, api_key=None) == ("grant_needs_api_key", 0)
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_first_exec_on_a_second_svm_makes_no_auth_request(mode: str) -> None:
+    server = FakeServer()
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return (
+                si.svms.get("user-ada").files.read("/home/user/notes.txt"),
+                si.svms.get("user-two").files.read("/home/user/notes.txt"),
+            )
+
+        async def go() -> object:
+            first = await si.svms.get("user-ada")
+            second = await si.svms.get("user-two")
+            return (
+                await first.files.read("/home/user/notes.txt"),
+                await second.files.read("/home/user/notes.txt"),
+            )
+
+        return go()
+
+    assert run_client(mode, server, run) == ("hello", "hello")
+    machines = machines_requests(server)
+    assert len(machines) == 1
+    host_requests = [
+        request
+        for request in server.requests
+        if str(request.url).startswith((ORIGIN, ORIGIN2)) and request.url.path == "/home/user/notes.txt"
+    ]
+    assert {request.headers["Authorization"] for request in host_requests} == {"Bearer machines-1"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_twenty_parallel_first_execs_make_one_auth_request(mode: str) -> None:
+    server = FakeServer()
+    count = 20
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            vm = si.svms.get("user-ada")
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                return list(pool.map(lambda _index: vm.files.read("/home/user/notes.txt"), range(count)))
+
+        async def go() -> object:
+            vm = await si.svms.get("user-ada")
+            return await asyncio.gather(*(vm.files.read("/home/user/notes.txt") for _ in range(count)))
+
+        return go()
+
+    assert run_client(mode, server, run) == ["hello"] * count
+    machines = machines_requests(server)
+    assert len(machines) == 1
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_port_host_does_not_get_the_machines_token(mode: str) -> None:
+    server = FakeServer()
+    port_origin = "https://3000-6f1c0f0e8a.slashinfra.dev"
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si._auth.host_token(port_origin)
+
+        async def go() -> object:
+            return await si._auth.host_token(port_origin)
+
+        return go()
+
+    assert run_client(mode, server, run) == "host-1"
+    assert machines_requests(server) == []
+    exchanges = server.token_requests(EXCHANGE)
+    assert len(exchanges) == 1
+    assert dict(form_of(exchanges[0]))["resource"] == port_origin
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_machines_token_is_refreshed_once_after_401_invalid_token(mode: str) -> None:
+    server = FakeServer()
+    host_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal host_calls
+        if request.url.host == "6f1c0f0e8a.slashinfra.dev" and request.url.path == "/home/user/notes.txt":
+            host_calls += 1
+            if host_calls == 1:
+                return httpx.Response(401, headers={"www-authenticate": 'Bearer error="invalid_token"'})
+        return server.handler(request)
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.svms.get("user-ada").files.read("/home/user/notes.txt")
+
+        async def go() -> object:
+            vm = await si.svms.get("user-ada")
+            return await vm.files.read("/home/user/notes.txt")
+
+        return go()
+
+    if mode == "sync":
+        with Slashinfra(
+            api_key=KEY,
+            base_url="https://api.test",
+            http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+        ) as si:
+            assert run(si) == "hello"
+    else:
+
+        async def go_client() -> object:
+            async with AsyncSlashinfra(
+                api_key=KEY,
+                base_url="https://api.test",
+                http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+            ) as si:
+                return await run(si)  # ty: ignore[invalid-await]
+
+        assert asyncio.run(go_client()) == "hello"
+    assert host_calls == 2
+    machines = machines_requests(server)
+    assert len(machines) == 2
+    host_requests = [request for request in server.requests if str(request.url).startswith(ORIGIN)]
+    assert host_requests[-1].headers["Authorization"] == "Bearer machines-2"

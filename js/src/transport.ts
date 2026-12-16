@@ -16,12 +16,14 @@ export interface SendOptions {
   retry: boolean;
   signal: AbortSignal | undefined;
   timeoutMs?: number | undefined;
+  reauthorize?: (() => Promise<RequestInit>) | undefined;
 }
 
 export interface SvmTransport {
   origin: string;
   headers: Record<string, string>;
   authorize?: (() => Promise<Record<string, string>>) | undefined;
+  invalidate?: (() => void) | undefined;
   fetch: typeof fetch;
   maxRetries: number;
 }
@@ -32,11 +34,13 @@ export class SvmClient {
   readonly maxRetries: number;
   readonly transport: typeof fetch;
   readonly authorize: (() => Promise<Record<string, string>>) | undefined;
+  readonly invalidate: (() => void) | undefined;
 
   constructor(options: SvmTransport) {
     this.origin = options.origin;
     this.headers = options.headers;
     this.authorize = options.authorize;
+    this.invalidate = options.invalidate;
     this.maxRetries = options.maxRetries;
     this.transport = options.fetch;
   }
@@ -46,12 +50,26 @@ export class SvmClient {
   }
 
   async send(url: string, init: RequestInit, options: SendOptions): Promise<Response> {
-    const auth = this.authorize === undefined ? this.headers : await this.authorize();
-    const headers = new Headers(init.headers);
-    for (const [name, value] of Object.entries(auth)) {
-      headers.set(name, value);
-    }
-    return sendWithRetries(this.transport, this.maxRetries, url, { ...init, headers }, options);
+    const buildInit = async (): Promise<RequestInit> => {
+      const auth = this.authorize === undefined ? this.headers : await this.authorize();
+      const headers = new Headers(init.headers);
+      for (const [name, value] of Object.entries(auth)) {
+        headers.set(name, value);
+      }
+      return { ...init, headers };
+    };
+    const reauthorize =
+      options.reauthorize ??
+      (this.invalidate === undefined
+        ? undefined
+        : async (): Promise<RequestInit> => {
+            this.invalidate?.();
+            return buildInit();
+          });
+    return sendWithRetries(this.transport, this.maxRetries, url, await buildInit(), {
+      ...options,
+      ...(reauthorize === undefined ? {} : { reauthorize }),
+    });
   }
 }
 
@@ -63,10 +81,13 @@ export async function sendWithRetries(
   options: SendOptions,
 ): Promise<Response> {
   const attempts = options.retry ? maxRetries : 0;
-  for (let attempt = 0; attempt <= attempts; attempt += 1) {
+  let retries = 0;
+  let currentInit = init;
+  let authRetried = false;
+  while (true) {
     const deadline = requestSignal(options.signal, options.timeoutMs);
     try {
-      const request: RequestInit = { ...init, redirect: "manual" };
+      const request: RequestInit = { ...currentInit, redirect: "manual" };
       if (deadline.signal !== undefined) {
         request.signal = deadline.signal;
       }
@@ -74,10 +95,17 @@ export async function sendWithRetries(
       if (response.ok) {
         return response;
       }
-      if (attempt < attempts && isRetryStatus(response.status)) {
-        const wait = retryDelay(response, attempt);
+      if (!authRetried && isInvalidTokenResponse(response) && options.reauthorize !== undefined) {
+        await response.body?.cancel();
+        currentInit = await options.reauthorize();
+        authRetried = true;
+        continue;
+      }
+      if (retries < attempts && isRetryStatus(response.status)) {
+        const wait = retryDelay(response, retries);
         await response.body?.cancel();
         await sleep(wait, options.signal);
+        retries += 1;
         continue;
       }
       throw await errorFromResponse(response, url);
@@ -88,8 +116,9 @@ export async function sendWithRetries(
       if (options.signal?.aborted === true) {
         throw error;
       }
-      if (attempt < attempts) {
-        await sleep(backoff(attempt), options.signal);
+      if (retries < attempts) {
+        await sleep(backoff(retries), options.signal);
+        retries += 1;
         continue;
       }
       throw new ConnectionFailedError({
@@ -101,11 +130,13 @@ export async function sendWithRetries(
       deadline.cleanup();
     }
   }
-  throw new ConnectionFailedError({
-    status: 0,
-    code: "network_error",
-    summary: "The request failed.",
-  });
+}
+
+function isInvalidTokenResponse(response: Response): boolean {
+  return (
+    response.status === 401 &&
+    (response.headers.get("www-authenticate") ?? "").toLowerCase().includes("invalid_token")
+  );
 }
 
 export function appendQuery(url: string, query: Query | undefined): string {

@@ -20,6 +20,8 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
+const MACHINES: &str = "https://slashinfra.dev";
+
 fn login_key(base: &str, login_id: &str) -> String {
     format!("{base}|login:{login_id}")
 }
@@ -394,7 +396,7 @@ fn a_resource_token_write_keeps_a_refresh_token_another_process_rotated() -> Res
     let cache = parse_json(&std::fs::read(cache_path(directory))?);
     let key = login_key(&server.base, TEST_LOGIN_ID);
     assert_eq!(
-        cache["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
+        cache["entries"][&key]["machines_token"]["access_token"],
         "svm-1"
     );
     server.assert_clean();
@@ -554,8 +556,7 @@ fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> 
                     || form.get("subject_token").map(String::as_str) != Some("access-1")
                     || form.get("subject_token_type").map(String::as_str)
                         != Some("urn:ietf:params:oauth:token-type:access_token")
-                    || form.get("resource").map(String::as_str)
-                        != Some("https://aaaaaaaaaa.slashinfra.dev")
+                    || form.get("resource").map(String::as_str) != Some(MACHINES)
                 {
                     problems.push(format!("exchange form: {form:?}"));
                 }
@@ -611,18 +612,17 @@ fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> 
     let cache = parse_json(&std::fs::read(cache_path(directory))?);
     let key = login_key(&server.base, TEST_LOGIN_ID);
     assert_eq!(
-        cache["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
+        cache["entries"][&key]["machines_token"]["access_token"],
         "svm-1"
     );
     assert!(
-        cache["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["expires_at"]
+        cache["entries"][&key]["machines_token"]["expires_at"]
             .as_str()
             .is_some()
     );
     // A cached SVM token within 60 s of expiry is exchanged again.
     let mut near = cache.clone();
-    near["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["expires_at"] =
-        json!(rfc3339(now_seconds() + 30));
+    near["entries"][&key]["machines_token"]["expires_at"] = json!(rfc3339(now_seconds() + 30));
     write_cache(directory, &near);
     let output = run_si(
         directory,

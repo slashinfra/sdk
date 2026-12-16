@@ -19,7 +19,7 @@ use std::sync::{
 };
 
 const KEY: &str = "si_key_abcdefghijklmnopqrst.secret-value";
-const RESOURCE: &str = "https://aaaaaaaaaa.slashinfra.dev";
+const MACHINES: &str = "https://slashinfra.dev";
 
 fn sha256_hex(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
@@ -87,25 +87,18 @@ fn api_key_client_credentials_bearer_exchange_and_old_key() -> Result<()> {
                 let form = req.form();
                 if form.get("grant_type").map(String::as_str) == Some("client_credentials") {
                     calls_handler.fetch_add(1, Ordering::SeqCst);
-                    if form.get("resource").map(String::as_str) != Some(base) {
+                    let resource = form.get("resource").map(String::as_str);
+                    let token = if resource == Some(MACHINES) {
+                        "key-machines-token"
+                    } else if resource == Some(base) {
+                        "key-token"
+                    } else {
                         problems.push(format!("client credentials resource: {form:?}"));
-                    }
+                        "key-token"
+                    };
                     Reply::json(
                         200,
-                        json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900, "scope": "si:member"}),
-                    )
-                } else if form.get("grant_type").map(String::as_str)
-                    == Some("urn:ietf:params:oauth:grant-type:token-exchange")
-                {
-                    if form.get("subject_token").map(String::as_str) != Some("key-token")
-                        || form.get("resource").map(String::as_str)
-                            != Some("https://aaaaaaaaaa.slashinfra.dev")
-                    {
-                        problems.push(format!("key exchange form: {form:?}"));
-                    }
-                    Reply::json(
-                        200,
-                        json!({"access_token": "key-svm-token", "token_type": "Bearer", "expires_in": 900}),
+                        json!({"access_token": token, "token_type": "Bearer", "expires_in": 900, "scope": "si:member"}),
                     )
                 } else {
                     problems.push(format!("unexpected token form: {form:?}"));
@@ -129,7 +122,7 @@ fn api_key_client_credentials_bearer_exchange_and_old_key() -> Result<()> {
                 json!({"id": "aaaaaaaaaa", "name": "web", "url": "https://aaaaaaaaaa.slashinfra.dev/bin/bash"}),
             ),
             ("POST", "/usr/bin/env") => {
-                if req.header("authorization") != Some("Bearer key-svm-token") {
+                if req.header("authorization") != Some("Bearer key-machines-token") {
                     problems.push(format!(
                         "svm key authorization: {:?}",
                         req.header("authorization")
@@ -236,12 +229,12 @@ fn workload_source_runs_the_identity_program_and_uses_jwt_bearer() -> Result<()>
                     problems.push(format!("jwt bearer form: {form:?}"));
                 }
                 let resource = form.get("resource").map_or("", String::as_str);
-                let token = if resource == "https://aaaaaaaaaa.slashinfra.dev" {
-                    "workload-svm-token"
+                let token = if resource == "https://slashinfra.dev" {
+                    "workload-machines-token"
                 } else {
                     "workload-token"
                 };
-                if resource != base && resource != "https://aaaaaaaaaa.slashinfra.dev" {
+                if resource != base && resource != "https://slashinfra.dev" {
                     problems.push(format!("workload resource: {resource}"));
                 }
                 Reply::json(
@@ -266,7 +259,7 @@ fn workload_source_runs_the_identity_program_and_uses_jwt_bearer() -> Result<()>
                 json!({"id": "aaaaaaaaaa", "name": "build-1", "url": "https://aaaaaaaaaa.slashinfra.dev/bin/bash"}),
             ),
             ("POST", "/usr/bin/env") => {
-                if req.header("authorization") != Some("Bearer workload-svm-token") {
+                if req.header("authorization") != Some("Bearer workload-machines-token") {
                     problems.push(format!(
                         "workload svm auth: {:?}",
                         req.header("authorization")
@@ -344,6 +337,9 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
                 match form.get("grant_type").map(String::as_str) {
                     Some("client_credentials") => {
                         credentials_handler.fetch_add(1, Ordering::SeqCst);
+                        if form.get("resource").map(String::as_str) != Some(MACHINES) {
+                            problems.push(format!("client credentials resource: {form:?}"));
+                        }
                         Reply::json(
                             200,
                             json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
@@ -351,11 +347,6 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
                     }
                     Some("urn:ietf:params:oauth:grant-type:token-exchange") => {
                         exchanges_handler.fetch_add(1, Ordering::SeqCst);
-                        if form.get("subject_token").map(String::as_str) != Some("key-token")
-                            || form.get("resource").map(String::as_str) != Some(RESOURCE)
-                        {
-                            problems.push(format!("exchange form: {form:?}"));
-                        }
                         Reply::json(
                             200,
                             json!({"access_token": "key-svm-token", "token_type": "Bearer", "expires_in": 900}),
@@ -369,7 +360,7 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
             }
             ("POST", "/usr/bin/env") => {
                 svm_calls_handler.fetch_add(1, Ordering::SeqCst);
-                if req.header("authorization") != Some("Bearer key-svm-token") {
+                if req.header("authorization") != Some("Bearer key-token") {
                     problems.push(format!(
                         "svm authorization: {:?}",
                         req.header("authorization")
@@ -402,26 +393,22 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
         );
     }
     assert_eq!(credentials_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(exchanges.load(Ordering::SeqCst), 1);
+    assert_eq!(exchanges.load(Ordering::SeqCst), 0);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 2);
     let hash = sha256_hex("key_abcdefghijklmnopqrst");
     let cache = key_cache(directory, &server.base, &hash)?;
     assert_eq!(
-        cache["entries"][entry_key(&server.base, &hash)]["api_token"]["access_token"],
+        cache["entries"][entry_key(&server.base, &hash)]["machines_token"]["access_token"],
         "key-token"
-    );
-    assert_eq!(
-        cache["entries"][entry_key(&server.base, &hash)]["svm_tokens"][RESOURCE]["access_token"],
-        "key-svm-token"
     );
     assert!(
         cache["entries"][entry_key(&server.base, &hash)]["discovery"]["token_endpoint"].is_string()
     );
 
-    let mut near_access = cache.clone();
-    near_access["entries"][entry_key(&server.base, &hash)]["api_token"]["expires_at"] =
+    let mut near = cache.clone();
+    near["entries"][entry_key(&server.base, &hash)]["machines_token"]["expires_at"] =
         json!(rfc3339(now_seconds() + 30));
-    write_key_cache(directory, &near_access)?;
+    write_key_cache(directory, &near)?;
     let output = run_si(
         directory,
         &server.base,
@@ -435,29 +422,13 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(credentials_calls.load(Ordering::SeqCst), 2);
-    assert_eq!(exchanges.load(Ordering::SeqCst), 1);
+    assert_eq!(exchanges.load(Ordering::SeqCst), 0);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 3);
-
     let saved = key_cache(directory, &server.base, &hash)?;
-    let mut near_resource = saved.clone();
-    near_resource["entries"][entry_key(&server.base, &hash)]["svm_tokens"][RESOURCE]["expires_at"] =
-        json!(rfc3339(now_seconds() + 30));
-    write_key_cache(directory, &near_resource)?;
-    let output = run_si(
-        directory,
-        &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
-        &envs,
-    )?;
     assert_eq!(
-        output.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+        saved["entries"][entry_key(&server.base, &hash)]["machines_token"]["access_token"],
+        "key-token"
     );
-    assert_eq!(credentials_calls.load(Ordering::SeqCst), 2);
-    assert_eq!(exchanges.load(Ordering::SeqCst), 2);
-    assert_eq!(svm_calls.load(Ordering::SeqCst), 4);
     server.assert_clean();
     Ok(())
 }
@@ -573,23 +544,20 @@ fn cached_api_key_resource_token_rejected_with_401_is_refetched_once() -> Result
                 let form = req.form();
                 match form.get("grant_type").map(String::as_str) {
                     Some("client_credentials") => {
-                        credentials_handler.fetch_add(1, Ordering::SeqCst);
-                        Reply::json(
-                            200,
-                            json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
-                        )
-                    }
-                    Some("urn:ietf:params:oauth:grant-type:token-exchange") => {
-                        let attempt = exchanges_handler.fetch_add(1, Ordering::SeqCst);
+                        let attempt = credentials_handler.fetch_add(1, Ordering::SeqCst);
                         let token = if attempt == 0 {
-                            "key-svm-old"
+                            "key-machines-old"
                         } else {
-                            "key-svm-new"
+                            "key-machines-new"
                         };
                         Reply::json(
                             200,
                             json!({"access_token": token, "token_type": "Bearer", "expires_in": 900}),
                         )
+                    }
+                    Some("urn:ietf:params:oauth:grant-type:token-exchange") => {
+                        exchanges_handler.fetch_add(1, Ordering::SeqCst);
+                        Reply::empty(400)
                     }
                     _ => {
                         problems.push(format!("unexpected token form: {form:?}"));
@@ -600,12 +568,12 @@ fn cached_api_key_resource_token_rejected_with_401_is_refetched_once() -> Result
             ("POST", "/usr/bin/env") => {
                 svm_calls_handler.fetch_add(1, Ordering::SeqCst);
                 let authorization = req.header("authorization");
-                if authorization == Some("Bearer key-svm-old") {
+                if authorization == Some("Bearer key-machines-old") {
                     if reject_handler.load(Ordering::SeqCst) {
                         return Reply::empty(401)
                             .with_header("WWW-Authenticate", "Bearer error=\"invalid_token\"");
                     }
-                } else if authorization != Some("Bearer key-svm-new") {
+                } else if authorization != Some("Bearer key-machines-new") {
                     problems.push(format!("svm authorization: {authorization:?}"));
                 }
                 Reply::empty(200).with_header("x-exit-code", "0")
@@ -645,18 +613,14 @@ fn cached_api_key_resource_token_rejected_with_401_is_refetched_once() -> Result
         "{}",
         String::from_utf8_lossy(&second.stderr)
     );
-    assert_eq!(credentials_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(exchanges.load(Ordering::SeqCst), 2);
+    assert_eq!(credentials_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(exchanges.load(Ordering::SeqCst), 0);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 3);
     let hash = sha256_hex("key_abcdefghijklmnopqrst");
     let cache = key_cache(directory, &server.base, &hash)?;
     assert_eq!(
-        cache["entries"][entry_key(&server.base, &hash)]["api_token"]["access_token"],
-        "key-token"
-    );
-    assert_eq!(
-        cache["entries"][entry_key(&server.base, &hash)]["svm_tokens"][RESOURCE]["access_token"],
-        "key-svm-new"
+        cache["entries"][entry_key(&server.base, &hash)]["machines_token"]["access_token"],
+        "key-machines-new"
     );
     server.assert_clean();
     Ok(())

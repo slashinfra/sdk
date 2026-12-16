@@ -9,6 +9,7 @@ import os
 import subprocess
 import threading
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"  # noqa: S105 - a token type name
 EXPIRY_MARGIN_S = 60.0
 _JWT_SEGMENTS = 3
+_PORT_MAX_WIDTH = 5
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,7 @@ class _Credential:
 def with_bearer(spec: RequestSpec, token: str) -> RequestSpec:
     headers = dict(spec.headers)
     headers["Authorization"] = f"Bearer {token}"
-    return RequestSpec(spec.method, spec.url, headers, spec.content)
+    return RequestSpec(spec.method, spec.url, headers, spec.content, refresh_auth=spec.refresh_auth)
 
 
 def _missing_key_error() -> SlashinfraError:
@@ -220,6 +222,51 @@ def _api_origin(base_url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def machines_resource(origin: str) -> str | None:
+    host = urlsplit(origin).hostname
+    if host is None or "." not in host:
+        return None
+    label, domain = host.split(".", 1)
+    port, _, _ = label.partition("-")
+    if "-" in label and port.isdigit() and 0 < len(port) <= _PORT_MAX_WIDTH:
+        return None
+    return f"https://{domain}"
+
+
+def authorized_spec(
+    spec: RequestSpec,
+    token_for: Callable[[], str],
+    invalidate: Callable[[], None],
+) -> RequestSpec:
+    def build() -> RequestSpec:
+        return with_bearer(spec, token_for())
+
+    first = build()
+
+    def refresh() -> RequestSpec:
+        invalidate()
+        return build()
+
+    return RequestSpec(first.method, first.url, first.headers, first.content, refresh_auth=refresh)
+
+
+async def async_authorized_spec(
+    spec: RequestSpec,
+    token_for: Callable[[], Awaitable[str]],
+    invalidate: Callable[[], None],
+) -> RequestSpec:
+    async def build() -> RequestSpec:
+        return with_bearer(spec, await token_for())
+
+    first = await build()
+
+    async def refresh() -> RequestSpec:
+        invalidate()
+        return await build()
+
+    return RequestSpec(first.method, first.url, first.headers, first.content, refresh_auth=refresh)
+
+
 class Auth:
     """The synchronous OAuth credential manager of one client."""
 
@@ -312,10 +359,10 @@ class Auth:
             raise _oauth_error(response)
         return _parse_token(response)
 
-    def _client_credentials(self, source: _Credential, discovery: _Discovery) -> Token:
+    def _client_credentials(self, source: _Credential, discovery: _Discovery, resource: str) -> Token:
         pairs = [
             ("grant_type", "client_credentials"),
-            ("resource", self._api_origin),
+            ("resource", resource),
         ]
         return self._token_request(discovery.token_endpoint, pairs, _basic(source))
 
@@ -351,7 +398,7 @@ class Auth:
     def _valid(self, token: Token, now: float) -> bool:
         return token.expires_at - now > EXPIRY_MARGIN_S
 
-    def _token_for(self, resource: str) -> str:
+    def _token_for(self, resource: str, kind: str) -> str:
         source = self._resolve()
         cached = self._tokens.get(resource)
         if cached is not None and self._valid(cached, _now()):
@@ -363,10 +410,12 @@ class Auth:
                 return cached.access_token
             discovery = self._discover()
             if source.kind == "key":
-                if resource == self._api_origin:
-                    token = self._client_credentials(source, discovery)
+                if kind == "control":
+                    token = self._client_credentials(source, discovery, self._api_origin)
+                elif kind == "machines":
+                    token = self._client_credentials(source, discovery, resource)
                 else:
-                    api = self._token_for(self._api_origin)
+                    api = self._token_for(self._api_origin, "control")
                     token = self._exchange(source, api, resource, None, discovery)
             else:
                 token = self._jwt_bearer(source, resource, discovery)
@@ -374,10 +423,20 @@ class Auth:
             return token.access_token
 
     def api_token(self) -> str:
-        return self._token_for(self._api_origin)
+        return self._token_for(self._api_origin, "control")
 
     def host_token(self, origin: str) -> str:
-        return self._token_for(origin)
+        machines = machines_resource(origin)
+        if machines is not None:
+            return self._token_for(machines, "machines")
+        return self._token_for(origin, "host")
+
+    def invalidate_api(self) -> None:
+        self._tokens.pop(self._api_origin, None)
+
+    def invalidate_host(self, origin: str) -> None:
+        machines = machines_resource(origin)
+        self._tokens.pop(machines if machines is not None else origin, None)
 
     def exchange(
         self,
@@ -390,7 +449,7 @@ class Auth:
             raise _grant_needs_key_error()
         discovery = self._discover()
         if source.kind == "key":
-            api = self._token_for(self._api_origin)
+            api = self._token_for(self._api_origin, "control")
             return self._exchange(source, api, resource, authorization_details, discovery)
         return self._jwt_bearer(source, resource, discovery)
 
@@ -517,10 +576,10 @@ class AsyncAuth:
             raise _oauth_error(response)
         return _parse_token(response)
 
-    async def _client_credentials(self, source: _Credential, discovery: _Discovery) -> Token:
+    async def _client_credentials(self, source: _Credential, discovery: _Discovery, resource: str) -> Token:
         pairs = [
             ("grant_type", "client_credentials"),
-            ("resource", self._api_origin),
+            ("resource", resource),
         ]
         return await self._token_request(discovery.token_endpoint, pairs, _basic(source))
 
@@ -556,7 +615,7 @@ class AsyncAuth:
     def _valid(self, token: Token, now: float) -> bool:
         return token.expires_at - now > EXPIRY_MARGIN_S
 
-    async def _token_for(self, resource: str) -> str:
+    async def _token_for(self, resource: str, kind: str) -> str:
         source = self._resolve()
         cached = self._tokens.get(resource)
         if cached is not None and self._valid(cached, _now()):
@@ -568,10 +627,12 @@ class AsyncAuth:
                 return cached.access_token
             discovery = await self._discover()
             if source.kind == "key":
-                if resource == self._api_origin:
-                    token = await self._client_credentials(source, discovery)
+                if kind == "control":
+                    token = await self._client_credentials(source, discovery, self._api_origin)
+                elif kind == "machines":
+                    token = await self._client_credentials(source, discovery, resource)
                 else:
-                    api = await self._token_for(self._api_origin)
+                    api = await self._token_for(self._api_origin, "control")
                     token = await self._exchange(source, api, resource, None, discovery)
             else:
                 token = await self._jwt_bearer(source, resource, discovery)
@@ -579,10 +640,20 @@ class AsyncAuth:
             return token.access_token
 
     async def api_token(self) -> str:
-        return await self._token_for(self._api_origin)
+        return await self._token_for(self._api_origin, "control")
 
     async def host_token(self, origin: str) -> str:
-        return await self._token_for(origin)
+        machines = machines_resource(origin)
+        if machines is not None:
+            return await self._token_for(machines, "machines")
+        return await self._token_for(origin, "host")
+
+    def invalidate_api(self) -> None:
+        self._tokens.pop(self._api_origin, None)
+
+    def invalidate_host(self, origin: str) -> None:
+        machines = machines_resource(origin)
+        self._tokens.pop(machines if machines is not None else origin, None)
 
     async def exchange(
         self,
@@ -595,7 +666,7 @@ class AsyncAuth:
             raise _grant_needs_key_error()
         discovery = await self._discover()
         if source.kind == "key":
-            api = await self._token_for(self._api_origin)
+            api = await self._token_for(self._api_origin, "control")
             return await self._exchange(source, api, resource, authorization_details, discovery)
         return await self._jwt_bearer(source, resource, discovery)
 

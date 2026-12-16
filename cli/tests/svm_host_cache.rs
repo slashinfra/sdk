@@ -11,6 +11,8 @@ use process::run_si;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const KEY: &str = "si_key_abcdefghijklmnopqrst.secret-value";
 
@@ -59,10 +61,18 @@ fn read_cache_entry(directory: &std::path::Path, base: &str) -> Result<Value> {
 fn token_reply(req: &common::Request, problems: &mut Vec<String>) -> Reply {
     let form = req.form();
     match form.get("grant_type").map(String::as_str) {
-        Some("client_credentials") => Reply::json(
-            200,
-            json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
-        ),
+        Some("client_credentials") => {
+            let token =
+                if form.get("resource").map(String::as_str) == Some("https://slashinfra.dev") {
+                    "machines-token"
+                } else {
+                    "key-token"
+                };
+            Reply::json(
+                200,
+                json!({"access_token": token, "token_type": "Bearer", "expires_in": 900}),
+            )
+        }
         Some("urn:ietf:params:oauth:grant-type:token-exchange") => {
             let access_token = match form.get("resource").map(String::as_str) {
                 Some("https://aaaaaaaaaa.slashinfra.dev") => "svm-old",
@@ -103,7 +113,7 @@ fn exec_with_a_saved_template_makes_no_control_lookup_and_timing_is_local() -> R
         ) {
             ("POST", "/oauth2/token") => token_reply(req, problems),
             ("POST", "/usr/bin/env") => {
-                if req.header("authorization") != Some("Bearer svm-old") {
+                if req.header("authorization") != Some("Bearer machines-token") {
                     problems.push(format!(
                         "machine authorization: {:?}",
                         req.header("authorization")
@@ -183,7 +193,7 @@ fn cached_disk_token_and_template_resolution_emit_cached_and_local_timing() -> R
             req.path.split('?').next().unwrap_or(req.path.as_str()),
         ) == ("POST", "/usr/bin/env")
         {
-            if req.header("authorization") != Some("Bearer cached-svm-token") {
+            if req.header("authorization") != Some("Bearer cached-machines-token") {
                 problems.push(format!(
                     "machine authorization: {:?}",
                     req.header("authorization")
@@ -200,12 +210,9 @@ fn cached_disk_token_and_template_resolution_emit_cached_and_local_timing() -> R
         directory,
         &server.base,
         json!({
-            "api_token": {"access_token": "key-token", "expires_at": rfc3339(now_seconds() + 600)},
-            "svm_tokens": {
-                "https://aaaaaaaaaa.slashinfra.dev": {
-                    "access_token": "cached-svm-token",
-                    "expires_at": rfc3339(now_seconds() + 600),
-                }
+            "machines_token": {
+                "access_token": "cached-machines-token",
+                "expires_at": rfc3339(now_seconds() + 600),
             },
             "host_template": "{id}.slashinfra.dev",
         }),
@@ -257,25 +264,13 @@ fn first_exec_without_a_template_looks_up_once_and_saves_the_template() -> Resul
             req.method.as_str(),
             req.path.split('?').next().unwrap_or(req.path.as_str()),
         ) {
-            ("POST", "/oauth2/token") => {
-                let form = req.form();
-                if form.get("grant_type").map(String::as_str)
-                    == Some("urn:ietf:params:oauth:grant-type:token-exchange")
-                {
-                    Reply::json(
-                        200,
-                        json!({"access_token": "svm-old", "token_type": "Bearer", "expires_in": 900}),
-                    )
-                } else {
-                    token_reply(req, problems)
-                }
-            }
+            ("POST", "/oauth2/token") => token_reply(req, problems),
             ("GET", "/svms/aaaaaaaaaa") => Reply::json(
                 200,
                 json!({"id": "aaaaaaaaaa", "name": "web", "url": "ftp://aaaaaaaaaa.slashinfra.dev/bin/bash"}),
             ),
             ("POST", "/usr/bin/env") => {
-                if req.header("authorization") != Some("Bearer svm-old") {
+                if req.header("authorization") != Some("Bearer machines-token") {
                     problems.push(format!(
                         "machine authorization: {:?}",
                         req.header("authorization")
@@ -335,7 +330,9 @@ fn cached_name_re_resolves_after_svm_not_found_and_retries_with_the_new_id() -> 
     let home = tempfile::tempdir()?;
     let directory = home.path();
     ready_config(directory)?;
-    let server = FakeServer::start(|req, base, problems| {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_handler = Arc::clone(&calls);
+    let server = FakeServer::start(move |req, base, problems| {
         if let Some(reply) = discovery(req, base) {
             return reply;
         }
@@ -348,16 +345,19 @@ fn cached_name_re_resolves_after_svm_not_found_and_retries_with_the_new_id() -> 
                 200,
                 json!({"id": "bbbbbbbbbb", "name": "web", "url": "https://bbbbbbbbbb.slashinfra.dev/bin/bash"}),
             ),
-            ("POST", "/usr/bin/env") => match req.header("authorization") {
-                Some("Bearer svm-old") => {
+            ("POST", "/usr/bin/env") => {
+                if req.header("authorization") != Some("Bearer machines-token") {
+                    problems.push(format!(
+                        "machine authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                if calls_handler.fetch_add(1, Ordering::SeqCst) == 0 {
                     Reply::empty(404).with_header("x-si-error", "svm_not_found")
+                } else {
+                    Reply::empty(200).with_header("x-exit-code", "0")
                 }
-                Some("Bearer svm-new") => Reply::empty(200).with_header("x-exit-code", "0"),
-                authorization => {
-                    problems.push(format!("machine authorization: {authorization:?}"));
-                    Reply::empty(401)
-                }
-            },
+            }
             _ => {
                 problems.push(format!("unexpected {} {}", req.method, req.path));
                 Reply::empty(404)
@@ -423,7 +423,9 @@ fn retry_after_svm_not_found_resends_a_request_body() -> Result<()> {
     let home = tempfile::tempdir()?;
     let directory = home.path();
     ready_config(directory)?;
-    let server = FakeServer::start(|req, base, problems| {
+    let jobs_calls = Arc::new(AtomicUsize::new(0));
+    let jobs_handler = Arc::clone(&jobs_calls);
+    let server = FakeServer::start(move |req, base, problems| {
         if let Some(reply) = discovery(req, base) {
             return reply;
         }
@@ -436,21 +438,22 @@ fn retry_after_svm_not_found_resends_a_request_body() -> Result<()> {
                 200,
                 json!({"id": "bbbbbbbbbb", "name": "web", "url": "https://bbbbbbbbbb.slashinfra.dev/bin/bash"}),
             ),
-            ("POST", "/usr/bin/job") => match req.header("authorization") {
-                Some("Bearer svm-old") => {
-                    Reply::empty(404).with_header("x-si-error", "svm_not_found")
+            ("POST", "/usr/bin/job") => {
+                if req.header("authorization") != Some("Bearer machines-token") {
+                    problems.push(format!(
+                        "machine authorization: {:?}",
+                        req.header("authorization")
+                    ));
                 }
-                Some("Bearer svm-new") => {
-                    if req.body != b"echo hi" {
-                        problems.push(format!("job body: {:?}", req.body));
-                    }
+                if req.body != b"echo hi" {
+                    problems.push(format!("job body: {:?}", req.body));
+                }
+                if jobs_handler.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Reply::empty(404).with_header("x-si-error", "svm_not_found")
+                } else {
                     Reply::json(200, json!(7)).with_header("x-exit-code", "0")
                 }
-                authorization => {
-                    problems.push(format!("machine authorization: {authorization:?}"));
-                    Reply::empty(401)
-                }
-            },
+            }
             _ => {
                 problems.push(format!("unexpected {} {}", req.method, req.path));
                 Reply::empty(404)

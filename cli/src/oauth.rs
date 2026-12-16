@@ -590,6 +590,7 @@ pub(super) fn fetch_identity(client: &Client, api_base: &str, access_token: &str
 #[derive(Clone)]
 enum TokenSlot {
     Api,
+    Machines(String),
     Host(String),
 }
 
@@ -727,6 +728,18 @@ impl Source {
     fn token(&self, client: &Client, slot: &TokenSlot) -> Result<String> {
         let api_base = self.api_base().to_owned();
         let credential = self.credential();
+        if matches!(slot, TokenSlot::Machines(_)) {
+            let _lock = state::fetch_lock()?;
+            if let Some(token) = cached_token(&api_base, &credential, slot)? {
+                timing::cached_token();
+                return Ok(token);
+            }
+            return match self {
+                Self::Login(source) => source.token(client, slot),
+                Self::ApiKey(source) => source.token(client, slot),
+                Self::Workload(source) => source.token(client, slot),
+            };
+        }
         if let Self::ApiKey(source) = self
             && matches!(slot, TokenSlot::Host(_))
         {
@@ -749,6 +762,7 @@ fn token_in_entry<'a>(entry: Option<&'a Entry>, slot: &TokenSlot) -> Option<&'a 
     let entry = entry?;
     match slot {
         TokenSlot::Api => entry.api_token.as_ref(),
+        TokenSlot::Machines(_) => entry.machines_token.as_ref(),
         TokenSlot::Host(resource) => entry.svm_tokens.get(resource),
     }
 }
@@ -770,6 +784,7 @@ fn store_token(
     state::update_entry(api_base, credential, |entry| {
         match slot {
             TokenSlot::Api => entry.api_token = Some(token),
+            TokenSlot::Machines(_) => entry.machines_token = Some(token),
             TokenSlot::Host(resource) => {
                 entry.svm_tokens.insert(resource.clone(), token);
             }
@@ -782,6 +797,7 @@ fn drop_token(api_base: &str, credential: &str, slot: &TokenSlot) -> Result<()> 
     state::update_entry(api_base, credential, |entry| {
         match slot {
             TokenSlot::Api => entry.api_token = None,
+            TokenSlot::Machines(_) => entry.machines_token = None,
             TokenSlot::Host(resource) => {
                 entry.svm_tokens.remove(resource);
             }
@@ -955,6 +971,7 @@ impl ApiKeySource {
         let credential = format!("key:{}", self.cache_key);
         match slot {
             TokenSlot::Api => self.api_token(client, &credential),
+            TokenSlot::Machines(resource) => self.machines_token(client, &credential, resource),
             TokenSlot::Host(resource) => self.host_token(client, &credential, resource),
         }
     }
@@ -1019,6 +1036,35 @@ impl ApiKeySource {
         Ok(token.access_token)
     }
 
+    fn machines_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+        let discovery = discovery_for(client, &self.api_base, credential)?;
+        let answer = client_credentials_token(
+            client,
+            &discovery.token_endpoint,
+            &self.client_id,
+            &self.secret,
+            resource,
+        )?;
+        let tokens = answer.map_err(|failure| {
+            crate::failure(
+                format!(
+                    "SI_API_KEY was refused ({}); create a new key in the console",
+                    failure.describe()
+                ),
+                3,
+                None,
+            )
+        })?;
+        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        store_token(
+            &self.api_base,
+            credential,
+            &TokenSlot::Machines(resource.to_owned()),
+            token.clone(),
+        )?;
+        Ok(token.access_token)
+    }
+
     fn grant_token(
         &self,
         client: &Client,
@@ -1059,6 +1105,7 @@ impl LoginSource {
         let credential = self.credential();
         match slot {
             TokenSlot::Api => self.api_token(client, &credential),
+            TokenSlot::Machines(resource) => self.machines_token(client, &credential, resource),
             TokenSlot::Host(resource) => self.host_token(client, &credential, resource),
         }
     }
@@ -1169,6 +1216,48 @@ impl LoginSource {
     }
 }
 
+impl LoginSource {
+    fn machines_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+        let api = self.api_token(client, credential)?;
+        let Some(credentials) = read_credentials()? else {
+            return Err("not logged in; run si login".into());
+        };
+        if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
+            return Err("not logged in; run si login".into());
+        }
+        let token_endpoint = credentials
+            .token_endpoint
+            .clone()
+            .ok_or("the credentials file has no token endpoint; run si login")?;
+        let answer = exchange_login_token(client, &token_endpoint, &api, resource, None)?;
+        let tokens = match answer {
+            Ok(tokens) => tokens,
+            Err(failure) => {
+                return Err(if failure.code() == Some("invalid_grant") {
+                    expired_login_error()
+                } else {
+                    crate::failure(
+                        format!(
+                            "the authorization server refused the machines token exchange ({}); run si login",
+                            failure.describe()
+                        ),
+                        3,
+                        None,
+                    )
+                });
+            }
+        };
+        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        store_token(
+            &self.api_base,
+            credential,
+            &TokenSlot::Machines(resource.to_owned()),
+            token.clone(),
+        )?;
+        Ok(token.access_token)
+    }
+}
+
 static ASSERTION: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
 fn identity_assertion(path: &Path, audience: &str) -> Result<String> {
@@ -1193,7 +1282,7 @@ impl WorkloadSource {
         let discovery = discovery_for(client, &self.api_base, &self.credential)?;
         let resource = match slot {
             TokenSlot::Api => discovery.resource.clone(),
-            TokenSlot::Host(resource) => resource.clone(),
+            TokenSlot::Machines(resource) | TokenSlot::Host(resource) => resource.clone(),
         };
         let audience = format!("{}/oauth2/token", discovery.issuer);
         let assertion = identity_assertion(&self.identity_path, &audience)?;
@@ -1211,7 +1300,7 @@ impl WorkloadSource {
         let cached = CachedToken::fresh(tokens.access_token, tokens.expires_in);
         let stored_slot = match slot {
             TokenSlot::Api => TokenSlot::Api,
-            TokenSlot::Host(_) => slot.clone(),
+            TokenSlot::Host(_) | TokenSlot::Machines(_) => slot.clone(),
         };
         store_token(
             &self.api_base,
@@ -1350,10 +1439,25 @@ pub(super) fn store_login_token(
     })
 }
 
+pub(super) fn machines_resource(svm_origin: &str) -> Option<String> {
+    let url = url::Url::parse(svm_origin).ok()?;
+    let host = url.host_str()?;
+    let (label, domain) = host.split_once('.')?;
+    if label.split_once('-').is_some_and(|(port, _)| {
+        !port.is_empty() && port.len() <= 5 && port.chars().all(|c| c.is_ascii_digit())
+    }) {
+        return None;
+    }
+    Some(format!("https://{domain}"))
+}
+
 pub(super) fn auth_headers(client: &Client, svm_resource: Option<&str>) -> Result<AuthHeaders> {
     let source = Source::resolve()?;
     let slot = match svm_resource {
-        Some(resource) => TokenSlot::Host(resource.to_owned()),
+        Some(resource) => match machines_resource(resource) {
+            Some(machines) => TokenSlot::Machines(machines),
+            None => TokenSlot::Host(resource.to_owned()),
+        },
         None => TokenSlot::Api,
     };
     let token = source.token(client, &slot)?;
@@ -1368,6 +1472,41 @@ pub(super) fn auth_headers(client: &Client, svm_resource: Option<&str>) -> Resul
             slot,
         },
     })
+}
+
+/// Fetches and caches the machines token of a fresh login when a host template is known for its API origin.
+pub(super) fn fetch_login_machines_token(
+    client: &Client,
+    api_base: &str,
+    login_id: &str,
+    access_token: &str,
+) -> Result<()> {
+    let Some(template) = state::any_host_template(api_base)? else {
+        return Ok(());
+    };
+    let sample = format!("https://{}", template.replace("{id}", "x"));
+    let Some(resource) = machines_resource(&sample) else {
+        return Ok(());
+    };
+    let Some(credentials) = read_credentials()? else {
+        return Ok(());
+    };
+    if credentials.login_id.as_deref() != Some(login_id) {
+        return Ok(());
+    }
+    let token_endpoint = credentials
+        .token_endpoint
+        .clone()
+        .ok_or("the credentials file has no token endpoint; run si login")?;
+    let tokens = exchange_login_token(client, &token_endpoint, access_token, &resource, None)?;
+    if let Ok(tokens) = tokens {
+        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        state::update_entry(api_base, &format!("login:{login_id}"), |entry| {
+            entry.machines_token = Some(token);
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 pub(super) fn expired_login_error() -> Box<dyn std::error::Error> {

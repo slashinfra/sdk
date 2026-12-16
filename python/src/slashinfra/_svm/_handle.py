@@ -123,13 +123,23 @@ class Svm(_SvmBase):
         )
 
     def _send(self, spec: _core.RequestSpec, *, timeout: float | None = None) -> httpx.Response:
-        token = self._client._auth.host_token(self._origin)
-        return self._client._transport.send(_auth.with_bearer(spec, token), timeout=timeout)
+        auth = self._client._auth
+        prepared = _auth.authorized_spec(
+            spec,
+            lambda: auth.host_token(self._origin),
+            lambda: auth.invalidate_host(self._origin),
+        )
+        return self._client._transport.send(prepared, timeout=timeout)
 
     @contextmanager
     def _stream(self, spec: _core.RequestSpec, *, retry: bool = True) -> Generator[httpx.Response, None, None]:
-        token = self._client._auth.host_token(self._origin)
-        with self._client._transport.stream(_auth.with_bearer(spec, token), retry=retry) as response:
+        auth = self._client._auth
+        prepared = _auth.authorized_spec(
+            spec,
+            lambda: auth.host_token(self._origin),
+            lambda: auth.invalidate_host(self._origin),
+        )
+        with self._client._transport.stream(prepared, retry=retry) as response:
             yield response
 
     def start(self) -> _models.SvmActionResult:
@@ -398,13 +408,23 @@ class AsyncSvm(_AsyncSvmBase):
         )
 
     async def _send(self, spec: _core.RequestSpec, *, timeout: float | None = None) -> httpx.Response:
-        token = await self._client._auth.host_token(self._origin)
-        return await self._client._transport.send(_auth.with_bearer(spec, token), timeout=timeout)
+        auth = self._client._auth
+        prepared = await _auth.async_authorized_spec(
+            spec,
+            lambda: auth.host_token(self._origin),
+            lambda: auth.invalidate_host(self._origin),
+        )
+        return await self._client._transport.send(prepared, timeout=timeout)
 
     @asynccontextmanager
     async def _authorized_stream(self, spec: _core.RequestSpec, *, retry: bool) -> AsyncGenerator[httpx.Response, None]:
-        token = await self._client._auth.host_token(self._origin)
-        async with self._client._transport.stream(_auth.with_bearer(spec, token), retry=retry) as response:
+        auth = self._client._auth
+        prepared = await _auth.async_authorized_spec(
+            spec,
+            lambda: auth.host_token(self._origin),
+            lambda: auth.invalidate_host(self._origin),
+        )
+        async with self._client._transport.stream(prepared, retry=retry) as response:
             yield response
 
     def _stream(self, spec: _core.RequestSpec, *, retry: bool = True) -> AbstractAsyncContextManager[httpx.Response]:

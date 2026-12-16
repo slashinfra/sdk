@@ -77,21 +77,30 @@ export class HttpClient {
     path: string,
     options: ApiRequestOptions = {},
   ): Promise<Response> {
-    const headers: Record<string, string> = {
-      Authorization: await this.auth.authorization(),
-      "si-api-version": API_VERSION,
-      "User-Agent": `slashinfra-js/${SDK_VERSION}`,
-      ...options.headers,
+    const buildHeaders = async (): Promise<Record<string, string>> => {
+      const headers: Record<string, string> = {
+        Authorization: await this.auth.authorization(),
+        "si-api-version": API_VERSION,
+        "User-Agent": `slashinfra-js/${SDK_VERSION}`,
+        ...options.headers,
+      };
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+      return headers;
     };
-    const init: RequestInit = { method, headers };
+    const init: RequestInit = { method, headers: await buildHeaders() };
     if (options.body !== undefined) {
-      headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(options.body);
     }
     return this.send(appendQuery(`${this.baseUrl}${path}`, options.query), init, {
       retry: options.retry ?? isIdempotent(method),
       signal: options.signal,
       timeoutMs: this.timeoutMs,
+      reauthorize: async () => {
+        this.auth.invalidateApi();
+        return { ...init, headers: await buildHeaders() };
+      },
     });
   }
 
@@ -102,6 +111,9 @@ export class HttpClient {
       authorize: async () => ({
         Authorization: `Bearer ${await this.auth.hostToken(origin)}`,
       }),
+      invalidate: () => {
+        this.auth.invalidateHost(origin);
+      },
       fetch: this.transport,
       maxRetries: this.maxRetries,
     });

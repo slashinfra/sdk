@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { AuthenticationError, Slashinfra, SlashinfraError } from "../src/index.js";
+import { Auth } from "../src/auth.js";
 import { json, svmData, text } from "./helpers.js";
 
 const KEY = "si_key_0123456789abcdefgh.0123456789abcdefghijklmnopqrstuvwxyzABCDEFG";
@@ -29,6 +30,7 @@ interface FakeServer {
 function fakeServer(options: { expiresIn?: (grant: string) => number } = {}): FakeServer {
   const requests: Recorded[] = [];
   let apiIssued = 0;
+  let machinesIssued = 0;
   let hostIssued = 0;
   let grantIssued = 0;
   const expiresFor = options.expiresIn ?? (() => 900);
@@ -58,6 +60,15 @@ function fakeServer(options: { expiresIn?: (grant: string) => number } = {}): Fa
       if (method === "POST" && parsed.pathname === "/oauth2/token") {
         const grant = form.get("grant_type") ?? "";
         if (grant === "client_credentials") {
+          const resource = form.get("resource");
+          if (resource === "https://slashinfra.dev") {
+            machinesIssued += 1;
+            return json({
+              access_token: `machines-${machinesIssued}`,
+              token_type: "Bearer",
+              expires_in: expiresFor(grant),
+            });
+          }
           apiIssued += 1;
           return json({
             access_token: `api-${apiIssued}`,
@@ -207,7 +218,7 @@ describe("OAuth credentials", () => {
     expect(server.requests).toHaveLength(0);
   });
 
-  it("exchanges one token per SVM host, caches it across calls and sends it as Bearer", async () => {
+  it("asks once for the machines token and reuses it for machine hosts", async () => {
     const server = fakeServer();
     const si = new Slashinfra({ apiKey: KEY, baseUrl: "https://api.test", fetch: server.fetch });
     const vm = await si.svms.get("build-1");
@@ -216,25 +227,21 @@ describe("OAuth credentials", () => {
     expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
     expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
 
-    const exchanges = server
+    const machines = server
       .tokenRequests()
-      .filter(
-        (r) => r.form.get("grant_type") === "urn:ietf:params:oauth:grant-type:token-exchange",
-      );
-    expect(exchanges).toHaveLength(1);
-    const exchange = exchanges[0];
-    expect(exchange?.headers.get("authorization")).toBe(BASIC);
-    expect([...(exchange?.form ?? [])]).toEqual([
-      ["grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"],
-      ["subject_token", "api-1"],
-      ["subject_token_type", "urn:ietf:params:oauth:token-type:access_token"],
-      ["resource", ORIGIN],
+      .filter((r) => r.form.get("resource") === "https://slashinfra.dev");
+    expect(machines).toHaveLength(1);
+    const token = machines[0];
+    expect(token?.headers.get("authorization")).toBe(BASIC);
+    expect([...(token?.form ?? [])]).toEqual([
+      ["grant_type", "client_credentials"],
+      ["resource", "https://slashinfra.dev"],
     ]);
     const hostRequests = server.requests.slice(before).filter((r) => r.url.startsWith(ORIGIN));
     expect(hostRequests).toHaveLength(2);
     expect(hostRequests.map((r) => r.headers.get("authorization"))).toEqual([
-      "Bearer host-1",
-      "Bearer host-1",
+      "Bearer machines-1",
+      "Bearer machines-1",
     ]);
   });
 
@@ -355,7 +362,7 @@ describe("OAuth credentials", () => {
         ["assertion", "workload-assertion"],
         ["resource", "https://api.test"],
       ]);
-      expect(jwtRequests[1]?.form.get("resource")).toBe(ORIGIN);
+      expect(jwtRequests[1]?.form.get("resource")).toBe("https://slashinfra.dev");
       expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
         "--audience",
         "https://auth.test/oauth2/token",
@@ -363,9 +370,7 @@ describe("OAuth credentials", () => {
       const apiRequest = server.requests.find((r) => r.url === "https://api.test/whoami");
       expect(apiRequest?.headers.get("authorization")).toBe("Bearer workload-api.test");
       const hostRequest = server.requests.find((r) => r.url === `${ORIGIN}/home/user/notes.txt`);
-      expect(hostRequest?.headers.get("authorization")).toBe(
-        "Bearer workload-6f1c0f0e8a.slashinfra.dev",
-      );
+      expect(hostRequest?.headers.get("authorization")).toBe("Bearer workload-slashinfra.dev");
     } finally {
       rmSync(directory, { recursive: true, force: true });
       setEnv("SI_API_KEY", previous.key);
@@ -400,6 +405,79 @@ describe("OAuth credentials", () => {
       setEnv("SI_API_KEY", previous.key);
       setEnv("SI_TEST_SVM_IDENTITY_PATH", previous.path);
     }
+  });
+});
+
+describe("machines token", () => {
+  it("asks once for a second SVM and keeps the port host on the per-host exchange", async () => {
+    const server = fakeServer();
+    const authorization = new Auth({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: server.fetch,
+    });
+    const before = server.requests.length;
+    expect(await authorization.hostToken(ORIGIN)).toBe("machines-1");
+    expect(await authorization.hostToken("https://bbbbbbbbbb.slashinfra.dev")).toBe("machines-1");
+    expect(server.tokenRequests()).toHaveLength(1);
+    expect(server.tokenRequests()[0]?.form.get("resource")).toBe("https://slashinfra.dev");
+
+    expect(await authorization.hostToken("https://3000-6f1c0f0e8a.slashinfra.dev")).toBe("host-1");
+    const last = server.tokenRequests().at(-1);
+    expect(last?.form.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:token-exchange");
+    expect(last?.form.get("resource")).toBe("https://3000-6f1c0f0e8a.slashinfra.dev");
+    expect(server.requests.slice(before).some((r) => r.url.includes("3000-"))).toBe(false);
+  });
+
+  it("shares one in-flight machines token among twenty parallel callers", async () => {
+    const server = fakeServer();
+    const authorization = new Auth({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: server.fetch,
+    });
+    const tokens = await Promise.all(
+      Array.from({ length: 20 }, (_item, index) =>
+        authorization.hostToken(`https://${String(index).padStart(10, "a")}.slashinfra.dev`),
+      ),
+    );
+    expect(new Set(tokens)).toEqual(new Set(["machines-1"]));
+    expect(
+      server.tokenRequests().filter((r) => r.form.get("resource") === "https://slashinfra.dev"),
+    ).toHaveLength(1);
+  });
+
+  it("refreshes the machines token once after a 401 invalid_token", async () => {
+    const server = fakeServer();
+    let hostCalls = 0;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      );
+      if (url.origin === ORIGIN && url.pathname === "/home/user/notes.txt") {
+        hostCalls += 1;
+        if (hostCalls === 1) {
+          return new Response(null, {
+            status: 401,
+            headers: { "www-authenticate": 'Bearer error="invalid_token"' },
+          });
+        }
+      }
+      return server.fetch(input, init);
+    };
+    const si = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: fetchImpl,
+    });
+    const vm = await si.svms.get("build-1");
+    expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
+    expect(hostCalls).toBe(2);
+    expect(
+      server.tokenRequests().filter((r) => r.form.get("resource") === "https://slashinfra.dev"),
+    ).toHaveLength(2);
+    const hostRequests = server.requests.filter((r) => r.url.startsWith(ORIGIN));
+    expect(hostRequests.at(-1)?.headers.get("authorization")).toBe("Bearer machines-2");
   });
 });
 

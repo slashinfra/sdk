@@ -250,6 +250,11 @@ where
     Ok(value)
 }
 
+/// Locks the cross-process fetch of one machines token, separate from the state files.
+pub(super) fn fetch_lock() -> Result<std::fs::File> {
+    lock(&config_directory()?.join("fetch.lock"))
+}
+
 /// Removes a state file under its lock.
 pub(super) fn delete(path: &Path) -> Result<()> {
     let _lock = lock(path)?;
@@ -324,6 +329,16 @@ pub(super) fn update_entry<T>(
         let entry = cache.entries.entry(key).or_default();
         change(entry)
     })
+}
+
+pub(super) fn any_host_template(api_base: &str) -> Result<Option<String>> {
+    let prefix = format!("{api_base}|");
+    let cache = load_cache()?;
+    Ok(cache
+        .entries
+        .iter()
+        .filter(|(key, _)| key.starts_with(&prefix))
+        .find_map(|(_, entry)| entry.host_template.clone()))
 }
 
 pub(super) fn host_template(api_base: &str, credential: &str) -> Result<Option<String>> {
