@@ -2,6 +2,20 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.2.0](https://github.com/slashinfra/sdk/compare/js-v0.1.1...js-v0.2.0) (2026-12-16)
+
+
+### Features
+
+* key permissions in whoami output and access rule types ([457d7b1](https://github.com/slashinfra/sdk/commit/457d7b10781816d481194f10ba15bf9aaa756a68))
+* one machines token per credential for every SVM host ([cc52f7a](https://github.com/slashinfra/sdk/commit/cc52f7a83536b13cf9171be163528100aee7a935))
+
+
+### Bug Fixes
+
+* **js:** do not resend a stream body after an invalid token ([c150260](https://github.com/slashinfra/sdk/commit/c15026007c5dcead9f73e6b7ff303bb8e9185865))
+* retry rate limits and cap retry delays ([af8c216](https://github.com/slashinfra/sdk/commit/af8c216af08da9253d8859ec8af167afcc4186d5))
+
 ## 0.1.1 (2026-12-15)
 
 First public release.
