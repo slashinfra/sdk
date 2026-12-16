@@ -67,7 +67,7 @@ class ResourcesMixin:
     def test_pools(self):
         platform = {'id': 'platform', 'org': None, 'name': 'platform', 'region': None, 'storage': None,
                     'state': 'active', 'max_machines': 10, 'max_nodes': 5, 'nodes': 2, 'machines': 3, 'created_ms': 0}
-        own = {'id': 'pool_0123456789', 'org': 'org-test', 'name': 'own', 'region': 'eu-gra',
+        own = {'id': 'pool_0123456789', 'org': 'org-test', 'name': 'own', 'region': 'eu-west',
                'storage': 'stc_0123456789', 'state': 'active', 'max_machines': 4, 'max_nodes': 2,
                'nodes': 1, 'machines': 0, 'created_ms': 0}
         def route(method, path, body):
@@ -81,20 +81,20 @@ class ResourcesMixin:
                 return 409, {}, error_body('pool_in_use')
             return 404, {}, error_body('not_found')
         self.server.route = route
-        self.assertEqual(self.run_cli('org', 'pool', 'create', 'own', '--region', 'eu-gra', '--storage', 'stc_0123456789',
+        self.assertEqual(self.run_cli('org', 'pool', 'create', 'own', '--region', 'eu-west', '--storage', 'stc_0123456789',
                                       '--max-machines', '4', '--max-nodes', '2').stdout, b'own\n')
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('POST', '/pools'))
         self.assertEqual(json.loads(self.server.requests[-1][3]),
-                         {'name': 'own', 'region': 'eu-gra', 'storage': 'stc_0123456789',
+                         {'name': 'own', 'region': 'eu-west', 'storage': 'stc_0123456789',
                           'max_machines': 4, 'max_nodes': 2})
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'create', 'own', '--region', 'eu-gra',
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'create', 'own', '--region', 'eu-west',
                                                  '--storage', 'stc_0123456789').stdout)['id'], 'pool_0123456789')
         self.assertEqual(json.loads(self.server.requests[-1][3]),
-                         {'name': 'own', 'region': 'eu-gra', 'storage': 'stc_0123456789'})
+                         {'name': 'own', 'region': 'eu-west', 'storage': 'stc_0123456789'})
         listing = self.run_cli('org', 'pool', 'list').stdout.decode()
         self.assertEqual(self.server.requests[-1][:2], ('GET', '/pools'))
         for cell in ['name', 'id', 'region', 'storage', 'state', 'nodes', 'machines', 'platform', 'own',
-                     'eu-gra', 'stc_0123456789', 'active']:
+                     'eu-west', 'stc_0123456789', 'active']:
             self.assertIn(cell, listing)
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'list').stdout), [platform, own])
         self.assertIn(b'deleted pool own', self.run_cli('org', 'pool', 'delete', 'own').stderr)
@@ -103,12 +103,12 @@ class ResourcesMixin:
         self.assertIn(b'error: This pool is in use. (pool_in_use)', self.run_cli('org', 'pool', 'delete', 'platform', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
         self.assertIn(b'error: The credential does not have this role. (forbidden_permission)',
-                      self.run_cli('org', 'pool', 'create', 'own', '--region', 'eu-gra',
+                      self.run_cli('org', 'pool', 'create', 'own', '--region', 'eu-west',
                                    '--storage', 'stc_0123456789', code=3).stderr)
 
     def test_nodes(self):
         node = {'name': 'own-a1b2c3', 'pool': 'pool_0123456789', 'status': 'active', 'version': '0.1.0',
-                'host_class': None, 'region': 'eu-gra', 'last_heartbeat_ms': 0, 'machines': 2,
+                'host_class': None, 'region': 'eu-west', 'last_heartbeat_ms': 0, 'machines': 2,
                 'revoked_ms': None, 'revoke_reason': None,
                 'capacity': {'memory_total_mib': 60000, 'committed_mib': 2048}}
         answer = {'id': 'k3m9p2x0ab', 'token': 'sjt_k3m9p2x0ab_secret',  # gitleaks:allow - fake fixture id

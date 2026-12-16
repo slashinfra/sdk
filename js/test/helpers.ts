@@ -18,7 +18,7 @@ export function svmData(overrides: Partial<SvmData> = {}): SvmData {
     image: "default",
     toolsets: [],
     url: "https://6f1c0f0e8a.slashinfra.dev/bin/bash",
-    region: "eu-gra",
+    region: "eu",
     compute_mode: "shared",
     memory_mib: 2048,
     cpu_millis: 1000,

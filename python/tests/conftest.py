@@ -191,7 +191,7 @@ def svm_payload(**overrides: object) -> dict[str, object]:
         "name": "user-ada",
         "project": "proj_6f1c0f0e8a",
         "readiness": None,
-        "region": "eu-gra",
+        "region": "eu",
         "secret_injections": [],
         "sleep": {"mode": "auto"},
         "state": "stopped",
@@ -212,7 +212,7 @@ def svm_created_payload(**overrides: object) -> dict[str, object]:
         "toolsets": [],
         "url": "https://6f1c0f0e8a.slashinfra.dev/bin/bash",
         "expires_at": None,
-        "region": "eu-gra",
+        "region": "eu",
     }
     payload.update(overrides)
     return payload

@@ -226,7 +226,7 @@ class CredentialsMixin:
                 return (200, {}, {**secret, 'description': json.loads(body)['description'] or None})
             if path == '/secrets/openai' and method == 'DELETE': return (204, {}, b'')
             if path == '/secret-injection-presets' and method == 'GET': return (200, {}, catalog)
-            if path == '/svms' and method == 'POST': return (201, {}, {'id': ID, 'url': 'https://' + ID + '.test/bin/bash', 'region': 'eu-gra'})
+            if path == '/svms' and method == 'POST': return (201, {}, {'id': ID, 'url': 'https://' + ID + '.test/bin/bash', 'region': 'eu'})
             return (404, {}, error_body('not_found'))
         self.server.route = route
 
