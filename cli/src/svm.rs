@@ -42,6 +42,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
             make_default: _,
             ttl,
             get_or_create,
+            label,
             toolsets,
         } => {
             if fork.is_some() && !ssh_keys.is_empty() {
@@ -76,6 +77,14 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
             }
             if let Some(name) = name {
                 field(&mut body, "name", json!(name));
+            }
+            if !label.is_empty() {
+                let mut labels = serde_json::Map::new();
+                for label in label {
+                    let (key, value) = crate::client::label_pair(label, "si create --help")?;
+                    labels.insert(key.into(), json!(value));
+                }
+                field(&mut body, "labels", serde_json::Value::Object(labels));
             }
             if let Some(ttl) = ttl {
                 field(&mut body, "ttl_s", json!(crate::ports::ttl_seconds(ttl)?));

@@ -541,6 +541,17 @@ pub(super) fn exit_code(response: &Response, required: bool) -> Result<u8> {
     }
 }
 
+/// One `--label KEY=VALUE` pair; the first `=` splits it, so a value may hold more.
+pub(super) fn label_pair<'a>(label: &'a str, hint: &str) -> Result<(&'a str, &'a str)> {
+    let (key, value) = label
+        .split_once('=')
+        .ok_or_else(|| usage(format!("--label takes KEY=VALUE; run {hint}")))?;
+    if key.is_empty() {
+        return Err(usage("--label needs a non-empty KEY in KEY=VALUE"));
+    }
+    Ok((key, value))
+}
+
 /// Every SVM of the pages that the API returns, with the `label.<key>=<value>` pairs of `si ls`.
 pub(super) fn svm_rows(connection: &Connection, labels: &[String]) -> Result<Vec<Value>> {
     let mut rows = Vec::new();
@@ -551,12 +562,7 @@ pub(super) fn svm_rows(connection: &Connection, labels: &[String]) -> Result<Vec
             query.append_pair("project", project);
         }
         for label in labels {
-            let (key, value) = label
-                .split_once('=')
-                .ok_or_else(|| usage("--label takes KEY=VALUE; run si ls --help"))?;
-            if key.is_empty() {
-                return Err(usage("--label needs a non-empty KEY in KEY=VALUE"));
-            }
+            let (key, value) = label_pair(label, "si ls --help")?;
             query.append_pair(&format!("label.{key}"), value);
         }
         if let Some(cursor) = &cursor {

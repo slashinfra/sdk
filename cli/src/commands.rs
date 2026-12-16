@@ -123,6 +123,9 @@ pub(crate) enum Command {
         /// Return an existing SVM with the same name instead of failing.
         #[arg(long, requires = "name")]
         get_or_create: bool,
+        /// A label of the new SVM, as KEY=VALUE; repeat it.
+        #[arg(long = "label", value_name = "KEY=VALUE")]
+        label: Vec<String>,
         /// The toolsets: all, none or comma separated names.
         #[arg(long, value_name = "TOOLSETS", add = ArgValueCompleter::new(client::toolset_candidates))]
         toolsets: Option<String>,
