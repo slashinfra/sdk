@@ -101,6 +101,9 @@ export class HttpClient {
         this.auth.invalidateApi();
         return { ...init, headers: await buildHeaders() };
       },
+      invalidateAuth: () => {
+        this.auth.invalidateApi();
+      },
     });
   }
 

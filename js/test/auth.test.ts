@@ -408,6 +408,104 @@ describe("OAuth credentials", () => {
   });
 });
 
+describe("retry after 401 invalid_token", () => {
+  it("does not resend a stream body and drops the token for the next call", async () => {
+    const server = fakeServer();
+    let hostCalls = 0;
+    const hostAuthorizations: (string | null)[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      );
+      if (url.origin === ORIGIN && url.pathname === "/home/user/notes.txt") {
+        hostCalls += 1;
+        hostAuthorizations.push(new Headers(init?.headers).get("authorization"));
+        if (hostCalls === 1) {
+          return new Response("expired token (unauthorized)", {
+            status: 401,
+            headers: {
+              "content-type": "text/plain",
+              "www-authenticate": 'Bearer error="invalid_token"',
+            },
+          });
+        }
+        return new Response(null, { status: 204 });
+      }
+      return server.fetch(input, init);
+    };
+    const si = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: fetchImpl,
+    });
+    const vm = await si.svms.get("build-1");
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+        controller.close();
+      },
+    });
+
+    await expect(vm.files.write("/home/user/notes.txt", stream)).rejects.toMatchObject({
+      status: 401,
+      code: "unauthorized",
+    });
+    expect(hostCalls).toBe(1);
+    expect(
+      server.tokenRequests().filter((r) => r.form.get("resource") === "https://slashinfra.dev"),
+    ).toHaveLength(1);
+
+    await vm.files.write("/home/user/notes.txt", "hello");
+    expect(hostCalls).toBe(2);
+    const machines = server
+      .tokenRequests()
+      .filter((r) => r.form.get("resource") === "https://slashinfra.dev");
+    expect(machines).toHaveLength(2);
+    expect(hostAuthorizations).toEqual(["Bearer machines-1", "Bearer machines-2"]);
+  });
+
+  it("still retries a string body once with the new token", async () => {
+    const server = fakeServer();
+    let calls = 0;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      );
+      if (url.origin === "https://api.test" && url.pathname === "/svms/build-1") {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(JSON.stringify({ error: "expired", code: "unauthorized" }), {
+            status: 401,
+            headers: {
+              "content-type": "application/json",
+              "www-authenticate": 'Bearer error="invalid_token"',
+            },
+          });
+        }
+        expect(init?.body).toBe(JSON.stringify({ labels: { team: "core" } }));
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer api-2");
+        return json(svmData({ labels: { team: "core" } }));
+      }
+      return server.fetch(input, init);
+    };
+    const si = new Slashinfra({
+      apiKey: KEY,
+      baseUrl: "https://api.test",
+      fetch: fetchImpl,
+    });
+    await expect(
+      si.request("PATCH", "/svms/{ref}", {
+        params: { ref: "build-1" },
+        body: { labels: { team: "core" } },
+      }),
+    ).resolves.toMatchObject({ id: "6f1c0f0e8a" });
+    expect(calls).toBe(2);
+    expect(
+      server.tokenRequests().filter((r) => r.form.get("grant_type") === "client_credentials"),
+    ).toHaveLength(2);
+  });
+});
+
 describe("machines token", () => {
   it("asks once for a second SVM and keeps the port host on the per-host exchange", async () => {
     const server = fakeServer();
@@ -450,12 +548,14 @@ describe("machines token", () => {
   it("refreshes the machines token once after a 401 invalid_token", async () => {
     const server = fakeServer();
     let hostCalls = 0;
+    const hostAuthorizations: (string | null)[] = [];
     const fetchImpl: typeof fetch = async (input, init) => {
       const url = new URL(
         typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
       );
       if (url.origin === ORIGIN && url.pathname === "/home/user/notes.txt") {
         hostCalls += 1;
+        hostAuthorizations.push(new Headers(init?.headers).get("authorization"));
         if (hostCalls === 1) {
           return new Response(null, {
             status: 401,

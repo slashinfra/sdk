@@ -17,6 +17,7 @@ export interface SendOptions {
   signal: AbortSignal | undefined;
   timeoutMs?: number | undefined;
   reauthorize?: (() => Promise<RequestInit>) | undefined;
+  invalidateAuth?: (() => void) | undefined;
 }
 
 export interface SvmTransport {
@@ -69,6 +70,7 @@ export class SvmClient {
     return sendWithRetries(this.transport, this.maxRetries, url, await buildInit(), {
       ...options,
       ...(reauthorize === undefined ? {} : { reauthorize }),
+      ...(this.invalidate === undefined ? {} : { invalidateAuth: this.invalidate }),
     });
   }
 }
@@ -96,9 +98,13 @@ export async function sendWithRetries(
         return response;
       }
       if (!authRetried && isInvalidTokenResponse(response) && options.reauthorize !== undefined) {
+        authRetried = true;
+        if (isReadableStream(currentInit.body)) {
+          options.invalidateAuth?.();
+          throw await errorFromResponse(response, url);
+        }
         await response.body?.cancel();
         currentInit = await options.reauthorize();
-        authRetried = true;
         continue;
       }
       if (retries < attempts && isRetryStatus(response.status)) {
@@ -130,6 +136,15 @@ export async function sendWithRetries(
       deadline.cleanup();
     }
   }
+}
+
+function isReadableStream(body: BodyInit | null | undefined): boolean {
+  return (
+    body !== null &&
+    typeof body === "object" &&
+    "getReader" in body &&
+    typeof body.getReader === "function"
+  );
 }
 
 function isInvalidTokenResponse(response: Response): boolean {
