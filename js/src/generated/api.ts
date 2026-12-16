@@ -382,7 +382,7 @@ export interface paths {
     get: operations["projects.accessRules.get"];
     /**
      * Replace the access rules of a project
-     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, role }`, with selectors of user labels (never the `si.` prefix) and a role of `viewer` or `member`; any other shape answers 400 `invalid_access_rules`.
+     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 24 permissions from the list; any other shape answers 400 `invalid_access_rules`.
      */
     put: operations["projects.accessRules.set"];
     post?: never;
@@ -1216,8 +1216,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * The organization, role and identity of this request
-     * @description An API-key token gets its organization, fixed role and key `{ id, name, expires_at }`. A person's token gets its active organization, email and role; an SVM gets its machine.
+     * The organization, permissions and identity of this request
+     * @description An API-key token gets its organization, permissions and key `{ id, name, expires_at }`. A person's token gets its active organization, email and role; an SVM gets its machine.
      */
     get: operations["keys.whoami"];
     put?: never;
@@ -1242,8 +1242,39 @@ export interface components {
       from: {
         [key: string]: string;
       };
-      /** @enum {string} */
-      role: "viewer" | "member";
+      /**
+       * @description The permissions that the rule grants, 1 to 24 from the list; stored deduplicated and in canonical order.
+       * @example [
+       *       "svms:read",
+       *       "svms:write"
+       *     ]
+       */
+      permissions: (
+        | "svms:read"
+        | "svms:write"
+        | "svms:exec"
+        | "svms:delete"
+        | "messages:send"
+        | "snapshots:read"
+        | "snapshots:write"
+        | "secrets:read"
+        | "secrets:write"
+        | "profiles:read"
+        | "profiles:write"
+        | "schedules:read"
+        | "schedules:write"
+        | "databases:read"
+        | "databases:write"
+        | "projects:read"
+        | "projects:write"
+        | "access_rules:write"
+        | "keys:write"
+        | "ssh_keys:write"
+        | "connections:write"
+        | "usage:read"
+        | "audit:read"
+        | "infrastructure:write"
+      )[];
       /**
        * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
        * @example {
@@ -3346,7 +3377,7 @@ export interface components {
       } | null;
       /**
        * @description The region of the SVM.
-       * @example eu-gra
+       * @example eu
        */
       region: string | null;
       /** @description The HTTPS secret injections of a workload, in order; no two rules share a domain and header or a domain and placeholder. */
@@ -3549,7 +3580,7 @@ export interface components {
       } | null;
       /**
        * @description The region to place the new SVM in; without one it takes the first preferred region with room, else any region, and an unknown region answers 400 `unknown_region`.
-       * @example eu-gra
+       * @example eu
        */
       region?: string;
       /** @description HTTPS secret injections of the new SVM, replacing the profile list whole; a client expands a preset from `GET /secret-injection-presets` into explicit rules. */
@@ -3721,7 +3752,7 @@ export interface components {
       project: string;
       /**
        * @description The region of the SVM.
-       * @example eu-gra
+       * @example eu
        */
       region: string | null;
       /**
@@ -4057,7 +4088,7 @@ export interface components {
       } | null;
       /**
        * @description The region of the SVM.
-       * @example eu-gra
+       * @example eu
        */
       region: string | null;
       /** @description The HTTPS secret injections of a workload, in order; no two rules share a domain and header or a domain and placeholder. */
@@ -4443,8 +4474,38 @@ export interface components {
            * @example org_2fH7kLmN9pQrSt
            */
           org: string;
-          /** @enum {string} */
-          role: "viewer" | "member" | "admin";
+          /**
+           * @description What the key may do.
+           * @example [
+           *       "svms:read"
+           *     ]
+           */
+          permissions: (
+            | "svms:read"
+            | "svms:write"
+            | "svms:exec"
+            | "svms:delete"
+            | "messages:send"
+            | "snapshots:read"
+            | "snapshots:write"
+            | "secrets:read"
+            | "secrets:write"
+            | "profiles:read"
+            | "profiles:write"
+            | "schedules:read"
+            | "schedules:write"
+            | "databases:read"
+            | "databases:write"
+            | "projects:read"
+            | "projects:write"
+            | "access_rules:write"
+            | "keys:write"
+            | "ssh_keys:write"
+            | "connections:write"
+            | "usage:read"
+            | "audit:read"
+            | "infrastructure:write"
+          )[];
         }
       | {
           /**
@@ -4556,7 +4617,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4609,7 +4670,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4686,7 +4747,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4727,7 +4788,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4788,7 +4849,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4832,7 +4893,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4885,7 +4946,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -4947,7 +5008,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5016,7 +5077,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        *     `databases_not_allowed`: Your plan does not include databases.
        */
       403: {
@@ -5104,7 +5165,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5163,7 +5224,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5222,7 +5283,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5301,7 +5362,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5388,7 +5449,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        *     `databases_not_allowed`: Your plan does not include databases.
        */
       403: {
@@ -5477,7 +5538,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5548,7 +5609,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5623,7 +5684,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5701,7 +5762,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5778,7 +5839,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5865,7 +5926,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5943,7 +6004,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -5996,7 +6057,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6053,7 +6114,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6118,7 +6179,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6171,7 +6232,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6252,7 +6313,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6317,7 +6378,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6386,7 +6447,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6436,7 +6497,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6480,7 +6541,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6550,7 +6611,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6631,7 +6692,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6708,7 +6769,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6792,7 +6853,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6857,7 +6918,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6913,7 +6974,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -6972,7 +7033,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7067,7 +7128,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7129,7 +7190,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7191,7 +7252,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7247,7 +7308,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7316,7 +7377,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7413,7 +7474,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        *     `inbox_not_allowed`: Your plan does not include inboxes.
        *     `size_not_allowed`: Your plan does not include this VM size.
        */
@@ -7524,7 +7585,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7568,7 +7629,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7621,7 +7682,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7676,7 +7737,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7732,7 +7793,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7801,7 +7862,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7884,7 +7945,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -7949,7 +8010,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8042,7 +8103,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8130,7 +8191,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8207,7 +8268,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        *     `inbox_not_allowed`: Your plan does not include inboxes.
        */
       403: {
@@ -8294,7 +8355,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        *     `inbox_not_allowed`: Your plan does not include inboxes.
        */
       403: {
@@ -8372,7 +8433,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8440,7 +8501,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8526,7 +8587,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8597,7 +8658,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8675,7 +8736,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8765,7 +8826,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8864,7 +8925,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -8943,7 +9004,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        *     `public_ports_not_allowed`: Your plan does not include public ports.
        */
       403: {
@@ -9026,7 +9087,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9096,7 +9157,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9187,7 +9248,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9258,7 +9319,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9343,7 +9404,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9416,7 +9477,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9478,7 +9539,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9566,7 +9627,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9637,7 +9698,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9699,7 +9760,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9782,7 +9843,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9878,7 +9939,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -9971,7 +10032,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -10082,7 +10143,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -10186,7 +10247,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -10257,7 +10318,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -10317,7 +10378,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {
@@ -10367,7 +10428,7 @@ export interface operations {
       };
       /**
        * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this role.
+       *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
         headers: {

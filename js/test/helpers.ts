@@ -1,5 +1,10 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { Slashinfra } from "../src/index.js";
 import type { Svm, SvmData } from "../src/index.js";
+
+process.env.SI_TEST_SVM_IDENTITY_PATH ??= join(tmpdir(), "slashinfra-no-identity-program");
 
 export function svmData(overrides: Partial<SvmData> = {}): SvmData {
   return {

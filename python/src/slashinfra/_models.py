@@ -9,9 +9,31 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
 
 
-class Role(StrEnum):
-    viewer = "viewer"
-    member = "member"
+class Permission(StrEnum):
+    svms_read = "svms:read"
+    svms_write = "svms:write"
+    svms_exec = "svms:exec"
+    svms_delete = "svms:delete"
+    messages_send = "messages:send"
+    snapshots_read = "snapshots:read"
+    snapshots_write = "snapshots:write"
+    secrets_read = "secrets:read"
+    secrets_write = "secrets:write"
+    profiles_read = "profiles:read"
+    profiles_write = "profiles:write"
+    schedules_read = "schedules:read"
+    schedules_write = "schedules:write"
+    databases_read = "databases:read"
+    databases_write = "databases:write"
+    projects_read = "projects:read"
+    projects_write = "projects:write"
+    access_rules_write = "access_rules:write"
+    keys_write = "keys:write"
+    ssh_keys_write = "ssh_keys:write"
+    connections_write = "connections:write"
+    usage_read = "usage:read"
+    audit_read = "audit:read"
+    infrastructure_write = "infrastructure:write"
 
 
 class AccessRule(BaseModel):
@@ -23,7 +45,15 @@ class AccessRule(BaseModel):
             examples=[{"role": "worker"}],
         ),
     ]
-    role: Role
+    permissions: Annotated[
+        list[Permission],
+        Field(
+            description="The permissions that the rule grants, 1 to 24 from the list; stored deduplicated and in canonical order.",
+            examples=[["svms:read", "svms:write"]],
+            max_length=24,
+            min_length=1,
+        ),
+    ]
     to: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
         Field(
@@ -1752,7 +1782,7 @@ class Svm(BaseModel):
             examples=[{"port": 5432, "timeout_s": 30}],
         ),
     ]
-    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu-gra"])]
+    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu"])]
     secret_injections: Annotated[
         list[SecretInjection4],
         Field(
@@ -1983,7 +2013,7 @@ class SvmCreated(BaseModel):
         ),
     ]
     project: Annotated[str, Field(description="The id of the project of the SVM.", examples=["proj_6f1c0f0e8a"])]
-    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu-gra"])]
+    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu"])]
     toolsets: Annotated[
         list[Toolset],
         Field(
@@ -2318,7 +2348,7 @@ class SvmUpdated(BaseModel):
             examples=[{"port": 5432, "timeout_s": 30}],
         ),
     ]
-    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu-gra"])]
+    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu"])]
     secret_injections: Annotated[
         list[SecretInjection7],
         Field(
@@ -2633,19 +2663,16 @@ class Key(BaseModel):
     name: Annotated[str, Field(description="The name of the key.", examples=["build-agent"])]
 
 
-class Role1(StrEnum):
-    viewer = "viewer"
-    member = "member"
-    admin = "admin"
-
-
 class Whoami1(BaseModel):
     key: Key
     org: Annotated[str, Field(description="The id of the organization of the key.", examples=["org_2fH7kLmN9pQrSt"])]
-    role: Role1
+    permissions: Annotated[
+        list[Permission],
+        Field(description="What the key may do.", examples=[["svms:read"]], max_length=24, min_length=1),
+    ]
 
 
-class Role2(StrEnum):
+class Role(StrEnum):
     viewer = "viewer"
     member = "member"
     admin = "admin"
@@ -2660,7 +2687,7 @@ class Whoami2(BaseModel):
         str, Field(description="The id of the active organization of the session.", examples=["org_2fH7kLmN9pQrSt"])
     ]
     org_name: Annotated[str, Field(description="The display name of the active organization.", examples=["Acme Inc."])]
-    role: Role2
+    role: Role
 
 
 class Svm2(BaseModel):
@@ -3170,7 +3197,7 @@ class SvmCreate(BaseModel):
         str | None,
         Field(
             description="The region to place the new SVM in; without one it takes the first preferred region with room, else any region, and an unknown region answers 400 `unknown_region`.",
-            examples=["eu-gra"],
+            examples=["eu"],
         ),
     ] = None
     secret_injections: Annotated[

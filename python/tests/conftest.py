@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import os
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator
+from pathlib import Path
 from typing import Any, TypeVar, cast
 
 import httpx
 
 from slashinfra import AsyncSlashinfra, Slashinfra
+
+os.environ.setdefault("SI_TEST_SVM_IDENTITY_PATH", str(Path(__file__).with_name("missing-si-identity")))
 
 T = TypeVar("T")
 

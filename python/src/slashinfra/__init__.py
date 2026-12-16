@@ -36,6 +36,9 @@ from ._errors import (
 )
 from ._grant_types import GrantCreate
 from ._models import (
+    AccessRule,
+    AccessRules,
+    AccessRulesSet,
     AgentSession,
     AgentSessionList,
     AuditEntry,
@@ -62,6 +65,7 @@ from ._models import (
     MessageSend,
     MessageSent,
     MessageSummary,
+    Permission,
     Port,
     PortLink,
     PortOpen,
@@ -104,8 +108,12 @@ from ._models import (
     Toolset,
     ToolsetList,
     Usage,
+    Whoami,
 )
 from ._models import Svm as SvmData
+from ._models import Whoami1 as KeyWhoami
+from ._models import Whoami2 as PersonWhoami
+from ._models import Whoami3 as SvmWhoami
 from ._project import AsyncProjectClient, ProjectClient
 from ._resources import (
     AgentSessions,
@@ -147,7 +155,6 @@ from ._resources import (
     Toolsets,
     UsageResource,
 )
-from ._schema import AccessRule, AccessRules, AccessRulesSet, KeyWhoami, Permission, PersonWhoami, SvmWhoami, Whoami
 from ._svm import (
     AsyncJob,
     AsyncSvm,

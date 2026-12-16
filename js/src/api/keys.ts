@@ -1,5 +1,5 @@
 import type { HttpClient } from "../http.js";
-import type { Permission } from "../permissions.js";
+import type { components } from "../generated/api.js";
 import { withSignal } from "./shared.js";
 
 /**
@@ -31,6 +31,8 @@ export class Keys {
   }
 }
 
+type WhoamiSchema = components["schemas"]["Whoami"];
+
 /**
  * The identity of an API-key token.
  *
@@ -38,14 +40,7 @@ export class Keys {
  * const whoami = await si.keys.whoami();
  * if ("permissions" in whoami) console.log(whoami.permissions);
  */
-export interface KeyWhoami {
-  /** The key itself. */
-  key: { id: string; name: string; expires_at: string | null };
-  /** The id of the organization of the key. */
-  org: string;
-  /** The permissions of the key, in canonical order. */
-  permissions: Permission[];
-}
+export type KeyWhoami = Extract<WhoamiSchema, { key: unknown }>;
 
 /**
  * The identity of a signed-in person.
@@ -54,16 +49,7 @@ export interface KeyWhoami {
  * const whoami = await si.keys.whoami();
  * if ("email" in whoami) console.log(whoami.email);
  */
-export interface PersonWhoami {
-  /** The email address of the signed-in person. */
-  email: string;
-  /** The id of the active organization. */
-  org: string;
-  /** The display name of the active organization. */
-  org_name: string;
-  /** The role of the person. */
-  role: "viewer" | "member" | "admin" | "owner";
-}
+export type PersonWhoami = Extract<WhoamiSchema, { email: string }>;
 
 /**
  * The identity of the calling SVM.
@@ -72,10 +58,7 @@ export interface PersonWhoami {
  * const whoami = await si.keys.whoami();
  * if ("svm" in whoami) console.log(whoami.svm.id);
  */
-export interface SvmWhoami {
-  /** The calling SVM. */
-  svm: { id: string; labels: Record<string, string>; name: string; project: string };
-}
+export type SvmWhoami = Extract<WhoamiSchema, { svm: unknown }>;
 
 /**
  * The identity of the request key, the calling SVM or the signed-in person.
@@ -84,4 +67,4 @@ export interface SvmWhoami {
  * const whoami = await new Slashinfra({ apiKey: "si_key_..." }).whoami();
  * if ("org" in whoami) console.log(whoami.org);
  */
-export type Whoami = KeyWhoami | PersonWhoami | SvmWhoami;
+export type Whoami = WhoamiSchema;

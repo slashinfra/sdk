@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from slashinfra import _schema
+from slashinfra import _models
 
 if TYPE_CHECKING:
     from slashinfra._client import AsyncSlashinfra, Slashinfra
@@ -21,7 +21,7 @@ class Keys:
     def __init__(self, client: Slashinfra) -> None:
         self._client = client
 
-    def whoami(self) -> _schema.Whoami:
+    def whoami(self) -> _models.Whoami:
         """Return the organization and key of this client's API key.
 
         Returns:
@@ -45,7 +45,7 @@ class AsyncKeys:
     def __init__(self, client: AsyncSlashinfra) -> None:
         self._client = client
 
-    async def whoami(self) -> _schema.Whoami:
+    async def whoami(self) -> _models.Whoami:
         """Return the organization and key of this client's API key.
 
         Returns:

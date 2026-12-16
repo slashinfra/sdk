@@ -1,6 +1,5 @@
 import type { HttpClient } from "../http.js";
 import type { components } from "../generated/api.js";
-import type { Permission } from "../permissions.js";
 import { withSignal } from "./shared.js";
 
 /**
@@ -214,14 +213,7 @@ export type ProjectUpdate = components["schemas"]["ProjectUpdate"];
  * @example
  * const rule: AccessRule = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
  */
-export interface AccessRule {
-  /** The labels of the calling SVM. */
-  from: Record<string, string>;
-  /** The labels of the target SVM; `{}` matches every SVM of the project. */
-  to: Record<string, string>;
-  /** The permissions granted, in canonical order. */
-  permissions: Permission[];
-}
+export type AccessRule = components["schemas"]["AccessRule"];
 
 /**
  * The access rules of a project.
@@ -230,10 +222,7 @@ export interface AccessRule {
  * const rules = await si.projects.accessRules.get("staging");
  * console.log(rules.rules.length);
  */
-export interface AccessRules {
-  /** The rules of the project. */
-  rules: AccessRule[];
-}
+export type AccessRules = components["schemas"]["AccessRules"];
 
 /**
  * The body of `projects.accessRules.set`, replacing the stored rules whole.
@@ -241,7 +230,4 @@ export interface AccessRules {
  * @example
  * await si.projects.accessRules.set("staging", { rules: [{ from: {}, to: {}, permissions: ["svms:read"] }] });
  */
-export interface AccessRulesSet {
-  /** The rules that replace the stored list. */
-  rules: AccessRule[];
-}
+export type AccessRulesSet = components["schemas"]["AccessRulesSet"];

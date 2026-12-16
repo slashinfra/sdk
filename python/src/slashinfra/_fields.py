@@ -11,7 +11,34 @@ AccessRule = TypedDict(
     "AccessRule",
     {
         "from": dict[str, str],
-        "role": Literal["viewer", "member"],
+        "permissions": list[
+            Literal[
+                "svms:read",
+                "svms:write",
+                "svms:exec",
+                "svms:delete",
+                "messages:send",
+                "snapshots:read",
+                "snapshots:write",
+                "secrets:read",
+                "secrets:write",
+                "profiles:read",
+                "profiles:write",
+                "schedules:read",
+                "schedules:write",
+                "databases:read",
+                "databases:write",
+                "projects:read",
+                "projects:write",
+                "access_rules:write",
+                "keys:write",
+                "ssh_keys:write",
+                "connections:write",
+                "usage:read",
+                "audit:read",
+                "infrastructure:write",
+            ]
+        ],
         "to": dict[str, str],
     },
 )
@@ -958,7 +985,34 @@ class Key(TypedDict):
 class Whoami1(TypedDict):
     key: Key
     org: str
-    role: Literal["viewer", "member", "admin"]
+    permissions: list[
+        Literal[
+            "svms:read",
+            "svms:write",
+            "svms:exec",
+            "svms:delete",
+            "messages:send",
+            "snapshots:read",
+            "snapshots:write",
+            "secrets:read",
+            "secrets:write",
+            "profiles:read",
+            "profiles:write",
+            "schedules:read",
+            "schedules:write",
+            "databases:read",
+            "databases:write",
+            "projects:read",
+            "projects:write",
+            "access_rules:write",
+            "keys:write",
+            "ssh_keys:write",
+            "connections:write",
+            "usage:read",
+            "audit:read",
+            "infrastructure:write",
+        ]
+    ]
 
 
 class Whoami2(TypedDict):

@@ -21,12 +21,50 @@
             },
             "type": "object"
           },
-          "role": {
-            "enum": [
-              "viewer",
-              "member"
+          "permissions": {
+            "description": "The permissions that the rule grants, 1 to 24 from the list; stored deduplicated and in canonical order.",
+            "examples": [
+              [
+                "svms:read",
+                "svms:write"
+              ]
             ],
-            "type": "string"
+            "items": {
+              "description": "One named permission of the API.",
+              "enum": [
+                "svms:read",
+                "svms:write",
+                "svms:exec",
+                "svms:delete",
+                "messages:send",
+                "snapshots:read",
+                "snapshots:write",
+                "secrets:read",
+                "secrets:write",
+                "profiles:read",
+                "profiles:write",
+                "schedules:read",
+                "schedules:write",
+                "databases:read",
+                "databases:write",
+                "projects:read",
+                "projects:write",
+                "access_rules:write",
+                "keys:write",
+                "ssh_keys:write",
+                "connections:write",
+                "usage:read",
+                "audit:read",
+                "infrastructure:write"
+              ],
+              "examples": [
+                "svms:read"
+              ],
+              "type": "string"
+            },
+            "maxItems": 24,
+            "minItems": 1,
+            "type": "array"
           },
           "to": {
             "description": "A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.",
@@ -50,7 +88,7 @@
         "required": [
           "from",
           "to",
-          "role"
+          "permissions"
         ],
         "type": "object"
       },
@@ -60,7 +98,7 @@
             "description": "The rules of the project, at most 64; a project without rules answers `[]` and its SVMs reach only their own mailboxes.",
             "items": {
               "$ref": "#/components/schemas/AccessRule",
-              "description": "One access rule: callers whose user labels match `from` hold `role` on targets whose labels match `to`."
+              "description": "One access rule: callers whose user labels match `from` hold `permissions` on targets whose labels match `to`."
             },
             "type": "array"
           }
@@ -76,7 +114,7 @@
             "description": "The rules that replace the stored list whole, at most 64.",
             "items": {
               "$ref": "#/components/schemas/AccessRule",
-              "description": "One access rule: callers whose user labels match `from` hold `role` on targets whose labels match `to`."
+              "description": "One access rule: callers whose user labels match `from` hold `permissions` on targets whose labels match `to`."
             },
             "type": "array"
           }
@@ -3976,7 +4014,7 @@
           "region": {
             "description": "The region of the SVM.",
             "examples": [
-              "eu-gra"
+              "eu"
             ],
             "type": [
               "string",
@@ -4385,7 +4423,7 @@
           "region": {
             "description": "The region to place the new SVM in; without one it takes the first preferred region with room, else any region, and an unknown region answers 400 `unknown_region`.",
             "examples": [
-              "eu-gra"
+              "eu"
             ],
             "type": "string"
           },
@@ -4703,7 +4741,7 @@
           "region": {
             "description": "The region of the SVM.",
             "examples": [
-              "eu-gra"
+              "eu"
             ],
             "type": [
               "string",
@@ -5313,7 +5351,7 @@
           "region": {
             "description": "The region of the SVM.",
             "examples": [
-              "eu-gra"
+              "eu"
             ],
             "type": [
               "string",
@@ -6023,7 +6061,7 @@
       "Whoami": {
         "anyOf": [
           {
-            "description": "The organization, fixed role and key of an API-key token.",
+            "description": "The organization, permissions and key of an API-key token.",
             "properties": {
               "key": {
                 "properties": {
@@ -6063,18 +6101,54 @@
                 ],
                 "type": "string"
               },
-              "role": {
-                "enum": [
-                  "viewer",
-                  "member",
-                  "admin"
+              "permissions": {
+                "description": "What the key may do.",
+                "examples": [
+                  [
+                    "svms:read"
+                  ]
                 ],
-                "type": "string"
+                "items": {
+                  "description": "One permission of the API.",
+                  "enum": [
+                    "svms:read",
+                    "svms:write",
+                    "svms:exec",
+                    "svms:delete",
+                    "messages:send",
+                    "snapshots:read",
+                    "snapshots:write",
+                    "secrets:read",
+                    "secrets:write",
+                    "profiles:read",
+                    "profiles:write",
+                    "schedules:read",
+                    "schedules:write",
+                    "databases:read",
+                    "databases:write",
+                    "projects:read",
+                    "projects:write",
+                    "access_rules:write",
+                    "keys:write",
+                    "ssh_keys:write",
+                    "connections:write",
+                    "usage:read",
+                    "audit:read",
+                    "infrastructure:write"
+                  ],
+                  "examples": [
+                    "svms:read"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 24,
+                "minItems": 1,
+                "type": "array"
               }
             },
             "required": [
               "org",
-              "role",
+              "permissions",
               "key"
             ],
             "type": "object"
@@ -6279,11 +6353,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -6363,11 +6437,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -6523,11 +6597,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -6584,11 +6658,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -6674,11 +6748,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -6752,11 +6826,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -6845,11 +6919,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -6932,11 +7006,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7033,11 +7107,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`databases_not_allowed`: Your plan does not include databases."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`databases_not_allowed`: Your plan does not include databases."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
           },
           "404": {
             "content": {
@@ -7163,11 +7237,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7258,11 +7332,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7359,11 +7433,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7489,11 +7563,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7632,11 +7706,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`databases_not_allowed`: Your plan does not include databases."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`databases_not_allowed`: Your plan does not include databases."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
           },
           "404": {
             "content": {
@@ -7765,11 +7839,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7887,11 +7961,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -7996,11 +8070,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8102,11 +8176,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8226,11 +8300,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8326,11 +8400,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8461,11 +8535,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8560,11 +8634,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -8655,11 +8729,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "409": {
             "content": {
@@ -8755,11 +8829,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8848,11 +8922,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -8965,11 +9039,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9060,11 +9134,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9096,7 +9170,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, role }`, with selectors of user labels (never the `si.` prefix) and a role of `viewer` or `member`; any other shape answers 400 `invalid_access_rules`.",
+        "description": "Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 24 permissions from the list; any other shape answers 400 `invalid_access_rules`.",
         "operationId": "projects.accessRules.set",
         "parameters": [
           {
@@ -9177,11 +9251,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9249,11 +9323,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -9330,11 +9404,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9436,11 +9510,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9549,11 +9623,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9695,11 +9769,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9841,11 +9915,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -9955,11 +10029,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -10057,11 +10131,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -10179,11 +10253,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -10305,11 +10379,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -10388,11 +10462,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "summary": "List the SSH keys",
@@ -10469,11 +10543,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "409": {
             "content": {
@@ -10545,11 +10619,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -10662,11 +10736,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -10779,11 +10853,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`inbox_not_allowed`: Your plan does not include inboxes.\n`size_not_allowed`: Your plan does not include this VM size."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes.\n`size_not_allowed`: Your plan does not include this VM size."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`inbox_not_allowed`: Your plan does not include inboxes.\n`size_not_allowed`: Your plan does not include this VM size."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes.\n`size_not_allowed`: Your plan does not include this VM size."
           },
           "404": {
             "content": {
@@ -10938,11 +11012,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "summary": "List the mailbox of the calling SVM",
@@ -10995,11 +11069,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11063,11 +11137,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11141,11 +11215,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11209,11 +11283,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11312,11 +11386,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11430,11 +11504,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11543,11 +11617,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11686,11 +11760,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11816,11 +11890,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -11947,11 +12021,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`inbox_not_allowed`: Your plan does not include inboxes."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`inbox_not_allowed`: Your plan does not include inboxes."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes."
           },
           "404": {
             "content": {
@@ -12060,11 +12134,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -12197,11 +12271,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`inbox_not_allowed`: Your plan does not include inboxes."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`inbox_not_allowed`: Your plan does not include inboxes."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes."
           },
           "404": {
             "content": {
@@ -12316,11 +12390,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -12455,11 +12529,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -12563,11 +12637,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -12694,11 +12768,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -12837,11 +12911,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -12987,11 +13061,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -13113,11 +13187,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -13257,11 +13331,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`public_ports_not_allowed`: Your plan does not include public ports."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`public_ports_not_allowed`: Your plan does not include public ports."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role.\n`public_ports_not_allowed`: Your plan does not include public ports."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`public_ports_not_allowed`: Your plan does not include public ports."
           },
           "404": {
             "content": {
@@ -13394,11 +13468,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -13551,11 +13625,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -13668,11 +13742,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -13794,11 +13868,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -13916,11 +13990,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14025,11 +14099,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14165,11 +14239,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14287,11 +14361,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14402,11 +14476,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14547,11 +14621,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14697,11 +14771,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -14845,11 +14919,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -15015,11 +15089,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -15203,11 +15277,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -15293,11 +15367,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -15407,11 +15481,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
           "404": {
             "content": {
@@ -15445,7 +15519,7 @@
     },
     "/whoami": {
       "get": {
-        "description": "An API-key token gets its organization, fixed role and key `{ id, name, expires_at }`. A person's token gets its active organization, email and role; an SVM gets its machine.",
+        "description": "An API-key token gets its organization, permissions and key `{ id, name, expires_at }`. A person's token gets its active organization, email and role; an SVM gets its machine.",
         "operationId": "keys.whoami",
         "responses": {
           "200": {
@@ -15475,11 +15549,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this role."
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           }
         },
         "security": [
@@ -15487,7 +15561,7 @@
             "apiKey": []
           }
         ],
-        "summary": "The organization, role and identity of this request",
+        "summary": "The organization, permissions and identity of this request",
         "tags": [
           "Keys"
         ],

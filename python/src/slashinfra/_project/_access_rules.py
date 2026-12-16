@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import httpx
 
-from slashinfra import _core, _schema
+from slashinfra import _core, _models
 
 if TYPE_CHECKING:
     from slashinfra._client import AsyncSlashinfra, Slashinfra
@@ -26,7 +26,7 @@ class ProjectAccessRules:
         self._client = client
         self._project = project
 
-    def get(self) -> _schema.AccessRules:
+    def get(self) -> _models.AccessRules:
         """Return the access rules of the view's project.
 
         Returns:
@@ -38,7 +38,7 @@ class ProjectAccessRules:
         """
         return _parse_access_rules(self._client._send(_get_spec(self._client._config, self._project)))
 
-    def set(self, rules: builtins.list[dict[str, object]]) -> _schema.AccessRules:
+    def set(self, rules: builtins.list[dict[str, object]]) -> _models.AccessRules:
         """Replace the access rules of the view's project whole.
 
         Args:
@@ -69,7 +69,7 @@ class AsyncProjectAccessRules:
         self._client = client
         self._project = project
 
-    async def get(self) -> _schema.AccessRules:
+    async def get(self) -> _models.AccessRules:
         """Return the access rules of the view's project.
 
         Returns:
@@ -81,7 +81,7 @@ class AsyncProjectAccessRules:
         """
         return _parse_access_rules(await self._client._send(_get_spec(self._client._config, self._project)))
 
-    async def set(self, rules: builtins.list[dict[str, object]]) -> _schema.AccessRules:
+    async def set(self, rules: builtins.list[dict[str, object]]) -> _models.AccessRules:
         """Replace the access rules of the view's project whole.
 
         Args:
@@ -109,9 +109,9 @@ def _get_spec(config: _core.Config, project: str) -> _core.RequestSpec:
 
 
 def _set_spec(config: _core.Config, project: str, rules: builtins.list[dict[str, object]]) -> _core.RequestSpec:
-    body = _schema.AccessRulesSet.model_validate({"rules": rules})
+    body = _models.AccessRulesSet.model_validate({"rules": rules})
     return _core.api_spec(config, "PUT", _access_rules_path(project), body=body)
 
 
-def _parse_access_rules(response: httpx.Response) -> _schema.AccessRules:
-    return _core.api_model(response, _schema.AccessRules)
+def _parse_access_rules(response: httpx.Response) -> _models.AccessRules:
+    return _core.api_model(response, _models.AccessRules)
