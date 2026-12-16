@@ -8,7 +8,7 @@ use std::{
     io::{self, Read},
     net::TcpStream,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, sync_channel},
     },
@@ -395,29 +395,31 @@ fn connect(
     result
 }
 
+fn tls_config() -> std::result::Result<Arc<rustls::ClientConfig>, String> {
+    static CONFIG: OnceLock<std::result::Result<Arc<rustls::ClientConfig>, String>> =
+        OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            use rustls_platform_verifier::BuilderVerifierExt;
+            let config = rustls::ClientConfig::builder()
+                .with_platform_verifier()
+                .map_err(|error| error.to_string())?
+                .with_no_client_auth();
+            Ok(Arc::new(config))
+        })
+        .clone()
+}
+
 fn tls_stream(
     tcp: TcpStream,
     domain: &str,
 ) -> std::result::Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, tungstenite::Error>
 {
-    let loaded = rustls_native_certs::load_native_certs();
-    if loaded.certs.is_empty() {
-        return Err(tungstenite::Error::Io(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!(
-                "no native root CA certificates found (errors: {:?})",
-                loaded.errors
-            ),
-        )));
-    }
-    let mut roots = rustls::RootCertStore::empty();
-    let (_added, _ignored) = roots.add_parsable_certificates(loaded.certs);
-    let config = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let config = tls_config()
+        .map_err(|error| tungstenite::Error::Io(io::Error::new(io::ErrorKind::NotFound, error)))?;
     let server_name = rustls::pki_types::ServerName::try_from(domain.to_owned())
         .map_err(|_| tungstenite::Error::Tls(tungstenite::error::TlsError::InvalidDnsName))?;
-    let connection = rustls::ClientConnection::new(std::sync::Arc::new(config), server_name)
+    let connection = rustls::ClientConnection::new(config, server_name)
         .map_err(tungstenite::error::TlsError::from)?;
     let mut stream = rustls::StreamOwned::new(connection, tcp);
     while stream.conn.is_handshaking() {
@@ -588,7 +590,18 @@ fn presence_period() -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::kitty_ctrl_c;
+    use super::{kitty_ctrl_c, tls_config};
+
+    #[test]
+    fn tls_config_is_built_once_per_process() {
+        let first = tls_config();
+        let second = tls_config();
+        match (first, second) {
+            (Ok(first), Ok(second)) => assert!(std::sync::Arc::ptr_eq(&first, &second)),
+            (Err(first), Err(second)) => assert_eq!(first, second),
+            _ => panic!("tls config changed between calls"),
+        }
+    }
 
     #[test]
     fn a_kitty_ctrl_c_is_an_interrupt() {

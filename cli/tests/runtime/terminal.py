@@ -1,6 +1,9 @@
 import fcntl
 import json
 import os
+import pathlib
+import ssl
+import subprocess
 import pty
 import select
 import socket
@@ -325,3 +328,46 @@ class TerminalMixin:
         self.assertEqual(child.returncode,3,error)
         self.assertIn(b'key was revoked',error)
         self.assertEqual(terminal_mode(slave),before)
+
+    def test_terminal_websocket_with_a_private_ca(self):
+        directory = pathlib.Path(self.home.name)
+        ca_key, ca_cert = directory / 'ca.key', directory / 'ca.crt'
+        key, csr, cert, ext = directory / 'server.key', directory / 'server.csr', directory / 'server.crt', directory / 'ext.cnf'
+        ext.write_text('subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n')
+        for arguments in (
+            ['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(ca_key), '-out', str(ca_cert), '-days', '2', '-subj', '/CN=Test CA'],
+            ['openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key), '-out', str(csr), '-subj', '/CN=127.0.0.1'],
+            ['openssl', 'x509', '-req', '-in', str(csr), '-CA', str(ca_cert), '-CAkey', str(ca_key), '-CAcreateserial', '-out', str(cert), '-days', '2', '-extfile', str(ext)],
+        ):
+            subprocess.run(arguments, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(str(cert), str(key))
+        listener = terminal_listener()
+        self.addCleanup(listener.close)
+        errors = []
+        def accept_tls():
+            stream, _ = listener.accept()
+            wrapped = context.wrap_socket(stream, server_side=True)
+            wrapped.settimeout(3)
+            return wrapped, _
+        class TlsListener:
+            def accept(self):
+                return accept_tls()
+        def websocket():
+            try:
+                with accept_terminal(TlsListener()) as stream:
+                    stream.sendall(frame(1, b'tls prompt> '))
+                    read_frame(stream)
+                    stream.sendall(frame(2, b'tls bytes'))
+                    stream.sendall(frame(8, struct.pack('!H', 1000)))
+            except BaseException as error:
+                errors.append(error)
+        worker = threading.Thread(target=websocket, daemon=True)
+        worker.start()
+        origin = 'https://127.0.0.1:' + str(listener.getsockname()[1])
+        _, _, _, child = self.pty_process([BINARY, 'shell', '--program', 'bash', ID], origin, {'SSL_CERT_FILE': str(ca_cert)})
+        _, error = child.communicate(timeout=10)
+        worker.join(timeout=2)
+        if errors:
+            raise errors[0]
+        self.assertEqual(child.returncode, 0, error)

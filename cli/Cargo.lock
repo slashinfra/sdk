@@ -1490,7 +1490,7 @@ dependencies = [
  "libc",
  "reqwest",
  "rustls",
- "rustls-native-certs",
+ "rustls-platform-verifier",
  "semver",
  "serde",
  "serde_json",
