@@ -1,5 +1,21 @@
 # CLI changelog
 
+## [0.6.0](https://github.com/slashinfra/sdk/compare/cli-v0.5.0...cli-v0.6.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** create with labels ([684428f](https://github.com/slashinfra/sdk/commit/684428f5825bedf035ccc1d23e8a422a43dec29a))
+* key permissions in whoami output and access rule types ([457d7b1](https://github.com/slashinfra/sdk/commit/457d7b10781816d481194f10ba15bf9aaa756a68))
+* one machines token per credential for every SVM host ([cc52f7a](https://github.com/slashinfra/sdk/commit/cc52f7a83536b13cf9171be163528100aee7a935))
+
+
+### Bug Fixes
+
+* **cli:** clean up generated shells in one detached request ([df8645d](https://github.com/slashinfra/sdk/commit/df8645d6b6b3a582a9f59a66dc475ad67bb475e6))
+* **cli:** reuse the HTTP client's TLS verifier for terminal connections ([8cec292](https://github.com/slashinfra/sdk/commit/8cec292c42db056565f2547a441a50dbc43e7e68))
+* retry rate limits and cap retry delays ([af8c216](https://github.com/slashinfra/sdk/commit/af8c216af08da9253d8859ec8af167afcc4186d5))
+
 ## [0.5.0](https://github.com/slashinfra/sdk/compare/cli-v0.4.0...cli-v0.5.0) (2026-12-16)
 
 
