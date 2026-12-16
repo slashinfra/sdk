@@ -2,6 +2,7 @@ import fcntl
 import json
 import os
 import pathlib
+import platform
 import ssl
 import subprocess
 import pty
@@ -367,6 +368,11 @@ class TerminalMixin:
         _, _, _, child = self.pty_process([BINARY, 'shell', '--program', 'bash', ID], origin, {'SSL_CERT_FILE': str(ca_cert)})
         _, error = child.communicate(timeout=10)
         worker.join(timeout=2)
+        if platform.system() == 'Darwin':
+            # macOS trusts the keychain only, as every other request of si: a CA that only SSL_CERT_FILE names is refused.
+            self.assertNotEqual(child.returncode, 0, error)
+            self.assertIsInstance(errors[0], ssl.SSLError)
+            return
         if errors:
             raise errors[0]
         self.assertEqual(child.returncode, 0, error)

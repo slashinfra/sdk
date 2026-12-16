@@ -47,6 +47,7 @@ class PortsForwardMixin:
     def test_forward(self):
         import signal, time
 
+        closed = []
         def echo(stream, expected_port, failures):
             try:
                 with stream:
@@ -54,7 +55,9 @@ class PortsForwardMixin:
                     accept_websocket(stream, b'/_/forward/' + expected_port, failures)
                     while True:
                         opcode, payload = read_frame(stream)
-                        if opcode == 8: return
+                        if opcode == 8:
+                            closed.append(expected_port)
+                            return
                         if opcode == 2: stream.sendall(frame(2, payload))
             except BaseException as error: failures.append(error)
 
@@ -101,6 +104,9 @@ class PortsForwardMixin:
             self.assertEqual(exact(clients[0], len(request)), request)
             clients[1].sendall(b'\x00raw tcp\xff')
             self.assertEqual(exact(clients[1], 9), b'\x00raw tcp\xff')
+        # Each client's close reaches the server before the interrupt, which may end the process with a close still unsent.
+        while len(closed) < 2 and not failures and time.monotonic() < deadline + 3: time.sleep(.01)
+        self.assertEqual((closed, failures), ([b'3000', b'3000'], []))
         child.send_signal(signal.SIGINT)
         _, error = child.communicate(timeout=4)
         self.assertEqual(child.returncode, 0, error)
