@@ -122,8 +122,9 @@ def test_grant_limits_a_path(vm: Svm) -> None:
         vm.exec("mkdir -p /home/user/allowed; printf ok > /home/user/allowed/ok.txt; printf no > /home/user/secret.txt")
         grant = vm.grants.create(methods=["GET"], paths=["/home/user/allowed/**"])
         token = parse_qs(urlparse(grant.url).query)["si_access"][0]
-        allowed = httpx.get(f"{vm.url}/home/user/allowed/ok.txt", params={"si_access": token})
-        denied = httpx.get(f"{vm.url}/home/user/secret.txt", params={"si_access": token})
+        headers = {"Authorization": f"Bearer {token}"}
+        allowed = httpx.get(f"{vm.url}/home/user/allowed/ok.txt", headers=headers)
+        denied = httpx.get(f"{vm.url}/home/user/secret.txt", headers=headers)
         assert allowed.status_code == 200
         assert denied.status_code == 403
     finally:
