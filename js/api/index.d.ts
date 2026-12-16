@@ -15,6 +15,8 @@ declare class Auth {
   authorization(): Promise<string>;
   apiToken(): Promise<string>;
   hostToken(origin: string): Promise<string>;
+  invalidateApi(): void;
+  invalidateHost(origin: string): void;
   exchange(resource: string, authorizationDetails: readonly unknown[] | undefined, signal?: AbortSignal): Promise<OAuthToken>;
   revoke(token: string, signal?: AbortSignal): Promise<void>;
 }
@@ -25,11 +27,14 @@ interface SendOptions {
   retry: boolean;
   signal: AbortSignal | undefined;
   timeoutMs?: number | undefined;
+  reauthorize?: (() => Promise<RequestInit>) | undefined;
+  invalidateAuth?: (() => void) | undefined;
 }
 interface SvmTransport {
   origin: string;
   headers: Record<string, string>;
   authorize?: (() => Promise<Record<string, string>>) | undefined;
+  invalidate?: (() => void) | undefined;
   fetch: typeof fetch;
   maxRetries: number;
 }
@@ -39,6 +44,7 @@ declare class SvmClient {
   readonly maxRetries: number;
   readonly transport: typeof fetch;
   readonly authorize: (() => Promise<Record<string, string>>) | undefined;
+  readonly invalidate: (() => void) | undefined;
   constructor(options: SvmTransport);
   url(path: string, query?: Query): string;
   send(url: string, init: RequestInit, options: SendOptions): Promise<Response>;
@@ -151,7 +157,7 @@ declare class ProjectAccessRules {
    *
    * @example
    * const rules = await si.projects.accessRules.get("staging");
-   * console.log(rules.rules[0]?.role);
+   * console.log(rules.rules[0]?.permissions);
    */
   get(ref: string, options?: {
     signal?: AbortSignal;
@@ -161,7 +167,7 @@ declare class ProjectAccessRules {
    *
    * @example
    * await si.projects.accessRules.set("staging", {
-   *   rules: [{ from: { role: "worker" }, to: {}, role: "member" }],
+   *   rules: [{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }],
    * });
    */
   set(ref: string, body: AccessRulesSet, options?: {
@@ -173,7 +179,7 @@ declare class ProjectAccessRules {
  *
  * @example
  * const rules = await acme.accessRules.get();
- * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, role: "member" }]);
+ * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]);
  */
 declare class BoundAccessRules {
   #private;
@@ -196,7 +202,7 @@ declare class BoundAccessRules {
    *
    * @example
    * await acme.accessRules.set([
-   *   { from: { role: "orchestrator" }, to: { role: "worker" }, role: "member" },
+   *   { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
    * ]);
    */
   set(rules: AccessRulesSet["rules"], options?: {
@@ -225,10 +231,10 @@ type ProjectCreate = components["schemas"]["ProjectCreate"];
  */
 type ProjectUpdate = components["schemas"]["ProjectUpdate"];
 /**
- * One access rule of a project: callers that match `from` hold `role` on targets that match `to`.
+ * One access rule of a project: callers that match `from` hold `permissions` on targets that match `to`.
  *
  * @example
- * const rule: AccessRule = { from: { role: "worker" }, to: {}, role: "member" };
+ * const rule: AccessRule = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
  */
 type AccessRule = components["schemas"]["AccessRule"];
 /**
@@ -243,7 +249,7 @@ type AccessRules = components["schemas"]["AccessRules"];
  * The body of `projects.accessRules.set`, replacing the stored rules whole.
  *
  * @example
- * await si.projects.accessRules.set("staging", { rules: [{ from: {}, to: {}, role: "viewer" }] });
+ * await si.projects.accessRules.set("staging", { rules: [{ from: {}, to: {}, permissions: ["svms:read"] }] });
  */
 type AccessRulesSet = components["schemas"]["AccessRulesSet"];
 /**
@@ -1122,14 +1128,45 @@ declare class Keys {
     signal?: AbortSignal;
   }): Promise<Whoami>;
 }
+type WhoamiSchema = components["schemas"]["Whoami"];
 /**
- * The identity of the request key or of the calling SVM.
+ * The identity of an API-key token.
+ *
+ * @example
+ * const whoami = await si.keys.whoami();
+ * if ("permissions" in whoami) console.log(whoami.permissions);
+ */
+type KeyWhoami = Extract<WhoamiSchema, {
+  key: unknown;
+}>;
+/**
+ * The identity of a signed-in person.
+ *
+ * @example
+ * const whoami = await si.keys.whoami();
+ * if ("email" in whoami) console.log(whoami.email);
+ */
+type PersonWhoami = Extract<WhoamiSchema, {
+  email: string;
+}>;
+/**
+ * The identity of the calling SVM.
+ *
+ * @example
+ * const whoami = await si.keys.whoami();
+ * if ("svm" in whoami) console.log(whoami.svm.id);
+ */
+type SvmWhoami = Extract<WhoamiSchema, {
+  svm: unknown;
+}>;
+/**
+ * The identity of the request key, the calling SVM or the signed-in person.
  *
  * @example
  * const whoami = await new Slashinfra({ apiKey: "si_key_..." }).whoami();
  * if ("org" in whoami) console.log(whoami.org);
  */
-type Whoami = components["schemas"]["Whoami"];
+type Whoami = WhoamiSchema;
 /**
  * The inbox messages of the calling SVM, addressed by its own key.
  *
@@ -3757,7 +3794,7 @@ type ProjectAgentSessions = Omit<AgentSessions, "list"> & {
  * const vm = await acme.svms.getOrCreate({ name: "user-ada", fork_of: base });
  * await acme.secrets.create({ name: "anthropic", value });
  * console.log((await acme.usage.get()).totals.running_ms);
- * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, role: "member" }]);
+ * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]);
  */
 export declare class ProjectClient {
   /** The SVMs of the project. */
@@ -3857,6 +3894,15 @@ interface RequestOptions<P extends RequestPath, M extends RequestMethod<P>> {
  * });
  */
 type RequestResult<P extends RequestPath, M extends RequestMethod<P>> = ResponseBody<SuccessResponses<OperationAt<P, M>>>;
+/** The named permissions of an API key and of an SVM access rule, in canonical order. */
+export declare const PERMISSIONS: readonly ["svms:read", "svms:write", "svms:exec", "svms:delete", "messages:send", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:write", "usage:read", "audit:read", "infrastructure:write"];
+/**
+ * One named permission.
+ *
+ * @example
+ * const permission: Permission = "svms:read";
+ */
+type Permission = (typeof PERMISSIONS)[number];
 /** The fields of a {@link SlashinfraError}. */
 interface SlashinfraErrorOptions {
   /** The HTTP status, or 0 for a client-side error. */
@@ -4009,4 +4055,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditEntry, AuditPage, BrowserConnectOptions, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditEntry, AuditPage, BrowserConnectOptions, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };

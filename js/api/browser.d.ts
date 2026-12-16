@@ -5,11 +5,14 @@ interface SendOptions {
   retry: boolean;
   signal: AbortSignal | undefined;
   timeoutMs?: number | undefined;
+  reauthorize?: (() => Promise<RequestInit>) | undefined;
+  invalidateAuth?: (() => void) | undefined;
 }
 interface SvmTransport {
   origin: string;
   headers: Record<string, string>;
   authorize?: (() => Promise<Record<string, string>>) | undefined;
+  invalidate?: (() => void) | undefined;
   fetch: typeof fetch;
   maxRetries: number;
 }
@@ -19,6 +22,7 @@ declare class SvmClient {
   readonly maxRetries: number;
   readonly transport: typeof fetch;
   readonly authorize: (() => Promise<Record<string, string>>) | undefined;
+  readonly invalidate: (() => void) | undefined;
   constructor(options: SvmTransport);
   url(path: string, query?: Query): string;
   send(url: string, init: RequestInit, options: SendOptions): Promise<Response>;
