@@ -318,7 +318,7 @@ type ProjectAgentSessions = Omit<AgentSessions, "list"> & {
  * const vm = await acme.svms.getOrCreate({ name: "user-ada", fork_of: base });
  * await acme.secrets.create({ name: "anthropic", value });
  * console.log((await acme.usage.get()).totals.running_ms);
- * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, role: "member" }]);
+ * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]);
  */
 export class ProjectClient {
   /** The SVMs of the project. */

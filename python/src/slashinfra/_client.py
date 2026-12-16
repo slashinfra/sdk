@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 
-from . import _auth, _core, _models
+from . import _auth, _core, _schema
 from ._core import Config, RequestSpec
 from ._project import AsyncProjectClient, ProjectClient
 from ._resources import (
@@ -122,7 +122,7 @@ class Slashinfra:
         if self._owns_http:
             self._http.close()
 
-    def whoami(self) -> _models.Whoami:
+    def whoami(self) -> _schema.Whoami:
         """Return the organization and key of this client's API key.
 
         Returns:
@@ -288,7 +288,7 @@ class AsyncSlashinfra:
         if self._owns_http:
             await self._http.aclose()
 
-    async def whoami(self) -> _models.Whoami:
+    async def whoami(self) -> _schema.Whoami:
         """Return the organization and key of this client's API key.
 
         Returns:
@@ -625,5 +625,5 @@ def _whoami_spec(config: Config) -> RequestSpec:
     return _core.api_spec(config, "GET", "/whoami")
 
 
-def _parse_whoami(response: httpx.Response) -> _models.Whoami:
-    return _core.api_model(response, _models.Whoami)
+def _parse_whoami(response: httpx.Response) -> _schema.Whoami:
+    return _core.api_model(response, _schema.Whoami)

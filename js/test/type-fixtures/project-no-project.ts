@@ -17,5 +17,5 @@ export async function projectHasNoProjectOption(view: ProjectClient): Promise<vo
   await view.usage.get({ project: "other" });
   // @ts-expect-error the view fixes the project
   await view.agentSessions.list({ project: "other" });
-  await view.accessRules.set([{ from: {}, to: {}, role: "viewer" }]);
+  await view.accessRules.set([{ from: {}, to: {}, permissions: ["svms:read"] }]);
 }

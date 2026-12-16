@@ -5,4 +5,7 @@ export async function invalidLiterals(si: Slashinfra, vm: Svm): Promise<void> {
   await vm.ports.open(3000, { access: "bogus" });
   // @ts-expect-error toolsets items are catalog toolset names from the spec
   await si.svms.create({ toolsets: ["bogus-toolset"] });
+  const view = si.project("staging");
+  // @ts-expect-error permissions come from the permission list
+  await view.accessRules.set([{ from: {}, to: {}, permissions: ["bogus:permission"] }]);
 }

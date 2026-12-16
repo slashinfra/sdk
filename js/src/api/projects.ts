@@ -1,5 +1,6 @@
 import type { HttpClient } from "../http.js";
 import type { components } from "../generated/api.js";
+import type { Permission } from "../permissions.js";
 import { withSignal } from "./shared.js";
 
 /**
@@ -105,7 +106,7 @@ export class ProjectAccessRules {
    *
    * @example
    * const rules = await si.projects.accessRules.get("staging");
-   * console.log(rules.rules[0]?.role);
+   * console.log(rules.rules[0]?.permissions);
    */
   get(ref: string, options?: { signal?: AbortSignal }): Promise<AccessRules> {
     return this.#client.call<AccessRules>(
@@ -120,7 +121,7 @@ export class ProjectAccessRules {
    *
    * @example
    * await si.projects.accessRules.set("staging", {
-   *   rules: [{ from: { role: "worker" }, to: {}, role: "member" }],
+   *   rules: [{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }],
    * });
    */
   set(ref: string, body: AccessRulesSet, options?: { signal?: AbortSignal }): Promise<AccessRules> {
@@ -137,7 +138,7 @@ export class ProjectAccessRules {
  *
  * @example
  * const rules = await acme.accessRules.get();
- * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, role: "member" }]);
+ * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]);
  */
 export class BoundAccessRules {
   readonly #client: HttpClient;
@@ -171,7 +172,7 @@ export class BoundAccessRules {
    *
    * @example
    * await acme.accessRules.set([
-   *   { from: { role: "orchestrator" }, to: { role: "worker" }, role: "member" },
+   *   { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
    * ]);
    */
   set(rules: AccessRulesSet["rules"], options?: { signal?: AbortSignal }): Promise<AccessRules> {
@@ -208,12 +209,19 @@ export type ProjectCreate = components["schemas"]["ProjectCreate"];
 export type ProjectUpdate = components["schemas"]["ProjectUpdate"];
 
 /**
- * One access rule of a project: callers that match `from` hold `role` on targets that match `to`.
+ * One access rule of a project: callers that match `from` hold `permissions` on targets that match `to`.
  *
  * @example
- * const rule: AccessRule = { from: { role: "worker" }, to: {}, role: "member" };
+ * const rule: AccessRule = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
  */
-export type AccessRule = components["schemas"]["AccessRule"];
+export interface AccessRule {
+  /** The labels of the calling SVM. */
+  from: Record<string, string>;
+  /** The labels of the target SVM; `{}` matches every SVM of the project. */
+  to: Record<string, string>;
+  /** The permissions granted, in canonical order. */
+  permissions: Permission[];
+}
 
 /**
  * The access rules of a project.
@@ -222,12 +230,18 @@ export type AccessRule = components["schemas"]["AccessRule"];
  * const rules = await si.projects.accessRules.get("staging");
  * console.log(rules.rules.length);
  */
-export type AccessRules = components["schemas"]["AccessRules"];
+export interface AccessRules {
+  /** The rules of the project. */
+  rules: AccessRule[];
+}
 
 /**
  * The body of `projects.accessRules.set`, replacing the stored rules whole.
  *
  * @example
- * await si.projects.accessRules.set("staging", { rules: [{ from: {}, to: {}, role: "viewer" }] });
+ * await si.projects.accessRules.set("staging", { rules: [{ from: {}, to: {}, permissions: ["svms:read"] }] });
  */
-export type AccessRulesSet = components["schemas"]["AccessRulesSet"];
+export interface AccessRulesSet {
+  /** The rules that replace the stored list. */
+  rules: AccessRule[];
+}

@@ -469,8 +469,17 @@ fn whoami(json_output: bool) -> Result<u8> {
                 .and_then(Value::as_str)
                 .unwrap_or("-");
             let org = text(&body, "org");
-            let role = text(&body, "role");
-            println!("key {name} (org {org}, role {role})");
+            if let Some(permissions) = body.get("permissions").and_then(Value::as_array) {
+                let permissions = permissions
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                println!("key {name} (org {org}, permissions: {permissions})");
+            } else {
+                let role = text(&body, "role");
+                println!("key {name} (org {org}, role {role})");
+            }
         }
         AuthKind::Workload => {
             let svm = body.get("svm");

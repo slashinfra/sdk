@@ -36,9 +36,6 @@ from ._errors import (
 )
 from ._grant_types import GrantCreate
 from ._models import (
-    AccessRule,
-    AccessRules,
-    AccessRulesSet,
     AgentSession,
     AgentSessionList,
     AuditEntry,
@@ -107,7 +104,6 @@ from ._models import (
     Toolset,
     ToolsetList,
     Usage,
-    Whoami,
 )
 from ._models import Svm as SvmData
 from ._project import AsyncProjectClient, ProjectClient
@@ -151,6 +147,7 @@ from ._resources import (
     Toolsets,
     UsageResource,
 )
+from ._schema import AccessRule, AccessRules, AccessRulesSet, KeyWhoami, Permission, PersonWhoami, SvmWhoami, Whoami
 from ._svm import (
     AsyncJob,
     AsyncSvm,
@@ -310,6 +307,7 @@ __all__ = [
     "JobInfo",
     "JobResult",
     "JobRunResult",
+    "KeyWhoami",
     "Keys",
     "Message",
     "MessageAttachment",
@@ -319,7 +317,9 @@ __all__ = [
     "MessageSent",
     "MessageSummary",
     "NotFoundError",
+    "Permission",
     "PermissionDeniedError",
+    "PersonWhoami",
     "Port",
     "PortAccess",
     "PortLink",
@@ -393,6 +393,7 @@ __all__ = [
     "SvmTerminals",
     "SvmUpdate",
     "SvmUpdated",
+    "SvmWhoami",
     "Svms",
     "TelegramConnect",
     "TelegramConnected",

@@ -290,16 +290,16 @@ describe("connections, sessions, audit, toolsets and keys", () => {
       if (path === "/secret-injection-presets") {
         return json([{ id: "github", service: "GitHub" }]);
       }
-      return json({ rules: [{ from: {}, to: {}, role: "member" }] });
+      return json({ rules: [{ from: {}, to: {}, permissions: ["svms:read"] }] });
     });
 
     const got = await si.projects.accessRules.get("staging");
     await si.projects.accessRules.set("staging", {
-      rules: [{ from: { role: "worker" }, to: {}, role: "member" }],
+      rules: [{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }],
     });
     const presets = await si.secrets.presets.list();
 
-    expect(got.rules[0]?.role).toEqual("member");
+    expect(got.rules[0]?.permissions).toEqual(["svms:read"]);
     expect(presets[0]?.service).toBe("GitHub");
     expect(requests.map(shape)).toEqual([
       "GET /projects/staging/access-rules",
@@ -307,7 +307,7 @@ describe("connections, sessions, audit, toolsets and keys", () => {
       "GET /secret-injection-presets",
     ]);
     expect(await requests[1]?.json()).toEqual({
-      rules: [{ from: { role: "worker" }, to: {}, role: "member" }],
+      rules: [{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }],
     });
   });
 });

@@ -38,7 +38,8 @@ export type {
   DatabaseCreated,
   DatabasePassword,
 } from "./api/databases.js";
-export type { Whoami } from "./api/keys.js";
+export type { KeyWhoami, PersonWhoami, SvmWhoami, Whoami } from "./api/keys.js";
+export { PERMISSIONS, type Permission } from "./permissions.js";
 export type {
   Message,
   MessageAttachment,

@@ -367,7 +367,7 @@ def test_access_rules_and_secret_presets(mode: str) -> None:
                     {
                         "from": {"role": "worker"},
                         "to": {},
-                        "role": "member",
+                        "permissions": ["svms:read"],
                     }
                 ]
             },
@@ -378,7 +378,7 @@ def test_access_rules_and_secret_presets(mode: str) -> None:
             got = si.projects.access_rules.get("staging")
             stored = si.projects.access_rules.set(
                 "staging",
-                rules=[{"from": {"role": "worker"}, "to": {}, "role": "member"}],
+                rules=[{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}],
             )
             presets = si.secrets.presets.list()
             return got, stored, presets
@@ -387,7 +387,7 @@ def test_access_rules_and_secret_presets(mode: str) -> None:
             got = await si.projects.access_rules.get("staging")
             stored = await si.projects.access_rules.set(
                 "staging",
-                rules=[{"from": {"role": "worker"}, "to": {}, "role": "member"}],
+                rules=[{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}],
             )
             presets = await si.secrets.presets.list()
             return got, stored, presets
@@ -396,15 +396,17 @@ def test_access_rules_and_secret_presets(mode: str) -> None:
 
     got, stored, presets = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
 
-    assert got.rules[0].role == "member"
-    assert stored.rules[0].role == "member"
+    assert got.rules[0].permissions == ["svms:read"]
+    assert stored.rules[0].permissions == ["svms:read"]
     assert [preset.service for preset in presets] == ["GitHub"]
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", "/projects/staging/access-rules"),
         ("PUT", "/projects/staging/access-rules"),
         ("GET", "/secret-injection-presets"),
     ]
-    assert json.loads(requests[1].content) == {"rules": [{"from": {"role": "worker"}, "to": {}, "role": "member"}]}
+    assert json.loads(requests[1].content) == {
+        "rules": [{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}]
+    }
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])

@@ -70,7 +70,7 @@ CALLS: dict[str, Callable[[Any], object]] = {
     "profiles.update": lambda view: view.profiles.update("dev", concurrency=2),
     "projects.accessRules.get": lambda view: view.access_rules.get(),
     "projects.accessRules.set": lambda view: view.access_rules.set(
-        [{"from": {"role": "worker"}, "to": {}, "role": "member"}]
+        [{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}]
     ),
     "secrets.create": lambda view: view.secrets.create(name="openai", value="sk-test"),
     "secrets.delete": lambda view: view.secrets.delete("openai"),
@@ -300,7 +300,7 @@ def test_view_has_no_organization_wide_resource(mode: str) -> None:
 @pytest.mark.parametrize("mode", ["sync", "async"])
 def test_view_access_rules_set_takes_the_array(mode: str) -> None:
     requests: list[httpx.Request] = []
-    rules = [{"from": {"role": "orchestrator"}, "to": {"role": "worker"}, "role": "member"}]
+    rules = [{"from": {"role": "orchestrator"}, "to": {"role": "worker"}, "permissions": ["svms:read"]}]
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)

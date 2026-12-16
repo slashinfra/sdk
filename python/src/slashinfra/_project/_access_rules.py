@@ -8,10 +8,9 @@ from urllib.parse import quote
 
 import httpx
 
-from slashinfra import _core, _models
+from slashinfra import _core, _schema
 
 if TYPE_CHECKING:
-    from slashinfra import _fields
     from slashinfra._client import AsyncSlashinfra, Slashinfra
 
 
@@ -27,7 +26,7 @@ class ProjectAccessRules:
         self._client = client
         self._project = project
 
-    def get(self) -> _models.AccessRules:
+    def get(self) -> _schema.AccessRules:
         """Return the access rules of the view's project.
 
         Returns:
@@ -39,7 +38,7 @@ class ProjectAccessRules:
         """
         return _parse_access_rules(self._client._send(_get_spec(self._client._config, self._project)))
 
-    def set(self, rules: builtins.list[_fields.AccessRule]) -> _models.AccessRules:
+    def set(self, rules: builtins.list[dict[str, object]]) -> _schema.AccessRules:
         """Replace the access rules of the view's project whole.
 
         Args:
@@ -50,9 +49,9 @@ class ProjectAccessRules:
 
         Example:
             >>> acme.access_rules.set(
-            ...     [{"from": {"role": "orchestrator"}, "to": {"role": "worker"}, "role": "member"}]
-            ... ).rules[0].role
-            'member'
+            ...     [{"from": {"role": "orchestrator"}, "to": {"role": "worker"}, "permissions": ["svms:read"]}]
+            ... ).rules[0].permissions
+            ['svms:read']
         """
         spec = _set_spec(self._client._config, self._project, rules)
         return _parse_access_rules(self._client._send(spec))
@@ -70,7 +69,7 @@ class AsyncProjectAccessRules:
         self._client = client
         self._project = project
 
-    async def get(self) -> _models.AccessRules:
+    async def get(self) -> _schema.AccessRules:
         """Return the access rules of the view's project.
 
         Returns:
@@ -82,7 +81,7 @@ class AsyncProjectAccessRules:
         """
         return _parse_access_rules(await self._client._send(_get_spec(self._client._config, self._project)))
 
-    async def set(self, rules: builtins.list[_fields.AccessRule]) -> _models.AccessRules:
+    async def set(self, rules: builtins.list[dict[str, object]]) -> _schema.AccessRules:
         """Replace the access rules of the view's project whole.
 
         Args:
@@ -93,9 +92,9 @@ class AsyncProjectAccessRules:
 
         Example:
             >>> (await acme.access_rules.set(
-            ...     [{"from": {"role": "orchestrator"}, "to": {"role": "worker"}, "role": "member"}]
-            ... )).rules[0].role
-            'member'
+            ...     [{"from": {"role": "orchestrator"}, "to": {"role": "worker"}, "permissions": ["svms:read"]}]
+            ... )).rules[0].permissions
+            ['svms:read']
         """
         spec = _set_spec(self._client._config, self._project, rules)
         return _parse_access_rules(await self._client._send(spec))
@@ -109,10 +108,10 @@ def _get_spec(config: _core.Config, project: str) -> _core.RequestSpec:
     return _core.api_spec(config, "GET", _access_rules_path(project))
 
 
-def _set_spec(config: _core.Config, project: str, rules: builtins.list[_fields.AccessRule]) -> _core.RequestSpec:
-    body = _models.AccessRulesSet.model_validate({"rules": rules})
+def _set_spec(config: _core.Config, project: str, rules: builtins.list[dict[str, object]]) -> _core.RequestSpec:
+    body = _schema.AccessRulesSet.model_validate({"rules": rules})
     return _core.api_spec(config, "PUT", _access_rules_path(project), body=body)
 
 
-def _parse_access_rules(response: httpx.Response) -> _models.AccessRules:
-    return _core.api_model(response, _models.AccessRules)
+def _parse_access_rules(response: httpx.Response) -> _schema.AccessRules:
+    return _core.api_model(response, _schema.AccessRules)

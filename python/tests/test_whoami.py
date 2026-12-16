@@ -2,7 +2,7 @@ import httpx
 import pytest
 from conftest import Harness, whoami_payload
 
-from slashinfra import SlashinfraError
+from slashinfra import KeyWhoami, SlashinfraError
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
@@ -69,3 +69,23 @@ def test_api_key_falls_back_to_environment(mode: str, monkeypatch: pytest.Monkey
     Harness(mode, handler, base_url="https://api.test").run(lambda client: client.whoami())
 
     assert authorizations == ["Bearer si_test"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_whoami_of_a_key_parses_permissions(mode: str) -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "org": "acme",
+                "permissions": ["svms:read", "svms:exec"],
+                "key": {"id": "key_1", "name": "laptop", "expires_at": None},
+            },
+        )
+
+    whoami = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: client.keys.whoami()
+    )
+
+    assert isinstance(whoami.root, KeyWhoami)
+    assert whoami.root.permissions == ["svms:read", "svms:exec"]

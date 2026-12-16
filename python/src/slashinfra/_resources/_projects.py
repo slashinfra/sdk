@@ -8,10 +8,9 @@ from typing import TYPE_CHECKING, Unpack
 
 import httpx
 
-from slashinfra import _core, _models
+from slashinfra import _core, _models, _schema
 
 if TYPE_CHECKING:
-    from slashinfra import _fields
     from slashinfra._client import AsyncSlashinfra, Slashinfra
 
 
@@ -193,7 +192,7 @@ class ProjectsAccessRules:
     def __init__(self, client: Slashinfra) -> None:
         self._client = client
 
-    def get(self, ref: str) -> _models.AccessRules:
+    def get(self, ref: str) -> _schema.AccessRules:
         """Return the access rules of a project.
 
         Args:
@@ -208,7 +207,7 @@ class ProjectsAccessRules:
         """
         return _parse_access_rules(self._client._send(_access_rules_get_spec(self._client._config, ref)))
 
-    def set(self, ref: str, **fields: Unpack[_fields.AccessRulesSet]) -> _models.AccessRules:
+    def set(self, ref: str, **fields: Unpack[_schema.AccessRulesSetFields]) -> _schema.AccessRules:
         """Replace the access rules of a project whole.
 
         Args:
@@ -221,9 +220,9 @@ class ProjectsAccessRules:
         Example:
             >>> si.projects.access_rules.set(
             ...     "staging",
-            ...     rules=[{"from": {"role": "worker"}, "to": {}, "role": "member"}],
-            ... ).rules[0].role
-            'member'
+            ...     rules=[{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}],
+            ... ).rules[0].permissions
+            ['svms:read']
         """
         return _parse_access_rules(self._client._send(_access_rules_set_spec(self._client._config, ref, fields)))
 
@@ -240,7 +239,7 @@ class AsyncProjectsAccessRules:
     def __init__(self, client: AsyncSlashinfra) -> None:
         self._client = client
 
-    async def get(self, ref: str) -> _models.AccessRules:
+    async def get(self, ref: str) -> _schema.AccessRules:
         """Return the access rules of a project.
 
         Args:
@@ -255,7 +254,7 @@ class AsyncProjectsAccessRules:
         """
         return _parse_access_rules(await self._client._send(_access_rules_get_spec(self._client._config, ref)))
 
-    async def set(self, ref: str, **fields: Unpack[_fields.AccessRulesSet]) -> _models.AccessRules:
+    async def set(self, ref: str, **fields: Unpack[_schema.AccessRulesSetFields]) -> _schema.AccessRules:
         """Replace the access rules of a project whole.
 
         Args:
@@ -268,9 +267,9 @@ class AsyncProjectsAccessRules:
         Example:
             >>> (await si.projects.access_rules.set(
             ...     "staging",
-            ...     rules=[{"from": {"role": "worker"}, "to": {}, "role": "member"}],
-            ... )).rules[0].role
-            'member'
+            ...     rules=[{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}],
+            ... )).rules[0].permissions
+            ['svms:read']
         """
         return _parse_access_rules(await self._client._send(_access_rules_set_spec(self._client._config, ref, fields)))
 
@@ -305,7 +304,7 @@ def _access_rules_get_spec(config: _core.Config, ref: str) -> _core.RequestSpec:
 
 
 def _access_rules_set_spec(config: _core.Config, ref: str, fields: Mapping[str, object]) -> _core.RequestSpec:
-    body = _models.AccessRulesSet.model_validate(dict(fields))
+    body = _schema.AccessRulesSet.model_validate(dict(fields))
     return _core.api_spec(config, "PUT", f"{_projects_path(ref)}/access-rules", body=body)
 
 
@@ -317,5 +316,5 @@ def _parse_project(response: httpx.Response) -> _models.Project:
     return _core.api_model(response, _models.Project)
 
 
-def _parse_access_rules(response: httpx.Response) -> _models.AccessRules:
-    return _core.api_model(response, _models.AccessRules)
+def _parse_access_rules(response: httpx.Response) -> _schema.AccessRules:
+    return _core.api_model(response, _schema.AccessRules)

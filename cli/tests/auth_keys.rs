@@ -689,3 +689,43 @@ fn key_token_cache_within_sixty_seconds_refreshes() -> Result<()> {
     server.assert_clean();
     Ok(())
 }
+
+#[test]
+fn whoami_of_a_key_with_permissions_prints_permissions() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(""),
+        ) {
+            ("POST", "/oauth2/token") => Reply::json(
+                200,
+                json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
+            ),
+            ("GET", "/whoami") => Reply::json(
+                200,
+                json!({
+                    "org": "acme",
+                    "permissions": ["svms:read", "svms:exec"],
+                    "key": {"id": "key_abcdefghijklmnopqrst", "name": "laptop", "expires_at": null},
+                }),
+            ),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let output = run_si(directory, &server.base, &["whoami"], &[("SI_API_KEY", KEY)])?;
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "key laptop (org acme, permissions: svms:read, svms:exec)\n"
+    );
+    server.assert_clean();
+    Ok(())
+}

@@ -116,7 +116,7 @@ const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "profiles.update": (view) => view.profiles.update("dev", { concurrency: 2 }),
   "projects.accessRules.get": (view) => view.accessRules.get(),
   "projects.accessRules.set": (view) =>
-    view.accessRules.set([{ from: { role: "worker" }, to: {}, role: "member" }]),
+    view.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]),
   "secrets.create": (view) => view.secrets.create({ name: "openai", value: "sk-test" }),
   "secrets.delete": (view) => view.secrets.delete("openai"),
   "secrets.list": (view) => view.secrets.list(),
@@ -245,7 +245,7 @@ describe("project view coverage", () => {
   it("accessRules.set takes the rules array", async () => {
     const { view, requests } = client();
     const rules: AccessRule[] = [
-      { from: { role: "orchestrator" }, to: { role: "worker" }, role: "member" },
+      { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
     ];
 
     await view.accessRules.get();

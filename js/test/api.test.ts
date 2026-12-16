@@ -366,3 +366,22 @@ function restore(name: string, value: string | undefined): void {
     process.env[name] = value;
   }
 }
+
+describe("whoami of a key", () => {
+  it("parses permissions", async () => {
+    const { fetch } = recordingFetch(() =>
+      json({
+        org: "acme",
+        permissions: ["svms:read", "svms:exec"],
+        key: { id: "key_1", name: "laptop", expires_at: null },
+      }),
+    );
+    const si = new Slashinfra({
+      apiKey: "si_key_test.secret",
+      baseUrl: "https://api.test",
+      fetch,
+    });
+    const whoami = await si.keys.whoami();
+    expect("permissions" in whoami ? whoami.permissions : []).toEqual(["svms:read", "svms:exec"]);
+  });
+});
