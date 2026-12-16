@@ -9,7 +9,14 @@
     "python": {
       "release-type": "python",
       "package-name": "slashinfra",
-      "component": "python"
+      "component": "python",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='slashinfra')].version"
+        }
+      ]
     },
     "js": {
       "release-type": "node",
