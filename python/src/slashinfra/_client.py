@@ -417,11 +417,11 @@ class _Transport:
                 response.close()
                 spec = spec.refresh_auth()
                 continue
-            if (
-                _core.is_retryable_status(response.status_code)
-                and _core.can_retry(spec.method, create_by_name=create_by_name)
-                and attempt < self._max_retries
-            ):
+            if _core.can_retry_status(
+                response.status_code,
+                spec.method,
+                create_by_name=create_by_name,
+            ) and attempt < _core.status_retry_limit(self._max_retries):
                 delay = _core.retry_delay(response.headers, attempt, _core.jitter())
                 response.close()
                 time.sleep(delay)
@@ -462,12 +462,11 @@ class _Transport:
                 manager.__exit__(None, None, None)
                 spec = spec.refresh_auth()
                 continue
-            if (
-                retry
-                and _core.is_retryable_status(response.status_code)
-                and _core.can_retry(spec.method)
-                and attempt < self._max_retries
-            ):
+            if _core.can_retry_status(
+                response.status_code,
+                spec.method,
+                retry=retry,
+            ) and attempt < _core.status_retry_limit(self._max_retries):
                 delay = _core.retry_delay(response.headers, attempt, _core.jitter())
                 response.read()
                 manager.__exit__(None, None, None)
@@ -528,11 +527,11 @@ class _AsyncTransport:
                 await response.aclose()
                 spec = await spec.refresh_auth()
                 continue
-            if (
-                _core.is_retryable_status(response.status_code)
-                and _core.can_retry(spec.method, create_by_name=create_by_name)
-                and attempt < self._max_retries
-            ):
+            if _core.can_retry_status(
+                response.status_code,
+                spec.method,
+                create_by_name=create_by_name,
+            ) and attempt < _core.status_retry_limit(self._max_retries):
                 delay = _core.retry_delay(response.headers, attempt, _core.jitter())
                 await response.aclose()
                 await asyncio.sleep(delay)
@@ -573,12 +572,11 @@ class _AsyncTransport:
                 await manager.__aexit__(None, None, None)
                 spec = await spec.refresh_auth()
                 continue
-            if (
-                retry
-                and _core.is_retryable_status(response.status_code)
-                and _core.can_retry(spec.method)
-                and attempt < self._max_retries
-            ):
+            if _core.can_retry_status(
+                response.status_code,
+                spec.method,
+                retry=retry,
+            ) and attempt < _core.status_retry_limit(self._max_retries):
                 delay = _core.retry_delay(response.headers, attempt, _core.jitter())
                 await response.aread()
                 await manager.__aexit__(None, None, None)

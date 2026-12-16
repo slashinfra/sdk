@@ -41,7 +41,7 @@ class ErrorsMixin:
                 fixes = {'unauthorized': 'run `si login`, or set SI_API_KEY', 'svm_limit': 'run si ls, then si rm <svm>'}
                 self.assertEqual(body['fix'], fixes.get(code))
                 if status == 503:
-                    self.assertEqual(len(self.server.requests), 3)
+                    self.assertEqual(len(self.server.requests), 5)
         # A usage error of a command is local: it keeps its text and has no docs page.
         usage = self.run_cli('--json', 'ls', '--label', 'broken', code=2)
         body = json.loads(usage.stderr)
@@ -167,3 +167,45 @@ class ErrorsMixin:
         self.assertTrue(refused.stderr.endswith(b"  docs: https://slashinfra.com/docs/start/cli\n"), refused.stderr)
         body = json.loads(self.run_cli('--json', 'nonsense', code=2).stderr)
         self.assertEqual(body['docs'], 'https://slashinfra.com/docs/start/cli')
+
+
+    def test_rate_limit_and_unavailable_retries(self):
+        posts = []
+        def route(method, path, body):
+            if method == 'POST' and path == '/svms':
+                posts.append(path)
+                if len(posts) == 1:
+                    return 429, {'Retry-After': '0'}, error_body('too_many_requests')
+                return 201, {}, {'id': ID, 'state': 'running', 'created_ms': 0}
+            return 200, {}, {'id': ID, 'state': 'running', 'created_ms': 0}
+        self.server.route = route
+        self.assertEqual(self.run_cli('create', '--name', 'new').stdout.strip(), ID.encode())
+        self.assertEqual(len(posts), 2)
+
+        unavailable = []
+        def refused(*args):
+            unavailable.append(args)
+            return 503, {'Retry-After': '0'}, error_body('svm_unreachable')
+        self.server.route = refused
+        self.run_cli('create', '--name', 'new', code=75)
+        self.assertEqual(len(unavailable), 1)
+
+        execs = []
+        def exec_route(method, path, body):
+            if path.startswith('/usr/bin/env'):
+                execs.append(path)
+                if len(execs) == 1:
+                    return 429, {'Retry-After': '0'}, error_body('too_many_requests')
+                return 200, {'X-Exit-Code': '0'}, b'ok\n'
+            return 404, {}, b''
+        self.server.route = exec_route
+        self.assertEqual(self.run_cli('exec', ID, '--', 'true').stdout, b'ok\n')
+        self.assertEqual(len(execs), 2)
+
+        refused_exec = []
+        def refused_exec_route(*args):
+            refused_exec.append(args)
+            return 503, {'Retry-After': '0'}, error_body('svm_unreachable')
+        self.server.route = refused_exec_route
+        self.run_cli('exec', ID, '--', 'true', code=75)
+        self.assertEqual(len(refused_exec), 1)

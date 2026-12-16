@@ -399,6 +399,7 @@ impl Connection {
     ) -> Result<Response> {
         let url = format!("{}{path}", target.base);
         let mut refreshed = false;
+        let mut attempt = 1;
         loop {
             let headers = crate::oauth::auth_headers(&self.client, target.resource.as_deref())?;
             let request = headers
@@ -418,7 +419,16 @@ impl Connection {
                 refreshed = true;
                 continue;
             }
-            return crate::auth::check_login_response(&headers, response);
+            let response = crate::auth::check_login_response(&headers, response)?;
+            if attempt >= crate::auth::RETRY_ATTEMPTS
+                || !crate::auth::retryable_status(method, response.status())
+            {
+                return Ok(response);
+            }
+            let delay = crate::auth::retry_delay(response.headers(), attempt);
+            drop(response);
+            std::thread::sleep(delay);
+            attempt += 1;
         }
     }
 

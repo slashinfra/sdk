@@ -83,6 +83,7 @@ export async function sendWithRetries(
   options: SendOptions,
 ): Promise<Response> {
   const attempts = options.retry ? maxRetries : 0;
+  const statusAttempts = Math.min(maxRetries, 4);
   let retries = 0;
   let currentInit = init;
   let authRetried = false;
@@ -107,7 +108,11 @@ export async function sendWithRetries(
         currentInit = await options.reauthorize();
         continue;
       }
-      if (retries < attempts && isRetryStatus(response.status)) {
+      if (
+        retries < statusAttempts &&
+        isRetryStatus(response.status, options.retry) &&
+        !isReadableStream(currentInit.body)
+      ) {
         const wait = retryDelay(response, retries);
         await response.body?.cancel();
         await sleep(wait, options.signal);
@@ -181,8 +186,8 @@ export function encodePath(path: string): string {
     .join("/");
 }
 
-function isRetryStatus(status: number): boolean {
-  return status === 429 || status === 503;
+function isRetryStatus(status: number, idempotent: boolean): boolean {
+  return status === 429 || (idempotent && status === 503);
 }
 
 function retryDelay(response: Response, attempt: number): number {
@@ -190,11 +195,11 @@ function retryDelay(response: Response, attempt: number): number {
   if (header !== null) {
     const seconds = Number(header);
     if (Number.isFinite(seconds) && seconds >= 0) {
-      return Math.min(seconds * 1000, 60_000);
+      return Math.min(seconds * 1000, 30_000);
     }
     const date = Date.parse(header);
     if (Number.isFinite(date)) {
-      return Math.min(Math.max(date - Date.now(), 0), 60_000);
+      return Math.min(Math.max(date - Date.now(), 0), 30_000);
     }
   }
   return backoff(attempt);

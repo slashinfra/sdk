@@ -110,6 +110,7 @@ process_test!(test_followed_log_failure_returns_while_job_runs);
 process_test!(test_followed_log_flushes_partial_output_before_job_end);
 process_test!(test_piped_commands_use_json);
 process_test!(test_error_exit_codes);
+process_test!(test_rate_limit_and_unavailable_retries);
 process_test!(test_svm_host_text_refusal_names_its_code);
 process_test!(test_redirect_and_non_json_answers);
 process_test!(test_api_refusal_names_the_fix_the_permanent_fix_and_the_docs_page);

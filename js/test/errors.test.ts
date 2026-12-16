@@ -11,7 +11,7 @@ import {
   AuthenticationError,
   Slashinfra,
 } from "../src/index.js";
-import { createVm, empty, json, recordingFetch, svmData, text } from "./helpers.js";
+import { createVm, empty, json, recordingFetch, sse, svmData, text } from "./helpers.js";
 
 describe("error mapping", () => {
   it("maps API {error, code} bodies to the subclass of the status", async () => {
@@ -420,12 +420,44 @@ describe("retries", () => {
     expect(whoami).toHaveProperty("svm");
   });
 
-  it("never retries exec", async () => {
+  it("retries a 429 on a create and on exec", async () => {
+    let posts = 0;
+    const api = await createClient((request) => {
+      if (request.method === "POST") {
+        posts += 1;
+        if (posts === 1) {
+          return text("this computer is busy; try again soon", 429, {
+            "retry-after": "0",
+            "x-si-error": "too_many_requests",
+          });
+        }
+        return json({ id: "6f1c0f0e8a" }, 201);
+      }
+      return json(svmData());
+    });
+    const created = await api.si.svms.create({ name: "build-1" });
+    expect(created.id).toBe("6f1c0f0e8a");
+    expect(posts).toBe(2);
+
+    let execs = 0;
+    const { vm, requests } = await createVm(() => {
+      execs += 1;
+      if (execs === 1) {
+        return text("this computer is busy; try again soon", 429, {
+          "retry-after": "0",
+          "x-si-error": "too_many_requests",
+        });
+      }
+      return sse(['event: exit\ndata: {"code":0,"timed_out":false}\n\n']);
+    });
+    expect(await vm.exec("true")).toMatchObject({ exitCode: 0 });
+    expect(execs).toBe(2);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("never retries non-idempotent exec on a 503", async () => {
     const { vm, requests } = await createVm(() =>
-      text("this computer is busy; try again soon", 429, {
-        "retry-after": "0",
-        "x-si-error": "too_many_requests",
-      }),
+      text("no capacity", 503, { "x-si-error": "no_capacity", "retry-after": "0" }),
     );
 
     let caught: unknown;
@@ -435,8 +467,26 @@ describe("retries", () => {
       caught = error;
     }
 
-    expect(caught).toBeInstanceOf(RateLimitError);
+    expect(caught).toBeInstanceOf(SlashinfraError);
     expect(requests).toHaveLength(1);
+  });
+
+  it("stops a retried 429 after five tries", async () => {
+    const { fetch, requests } = recordingFetch(() =>
+      text("this computer is busy; try again soon", 429, {
+        "retry-after": "0",
+        "x-si-error": "too_many_requests",
+      }),
+    );
+    const si = new Slashinfra({
+      apiKey: "si_key_test.secret",
+      baseUrl: "https://api.test",
+      fetch,
+      maxRetries: 10,
+    });
+
+    await expect(si.whoami()).rejects.toBeInstanceOf(RateLimitError);
+    expect(requests).toHaveLength(5);
   });
 
   it("retries svms.getOrCreate but not a plain create", async () => {

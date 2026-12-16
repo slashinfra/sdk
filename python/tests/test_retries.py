@@ -60,7 +60,7 @@ def test_get_503_uses_exponential_backoff(mode: str, monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-def test_retry_after_is_capped_at_sixty_seconds(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_retry_after_is_capped_at_thirty_seconds(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     responses = [429, 200]
 
@@ -74,7 +74,7 @@ def test_retry_after_is_capped_at_sixty_seconds(mode: str, monkeypatch: pytest.M
         lambda client: client.svms.get("6f1c0f0e8a")
     )
 
-    assert sleeps == [60.0]
+    assert sleeps == [30.0]
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
@@ -200,8 +200,79 @@ def test_create_without_a_name_is_not_retried(mode: str, monkeypatch: pytest.Mon
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-def test_patch_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    patch_sleeps(monkeypatch)
+def test_429_is_retried_on_a_post_patch_or_exec(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    posts = 0
+
+    def create_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal posts
+        if request.method == "POST":
+            posts += 1
+            if posts == 1:
+                return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+            return httpx.Response(201, json=svm_payload())
+        return httpx.Response(200, json=svm_payload())
+
+    vm = Harness(mode, create_handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: client.svms.create(name="user-ada")
+    )
+    assert vm.id == "6f1c0f0e8a"
+    assert posts == 2
+
+    patches = 0
+
+    def patch_handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal patches
+        patches += 1
+        if patches == 1:
+            return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+        return httpx.Response(200, json={"id": "proj_1", "name": "stage", "created_ms": 0})
+
+    project = Harness(mode, patch_handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: client.projects.update("staging", "stage")
+    )
+    assert project.name == "stage"
+    assert patches == 2
+
+    execs: list[httpx.Request] = []
+
+    def exec_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.test":
+            return httpx.Response(200, json=svm_payload())
+        execs.append(request)
+        if len(execs) == 1:
+            return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+        return sse_response([("exit", json.dumps({"code": 0, "timed_out": False}))])
+
+    result = Harness(mode, exec_handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        lambda client: with_svm(mode, client, lambda svm: svm.exec("true"))
+    )
+    assert result.exit_code == 0
+    assert len(execs) == 2
+    assert sleeps == [0.0, 0.0, 0.0]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_patch_is_not_retried_on_a_503(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(503, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
+
+    with pytest.raises(SlashinfraError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+            lambda client: client.projects.update("staging", "stage")
+        )
+
+    assert len(requests) == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_429_stops_after_five_tries(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps = patch_sleeps(monkeypatch)
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -209,8 +280,9 @@ def test_patch_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> Non
         return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
 
     with pytest.raises(RateLimitError):
-        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
-            lambda client: client.projects.update("staging", "stage")
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", max_retries=10).run(
+            lambda client: client.svms.get("6f1c0f0e8a")
         )
 
-    assert len(requests) == 1
+    assert len(requests) == 5
+    assert sleeps == [0.0] * 4

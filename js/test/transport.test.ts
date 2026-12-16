@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ConnectionFailedError, Slashinfra, SlashinfraError } from "../src/index.js";
+import { sendWithRetries } from "../src/transport.js";
 import { empty, json, oauthFetch, recordingFetch } from "./helpers.js";
 
 const WHOAMI = {
@@ -85,6 +86,49 @@ describe("retry timing", () => {
 
     expect(calls).toBe(2);
     expect(whoami).toMatchObject({ org: "org_2fH7kLmN9pQrSt" });
+  });
+
+  it("caps Retry-After at 30 seconds", async () => {
+    const delays: number[] = [];
+    const original = Object.getOwnPropertyDescriptor(globalThis, "setTimeout");
+    Object.defineProperty(globalThis, "setTimeout", {
+      configurable: true,
+      writable: true,
+      value: (callback: () => void, delay?: number) => {
+        delays.push(delay ?? 0);
+        queueMicrotask(callback);
+        return 0;
+      },
+    });
+    try {
+      let calls = 0;
+      const fakeFetch: typeof fetch = () => {
+        calls += 1;
+        if (calls === 1) {
+          return Promise.resolve(
+            json({ error: "Busy.", code: "too_many_requests" }, 429, {
+              "retry-after": "999",
+            }),
+          );
+        }
+        return Promise.resolve(new Response("ok", { status: 200 }));
+      };
+
+      const response = await sendWithRetries(
+        fakeFetch,
+        2,
+        "https://api.test/whoami",
+        {},
+        { retry: true, signal: undefined },
+      );
+      expect(response.status).toBe(200);
+      expect(calls).toBe(2);
+      expect(delays).toEqual([30_000]);
+    } finally {
+      if (original !== undefined) {
+        Object.defineProperty(globalThis, "setTimeout", original);
+      }
+    }
   });
 
   it("falls back to the backoff when Retry-After is neither seconds nor a date", async () => {

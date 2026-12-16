@@ -539,6 +539,39 @@ pub(super) fn check_login_response(
     Ok(response)
 }
 
+pub(super) const RETRY_ATTEMPTS: u32 = 5;
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
+
+/// Whether a response is retried: 429 was refused before the request ran, 503 only for an idempotent method.
+pub(super) fn retryable_status(method: &Method, status: StatusCode) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS
+        || (status == StatusCode::SERVICE_UNAVAILABLE
+            && matches!(*method, Method::GET | Method::PUT | Method::DELETE))
+}
+
+/// The wait of a retry: the Retry-After time (seconds or an HTTP date), capped at 30 s, or a short backoff.
+pub(super) fn retry_delay(headers: &reqwest::header::HeaderMap, attempt: u32) -> Duration {
+    let requested = headers
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|raw| {
+            let raw = raw.trim();
+            raw.parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+                .or_else(|| {
+                    chrono::DateTime::parse_from_rfc2822(raw).ok().map(|date| {
+                        (date.with_timezone(&chrono::Utc) - chrono::Utc::now())
+                            .to_std()
+                            .unwrap_or(Duration::ZERO)
+                    })
+                })
+        })
+        .unwrap_or_else(|| Duration::from_millis(u64::from(attempt + 1) * 500));
+    requested.min(MAX_RETRY_DELAY)
+}
+
 pub(super) fn request(
     client: &Client,
     method: &Method,
@@ -550,7 +583,7 @@ pub(super) fn request(
     let url = format!("{base}{path}");
     let mut token_refreshed = false;
     let mut attempt = 1;
-    while attempt <= 3 {
+    loop {
         let headers = oauth::auth_headers(client, svm_resource)?;
         let request = headers.apply(client.request(method.clone(), &url));
         let response = if let Some(body) = body {
@@ -567,22 +600,14 @@ pub(super) fn request(
             continue;
         }
         let response = check_login_response(&headers, response)?;
-        if attempt == 3 || !matches!(response.status().as_u16(), 429 | 503) {
+        if attempt >= RETRY_ATTEMPTS || !retryable_status(method, response.status()) {
             return Ok(response);
         }
-        let delay = response
-            .headers()
-            .get("retry-after")
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<f64>().ok())
-            .filter(|value| value.is_finite() && *value >= 0.0)
-            .map(Duration::try_from_secs_f64)
-            .transpose()?
-            .unwrap_or(Duration::from_millis((attempt + 1) * 500));
+        let delay = retry_delay(response.headers(), attempt);
+        drop(response);
         std::thread::sleep(delay);
         attempt += 1;
     }
-    Err("API request failed".into())
 }
 
 #[derive(Deserialize)]
@@ -992,5 +1017,38 @@ pub(super) fn exit_code(error: &(dyn std::error::Error + 'static)) -> u8 {
         75
     } else {
         1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{retry_delay, retryable_status};
+    use reqwest::{
+        Method, StatusCode,
+        header::{HeaderMap, HeaderValue},
+    };
+    use std::time::Duration;
+
+    #[test]
+    fn retry_delay_is_capped_and_rate_limits_are_status_limited() {
+        let mut headers = HeaderMap::new();
+        headers.insert("retry-after", HeaderValue::from_static("120"));
+        assert_eq!(retry_delay(&headers, 1), Duration::from_secs(30));
+        assert!(retryable_status(
+            &Method::POST,
+            StatusCode::TOO_MANY_REQUESTS
+        ));
+        assert!(!retryable_status(
+            &Method::POST,
+            StatusCode::SERVICE_UNAVAILABLE
+        ));
+        assert!(retryable_status(
+            &Method::GET,
+            StatusCode::SERVICE_UNAVAILABLE
+        ));
+        assert!(retryable_status(
+            &Method::DELETE,
+            StatusCode::SERVICE_UNAVAILABLE
+        ));
     }
 }

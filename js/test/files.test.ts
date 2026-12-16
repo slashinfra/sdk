@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PreconditionFailedError, RateLimitError } from "../src/index.js";
+import { PreconditionFailedError, SlashinfraError } from "../src/index.js";
 import { createVm, empty, json, sse, text } from "./helpers.js";
 
 describe("files", () => {
@@ -109,26 +109,37 @@ describe("files", () => {
     expect(requests[0]?.headers.get("accept")).toBe("text/event-stream");
   });
 
-  it("never retries a watch", async () => {
-    const { vm, requests } = await createVm(() =>
-      text("this computer is busy; try again soon", 429, {
-        "retry-after": "0",
-        "x-si-error": "too_many_requests",
-      }),
-    );
-
+  it("retries a watch refused with a 429 before it starts, but not a 503", async () => {
+    let calls = 0;
+    const retried = await createVm(() => {
+      calls += 1;
+      if (calls === 1) {
+        return text("this computer is busy; try again soon", 429, {
+          "retry-after": "0",
+          "x-si-error": "too_many_requests",
+        });
+      }
+      return sse(['data: {"path":"/home/user/a.txt","kind":"modified"}\n\n']);
+    });
     const events = [];
+    for await (const event of retried.vm.files.watch("/home/user")) {
+      events.push(event);
+    }
+    expect(events).toEqual([{ path: "/home/user/a.txt", kind: "modified" }]);
+    expect(retried.requests).toHaveLength(2);
+
+    const { vm, requests } = await createVm(() => text("busy", 503, { "retry-after": "0" }));
+    const refused = [];
     let caught: unknown;
     try {
       for await (const event of vm.files.watch("/home/user")) {
-        events.push(event);
+        refused.push(event);
       }
     } catch (error) {
       caught = error;
     }
-
-    expect(events).toHaveLength(0);
-    expect(caught).toBeInstanceOf(RateLimitError);
+    expect(refused).toHaveLength(0);
+    expect(caught).toBeInstanceOf(SlashinfraError);
     expect(requests).toHaveLength(1);
   });
 

@@ -10,6 +10,8 @@ import random
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from importlib.metadata import version
 from typing import TYPE_CHECKING, Any, TypeVar
 from urllib.parse import quote, urlencode, urljoin, urlsplit
@@ -26,8 +28,12 @@ VERSION = version("slashinfra")
 DEFAULT_BASE_URL = "https://api.slashinfra.com"
 
 _UNAUTHORIZED = 401
-_RETRY_STATUSES = frozenset({429, 503})
+_TOO_MANY_REQUESTS = 429
+_SERVICE_UNAVAILABLE = 503
+_RETRY_STATUSES = frozenset({_TOO_MANY_REQUESTS, _SERVICE_UNAVAILABLE})
 _RETRY_METHODS = frozenset({"GET", "PUT", "DELETE"})
+_MAX_RETRY_AFTER = 30.0
+_MAX_STATUS_RETRIES = 4
 _MIN_EXEC_TIMEOUT = 1
 _MAX_EXEC_TIMEOUT = 30
 _JOB_LIST_COLUMNS = 8
@@ -446,7 +452,14 @@ def _retry_after(headers: Mapping[str, str] | None) -> float | None:
     try:
         return float(raw)
     except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
         return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
 def _split_code_suffix(message: str) -> tuple[str, str | None]:
@@ -470,13 +483,26 @@ def is_retryable_status(status: int) -> bool:
     return status in _RETRY_STATUSES
 
 
+def can_retry_status(
+    status: int,
+    method: str,
+    *,
+    retry: bool = True,
+    create_by_name: bool = False,
+) -> bool:
+    if status == _TOO_MANY_REQUESTS:
+        return True
+    return status == _SERVICE_UNAVAILABLE and retry and can_retry(method, create_by_name=create_by_name)
+
+
+def status_retry_limit(max_retries: int) -> int:
+    return min(max_retries, _MAX_STATUS_RETRIES)
+
+
 def retry_delay(headers: Mapping[str, str], attempt: int, jitter: float) -> float:
-    retry_after = headers.get("retry-after")
-    if retry_after:
-        try:
-            return min(60.0, max(0.0, float(retry_after)))
-        except ValueError:
-            pass
+    retry_after = _retry_after(headers)
+    if retry_after is not None:
+        return min(_MAX_RETRY_AFTER, retry_after)
     return min(8.0, 0.5 * (2.0**attempt) * jitter)
 
 
