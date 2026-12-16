@@ -2,7 +2,7 @@ use crate::{
     Result,
     client::Connection,
     commands::{Arguments, Command},
-    config::{read_config, write_config},
+    config::set_api_url,
     environment::environment,
     json::{text, write_json},
     oauth::{
@@ -47,7 +47,9 @@ fn login(json_output: bool) -> Result<u8> {
     let base = crate::client::api_base()?;
     let client = oauth::http_client(Duration::from_secs(30))?;
     let interactive = io::stdin().is_terminal() && io::stderr().is_terminal() && !json_output;
-    let existing = oauth::read_credentials()?;
+    let existing = oauth::read_credentials()?.filter(|credentials| {
+        credentials.api_url.as_deref() == Some(base.as_str()) && credentials.login_id.is_some()
+    });
     let now = oauth::now_seconds();
     let mut credentials = existing.unwrap_or_default();
     let pending_active = credentials
@@ -104,12 +106,17 @@ fn begin_login(
         issuer: Some(discovery.issuer),
         token_endpoint: Some(discovery.token_endpoint),
         revocation_endpoint: discovery.revocation_endpoint,
+        api_url: Some(base.to_owned()),
+        login_id: Some(oauth::new_login_id()?),
         refresh_token: old_refresh,
         pending: Some(pending),
         ..Credentials::default()
     };
-    let _lock = oauth::lock_credentials()?;
-    oauth::write_credentials(&credentials)?;
+    let saved = credentials.clone();
+    oauth::update_credentials(move |slot| {
+        *slot = Some(saved);
+        Ok(())
+    })?;
     Ok((credentials, code.expires_in))
 }
 
@@ -191,8 +198,16 @@ fn poll_login(
                     && pending.interval != interval
                 {
                     pending.interval = interval;
-                    let _lock = oauth::lock_credentials()?;
-                    oauth::write_credentials(credentials)?;
+                    let login_id = credentials.login_id.clone();
+                    oauth::update_credentials(|slot| {
+                        if let Some(saved) = slot
+                            && saved.login_id == login_id
+                            && let Some(pending) = &mut saved.pending
+                        {
+                            pending.interval = interval;
+                        }
+                        Ok(())
+                    })?;
                 }
             }
             PollResponse::Pending => (),
@@ -252,15 +267,23 @@ fn expire_pending(
 
 fn clear_pending(credentials: &mut Credentials) -> Result<()> {
     credentials.pending = None;
-    credentials.access_token = None;
-    credentials.access_expires_at = None;
     credentials.refresh_token = None;
     credentials.email = None;
     credentials.org = None;
     credentials.role = None;
-    credentials.svm_tokens.clear();
-    let _lock = oauth::lock_credentials()?;
-    oauth::write_credentials(credentials)
+    let login_id = credentials.login_id.clone();
+    oauth::update_credentials(|slot| {
+        if let Some(saved) = slot
+            && saved.login_id == login_id
+        {
+            saved.pending = None;
+            saved.refresh_token = None;
+            saved.email = None;
+            saved.org = None;
+            saved.role = None;
+        }
+        Ok(())
+    })
 }
 
 fn finish_login(
@@ -300,21 +323,22 @@ fn finish_login(
         .to_owned();
     let old_refresh = credentials.refresh_token.clone();
     let revocation_endpoint = credentials.revocation_endpoint.clone();
-    credentials.access_token = Some(tokens.access_token);
-    credentials.access_expires_at = Some(oauth::Timestamp::after_seconds(tokens.expires_in));
+    let login_id = credentials
+        .login_id
+        .clone()
+        .ok_or("the login has no id; run si login")?;
     credentials.refresh_token = Some(refresh_token.clone());
     credentials.email = Some(email.clone());
     credentials.org = Some(org.clone());
     credentials.role = Some(role.clone());
-    credentials.svm_tokens.clear();
     credentials.pending = None;
-    {
-        let _lock = oauth::lock_credentials()?;
-        oauth::write_credentials(credentials)?;
-    }
-    let mut config = read_config()?;
-    base.clone_into(&mut config.api_url);
-    write_config(&config)?;
+    let saved = credentials.clone();
+    oauth::update_credentials(move |slot| {
+        *slot = Some(saved);
+        Ok(())
+    })?;
+    oauth::store_login_token(base, &login_id, &tokens.access_token, tokens.expires_in)?;
+    set_api_url(base)?;
     if let Some(old_refresh) = old_refresh
         && old_refresh != refresh_token
         && let Some(endpoint) = revocation_endpoint
@@ -370,10 +394,7 @@ fn logout(json_output: bool) -> Result<u8> {
         return not_logged_out(json_output);
     };
     let Some(refresh_token) = credentials.refresh_token.clone() else {
-        {
-            let _lock = oauth::lock_credentials()?;
-            oauth::delete_credentials()?;
-        }
+        oauth::delete_credentials()?;
         return not_logged_out(json_output);
     };
     let client = oauth::http_client(Duration::from_secs(30))?;
@@ -381,10 +402,7 @@ fn logout(json_output: bool) -> Result<u8> {
         Some(endpoint) => oauth::revoke_token(&client, endpoint, &refresh_token),
         None => Err("the credentials file has no revocation address".into()),
     };
-    {
-        let _lock = oauth::lock_credentials()?;
-        oauth::delete_credentials()?;
-    }
+    oauth::delete_credentials()?;
     match revoked {
         Ok(()) => {
             if json_output {

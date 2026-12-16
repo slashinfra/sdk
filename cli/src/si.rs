@@ -43,6 +43,7 @@ mod schedule;
 mod secrets;
 mod snapshots;
 mod ssh_keys;
+mod state;
 mod storage;
 mod svc;
 mod svm;

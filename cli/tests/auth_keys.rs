@@ -4,7 +4,10 @@ mod common;
 mod process;
 
 use base64ct::{Base64, Encoding};
-use common::{FakeServer, Reply, Result, credentials_path, discovery, now_seconds, parse_json};
+use common::{
+    FakeServer, Reply, Result, cache_path, credentials_path, discovery, now_seconds, parse_json,
+    rfc3339,
+};
 use process::run_si;
 
 use serde_json::{Value, json};
@@ -29,8 +32,12 @@ fn sha256_hex(value: &str) -> String {
     hex
 }
 
-fn key_cache(directory: &std::path::Path, hash: &str) -> Result<Value> {
-    let path = directory.join("key-tokens.json");
+fn entry_key(base: &str, hash: &str) -> String {
+    format!("{base}|key:{hash}")
+}
+
+fn key_cache(directory: &std::path::Path, base: &str, hash: &str) -> Result<Value> {
+    let path = cache_path(directory);
     assert_eq!(
         std::fs::metadata(&path)?.permissions().mode() & 0o777,
         0o600
@@ -39,15 +46,17 @@ fn key_cache(directory: &std::path::Path, hash: &str) -> Result<Value> {
     assert!(!text.contains("secret-value"), "{text}");
     assert!(!text.contains(KEY), "{text}");
     let cache = parse_json(text.as_bytes());
-    assert!(cache.get(hash).is_some(), "{cache}");
+    assert!(
+        cache["entries"].get(entry_key(base, hash)).is_some(),
+        "{cache}"
+    );
     Ok(cache)
 }
 
 fn write_key_cache(directory: &std::path::Path, cache: &Value) -> Result<()> {
-    std::fs::write(
-        directory.join("key-tokens.json"),
-        serde_json::to_string_pretty(cache)?,
-    )?;
+    let path = cache_path(directory);
+    std::fs::write(&path, serde_json::to_string_pretty(cache)?)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
     Ok(())
 }
 
@@ -396,16 +405,22 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
     assert_eq!(exchanges.load(Ordering::SeqCst), 1);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 2);
     let hash = sha256_hex("key_abcdefghijklmnopqrst");
-    let cache = key_cache(directory, &hash)?;
-    assert_eq!(cache[&hash]["access"]["token"], "key-token");
+    let cache = key_cache(directory, &server.base, &hash)?;
     assert_eq!(
-        cache[&hash]["resources"][RESOURCE]["token"],
+        cache["entries"][entry_key(&server.base, &hash)]["api_token"]["access_token"],
+        "key-token"
+    );
+    assert_eq!(
+        cache["entries"][entry_key(&server.base, &hash)]["svm_tokens"][RESOURCE]["access_token"],
         "key-svm-token"
     );
-    assert!(cache[&hash]["discovery"]["token_endpoint"].is_string());
+    assert!(
+        cache["entries"][entry_key(&server.base, &hash)]["discovery"]["token_endpoint"].is_string()
+    );
 
     let mut near_access = cache.clone();
-    near_access[&hash]["access"]["expires_at"] = json!(now_seconds() + 30);
+    near_access["entries"][entry_key(&server.base, &hash)]["api_token"]["expires_at"] =
+        json!(rfc3339(now_seconds() + 30));
     write_key_cache(directory, &near_access)?;
     let output = run_si(
         directory,
@@ -423,9 +438,10 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
     assert_eq!(exchanges.load(Ordering::SeqCst), 1);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 3);
 
-    let saved = key_cache(directory, &hash)?;
+    let saved = key_cache(directory, &server.base, &hash)?;
     let mut near_resource = saved.clone();
-    near_resource[&hash]["resources"][RESOURCE]["expires_at"] = json!(now_seconds() + 30);
+    near_resource["entries"][entry_key(&server.base, &hash)]["svm_tokens"][RESOURCE]["expires_at"] =
+        json!(rfc3339(now_seconds() + 30));
     write_key_cache(directory, &near_resource)?;
     let output = run_si(
         directory,
@@ -524,8 +540,11 @@ fn cached_api_key_access_token_rejected_with_401_is_refetched_once() -> Result<(
     assert_eq!(credentials_calls.load(Ordering::SeqCst), 2);
     assert_eq!(listings.load(Ordering::SeqCst), 3);
     let hash = sha256_hex("key_abcdefghijklmnopqrst");
-    let cache = key_cache(directory, &hash)?;
-    assert_eq!(cache[&hash]["access"]["token"], "key-token-new");
+    let cache = key_cache(directory, &server.base, &hash)?;
+    assert_eq!(
+        cache["entries"][entry_key(&server.base, &hash)]["api_token"]["access_token"],
+        "key-token-new"
+    );
     server.assert_clean();
     Ok(())
 }
@@ -630,9 +649,15 @@ fn cached_api_key_resource_token_rejected_with_401_is_refetched_once() -> Result
     assert_eq!(exchanges.load(Ordering::SeqCst), 2);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 3);
     let hash = sha256_hex("key_abcdefghijklmnopqrst");
-    let cache = key_cache(directory, &hash)?;
-    assert_eq!(cache[&hash]["access"]["token"], "key-token");
-    assert_eq!(cache[&hash]["resources"][RESOURCE]["token"], "key-svm-new");
+    let cache = key_cache(directory, &server.base, &hash)?;
+    assert_eq!(
+        cache["entries"][entry_key(&server.base, &hash)]["api_token"]["access_token"],
+        "key-token"
+    );
+    assert_eq!(
+        cache["entries"][entry_key(&server.base, &hash)]["svm_tokens"][RESOURCE]["access_token"],
+        "key-svm-new"
+    );
     server.assert_clean();
     Ok(())
 }
@@ -674,10 +699,14 @@ fn key_token_cache_within_sixty_seconds_refreshes() -> Result<()> {
         String::from_utf8_lossy(&first.stderr)
     );
     let hash = sha256_hex("key_abcdefghijklmnopqrst");
-    let cache = key_cache(directory, &hash)?;
-    assert_eq!(cache[&hash]["access"]["token"], "key-token");
+    let cache = key_cache(directory, &server.base, &hash)?;
+    assert_eq!(
+        cache["entries"][entry_key(&server.base, &hash)]["api_token"]["access_token"],
+        "key-token"
+    );
     let mut near = cache.clone();
-    near[&hash]["access"]["expires_at"] = json!(now_seconds() + 30);
+    near["entries"][entry_key(&server.base, &hash)]["api_token"]["expires_at"] =
+        json!(rfc3339(now_seconds() + 30));
     write_key_cache(directory, &near)?;
     let second = run_si(directory, &server.base, &["--json", "ls"], &envs)?;
     assert_eq!(
@@ -687,11 +716,12 @@ fn key_token_cache_within_sixty_seconds_refreshes() -> Result<()> {
         String::from_utf8_lossy(&second.stderr)
     );
     assert_eq!(credentials_calls.load(Ordering::SeqCst), 2);
-    let refreshed = key_cache(directory, &hash)?;
-    let expires_at = refreshed[&hash]["access"]["expires_at"]
-        .as_i64()
-        .ok_or("access expires_at is not a number")?;
-    assert!(expires_at > now_seconds() + 60);
+    let refreshed = key_cache(directory, &server.base, &hash)?;
+    let expires_at =
+        refreshed["entries"][entry_key(&server.base, &hash)]["api_token"]["expires_at"]
+            .as_str()
+            .ok_or("access expires_at is not a string")?;
+    assert!(expires_at > rfc3339(now_seconds() + 60).as_str());
     server.assert_clean();
     Ok(())
 }

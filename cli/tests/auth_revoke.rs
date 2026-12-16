@@ -4,8 +4,8 @@ mod common;
 mod process;
 
 use common::{
-    FakeServer, Reply, Result, check_bearer, credentials_path, credentials_with_login, discovery,
-    now_seconds, parse_json,
+    FakeServer, Reply, Result, cache_path, check_bearer, credentials_path, credentials_with_login,
+    discovery, now_seconds, parse_json,
 };
 use process::run_si;
 
@@ -98,6 +98,7 @@ fn a_new_login_revokes_the_previous_refresh_token_after_the_new_one_is_saved() -
     let directory = home.path();
     let credentials = credentials_path(directory);
     let saved_handler = credentials.clone();
+    let cache_handler = cache_path(directory);
     let server = FakeServer::start(move |req, base, problems| {
         if let Some(reply) = discovery(req, base) {
             return reply;
@@ -136,10 +137,14 @@ fn a_new_login_revokes_the_previous_refresh_token_after_the_new_one_is_saved() -
                     problems.push(format!("old refresh revoke form: {form:?}"));
                 }
                 let saved = parse_json(&std::fs::read(&saved_handler).unwrap_or_default());
-                if saved["access_token"] != "access-new" || saved["refresh_token"] != "refresh-new"
+                let cache = parse_json(&std::fs::read(&cache_handler).unwrap_or_default());
+                let login_id = saved["login_id"].as_str().unwrap_or("");
+                if saved["refresh_token"] != "refresh-new"
+                    || cache["entries"][format!("{base}|login:{login_id}")]["api_token"]["access_token"]
+                        != "access-new"
                 {
                     problems.push(format!(
-                        "old refresh token revoked before the new login was saved: {saved}"
+                        "old refresh token revoked before the new login was saved: {saved} {cache}"
                     ));
                 }
                 Reply::empty(200)
@@ -179,7 +184,12 @@ fn a_new_login_revokes_the_previous_refresh_token_after_the_new_one_is_saved() -
         json!({"status": "logged_in", "email": "bob@example.com", "org": "other", "role": "member"})
     );
     let saved = parse_json(&std::fs::read(&credentials)?);
-    assert_eq!(saved["access_token"], "access-new");
+    let login_id = saved["login_id"].as_str().ok_or("login_id")?;
+    let cache = parse_json(&std::fs::read(cache_path(directory))?);
+    assert_eq!(
+        cache["entries"][format!("{}|login:{login_id}", server.base)]["api_token"]["access_token"],
+        "access-new"
+    );
     assert_eq!(saved["refresh_token"], "refresh-new");
     assert_eq!(saved["email"], "bob@example.com");
     assert_eq!(

@@ -185,7 +185,11 @@ impl Connection {
         if is_svm_id(svm) {
             return Ok((svm.into(), self.template_origin(svm)?, false));
         }
-        if let Some(id) = crate::config::svm_name(&self.api_base, self.project.as_deref(), svm)? {
+        let credential = crate::oauth::credential_for(&self.api_base)?;
+        if let Some(credential) = credential.as_deref()
+            && let Some(id) =
+                crate::state::svm_name(&self.api_base, credential, self.project.as_deref(), svm)?
+        {
             return Ok((id.clone(), self.template_origin(&id)?, false));
         }
         let body = self.record(svm)?;
@@ -200,12 +204,25 @@ impl Connection {
             .map(svm_base)
             .transpose()?;
         self.remember_record(&body)?;
-        crate::config::save_svm_name(&self.api_base, self.project.as_deref(), svm, &id)?;
+        let credential = crate::oauth::credential_for(&self.api_base)?;
+        if let Some(credential) = credential.as_deref() {
+            crate::state::save_svm_name(
+                &self.api_base,
+                credential,
+                self.project.as_deref(),
+                svm,
+                &id,
+            )?;
+        }
         Ok((id, origin, true))
     }
 
     fn template_origin(&self, id: &str) -> Result<Option<String>> {
-        let template = crate::config::svm_host_template(&self.api_base)?;
+        let credential = crate::oauth::credential_for(&self.api_base)?;
+        let template = match credential.as_deref() {
+            Some(credential) => crate::state::host_template(&self.api_base, credential)?,
+            None => None,
+        };
         Ok(template.map(|template| format!("https://{}", template.replace("{id}", id))))
     }
 
@@ -268,7 +285,11 @@ impl Connection {
         let Some(template) = host_template(record) else {
             return Ok(());
         };
-        crate::config::save_svm_host_template(&self.api_base, &template)
+        let credential = crate::oauth::credential_for(&self.api_base)?;
+        if let Some(credential) = credential.as_deref() {
+            crate::state::save_host_template(&self.api_base, credential, &template)?;
+        }
+        Ok(())
     }
 
     fn remember_records(&self, records: &[Value]) -> Result<()> {
@@ -276,8 +297,11 @@ impl Connection {
             .iter()
             .filter_map(host_template)
             .collect::<BTreeSet<_>>();
-        for template in templates {
-            crate::config::save_svm_host_template(&self.api_base, &template)?;
+        let credential = crate::oauth::credential_for(&self.api_base)?;
+        if let Some(credential) = credential.as_deref() {
+            for template in templates {
+                crate::state::save_host_template(&self.api_base, credential, &template)?;
+            }
         }
         Ok(())
     }
@@ -310,7 +334,15 @@ impl Connection {
         if !retryable {
             return Err(crate::auth::svm_not_found(&self.svm));
         }
-        crate::config::clear_svm_name(&self.api_base, self.project.as_deref(), &self.svm)?;
+        let credential = crate::oauth::credential_for(&self.api_base)?;
+        if let Some(credential) = credential.as_deref() {
+            crate::state::clear_svm_name(
+                &self.api_base,
+                credential,
+                self.project.as_deref(),
+                &self.svm,
+            )?;
+        }
         let fresh = self.fresh_target_for_name()?;
         self.target.replace(Some(fresh.clone()));
         let response = self.send_request(&fresh, &method, path, &body, accept_json)?;

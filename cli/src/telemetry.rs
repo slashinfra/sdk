@@ -3,7 +3,7 @@
 use crate::{
     Result,
     commands::TelemetryCommand,
-    config::{Config, read_config, write_config},
+    config::{read_config, update_config},
     environment::environment,
     json::write_json,
     timing::Client,
@@ -78,9 +78,10 @@ pub(super) fn state() -> Result<State> {
 pub(super) fn show_notice() -> Result<()> {
     eprintln!("{NOTICE}");
     eprintln!("{DETAILS}");
-    let mut config = read_config()?;
-    config.telemetry_notice = true;
-    write_config(&config)
+    update_config(|config| {
+        config.telemetry_notice = true;
+        Ok(())
+    })
 }
 
 /// `si telemetry status`, `on` and `off`.
@@ -100,16 +101,18 @@ pub(super) fn run(command: &TelemetryCommand, as_json: bool) -> Result<u8> {
             }
         }
         TelemetryCommand::On => {
-            let mut config = read_config()?;
-            config.telemetry = Some(true);
-            write_config(&config)?;
+            update_config(|config| {
+                config.telemetry = Some(true);
+                Ok(())
+            })?;
             println!("Telemetry is on.");
         }
         TelemetryCommand::Off => {
-            let mut config = read_config()?;
-            config.telemetry = Some(false);
-            config.telemetry_id.clear();
-            write_config(&config)?;
+            update_config(|config| {
+                config.telemetry = Some(false);
+                config.telemetry_id.clear();
+                Ok(())
+            })?;
             println!("Telemetry is off.");
         }
     }
@@ -135,10 +138,7 @@ pub(super) fn event(
     if !state.enabled {
         return None;
     }
-    let Ok(mut config) = read_config() else {
-        return None;
-    };
-    let Ok(distinct_id) = install_id(&mut config) else {
+    let Ok(distinct_id) = install_id() else {
         return None;
     };
     let mut properties = platform_properties();
@@ -196,14 +196,15 @@ pub(super) fn platform_properties() -> Map<String, Value> {
 }
 
 /// The install id of the config, created and stored on the first event.
-pub(super) fn install_id(config: &mut Config) -> Result<String> {
-    if !config.telemetry_id.is_empty() {
-        return Ok(config.telemetry_id.clone());
-    }
-    let id = uuid_v4()?;
-    config.telemetry_id.clone_from(&id);
-    write_config(config)?;
-    Ok(id)
+fn install_id() -> Result<String> {
+    update_config(|config| {
+        if !config.telemetry_id.is_empty() {
+            return Ok(config.telemetry_id.clone());
+        }
+        let id = uuid_v4()?;
+        config.telemetry_id.clone_from(&id);
+        Ok(id)
+    })
 }
 
 fn endpoint() -> Result<String> {

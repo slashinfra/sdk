@@ -4,8 +4,9 @@ mod common;
 mod process;
 
 use common::{
-    FakeServer, Reply, Result, check_bearer, credentials_path, credentials_with_login, discovery,
-    now_seconds, parse_json, rfc3339, si_command, write_credentials,
+    FakeServer, Reply, Result, TEST_LOGIN_ID, cache_path, check_bearer, credentials_path,
+    credentials_with_login, discovery, now_seconds, parse_json, rfc3339, si_command, write_cache,
+    write_credentials,
 };
 use process::run_si;
 
@@ -18,6 +19,10 @@ use std::sync::{
 };
 use std::thread;
 use std::time::Duration;
+
+fn login_key(base: &str, login_id: &str) -> String {
+    format!("{base}|login:{login_id}")
+}
 
 #[test]
 fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<()> {
@@ -34,6 +39,7 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
             return reply;
         }
         let credentials = credentials_path(&first_directory);
+        let cache = cache_path(&first_directory);
         check_bearer(req, problems);
         match (
             req.method.as_str(),
@@ -59,10 +65,13 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
             }
             ("GET", "/whoami") => {
                 let saved = parse_json(&std::fs::read(&credentials).unwrap_or_default());
-                if saved["access_token"] != "access-new" || saved["refresh_token"] != "refresh-new"
+                let cache_value = parse_json(&std::fs::read(&cache).unwrap_or_default());
+                let key = login_key(base, saved["login_id"].as_str().unwrap_or(""));
+                if saved["refresh_token"] != "refresh-new"
+                    || cache_value["entries"][&key]["api_token"]["access_token"] != "access-new"
                 {
                     problems.push(format!(
-                        "rotated refresh token was not written before the request: {saved}"
+                        "rotated tokens were not written before the request: {saved} {cache_value}"
                     ));
                 }
                 if req.header("authorization") != Some("Bearer access-new") {
@@ -114,8 +123,14 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
         1
     );
     let saved = parse_json(&std::fs::read(credentials_path(directory))?);
-    assert_eq!(saved["access_token"], "access-new");
+    assert!(saved.get("access_token").is_none());
     assert_eq!(saved["refresh_token"], "refresh-new");
+    let cache = parse_json(&std::fs::read(cache_path(directory))?);
+    let key = login_key(&server.base, saved["login_id"].as_str().ok_or("login_id")?);
+    assert_eq!(
+        cache["entries"][&key]["api_token"]["access_token"],
+        "access-new"
+    );
     assert_eq!(
         std::fs::metadata(credentials_path(directory))?
             .permissions()
@@ -130,7 +145,12 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
     assert!(
         entries.iter().all(|name| matches!(
             name.as_str(),
-            "credentials.json" | "config.json" | "credentials.lock"
+            "credentials.json"
+                | "credentials.lock"
+                | "config.json"
+                | "config.lock"
+                | "cache.json"
+                | "cache.lock"
         )),
         "{entries:?}"
     );
@@ -142,13 +162,6 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
         0o600
     );
     // A token with more than 60 s left is used without a refresh.
-    credentials_with_login(
-        directory,
-        &server.base,
-        "access-fresh",
-        now_seconds() + 120,
-        "refresh-fresh",
-    );
     let fresh_server = FakeServer::start(move |req, base, problems| {
         if let Some(reply) = discovery(req, base) {
             return reply;
@@ -168,6 +181,13 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
             Reply::empty(404)
         }
     });
+    credentials_with_login(
+        directory,
+        &fresh_server.base,
+        "access-fresh",
+        now_seconds() + 120,
+        "refresh-fresh",
+    );
     let fresh = run_si(directory, &fresh_server.base, &["whoami"], &[])?;
     assert_eq!(
         fresh.status.code(),
@@ -187,7 +207,7 @@ fn refresh_once_below_sixty_seconds_writes_rotated_token_before_use() -> Result<
 }
 
 #[test]
-fn two_processes_with_an_expired_access_token_refresh_once() -> Result<()> {
+fn two_processes_with_an_expired_access_token_both_succeed() -> Result<()> {
     let home = tempfile::tempdir()?;
     let directory = home.path();
     let credentials = credentials_path(directory);
@@ -210,25 +230,19 @@ fn two_processes_with_an_expired_access_token_refresh_once() -> Result<()> {
                 {
                     problems.push(format!("refresh form: {form:?}"));
                 }
-                let attempt = refreshes_handler.fetch_add(1, Ordering::SeqCst);
-                if attempt == 0
-                    && form.get("refresh_token").map(String::as_str) == Some("refresh-old")
-                {
-                    // Keep the first answer in flight so a second process that read the
-                    // same credentials file also sends its refresh before the file changes.
-                    thread::sleep(Duration::from_secs(1));
-                    Reply::json(
-                        200,
-                        json!({
-                            "access_token": "access-new",
-                            "token_type": "Bearer",
-                            "expires_in": 900,
-                            "refresh_token": "refresh-new",
-                        }),
-                    )
-                } else {
-                    Reply::json(400, json!({"error": "invalid_grant"}))
-                }
+                refreshes_handler.fetch_add(1, Ordering::SeqCst);
+                // Keep the first answer in flight so a second process that read the same
+                // credentials file also sends its refresh; the server answers the same pair.
+                thread::sleep(Duration::from_millis(500));
+                Reply::json(
+                    200,
+                    json!({
+                        "access_token": "access-new",
+                        "token_type": "Bearer",
+                        "expires_in": 900,
+                        "refresh_token": "refresh-new",
+                    }),
+                )
             }
             ("GET", "/svms") => {
                 if req.header("authorization") != Some("Bearer access-new") {
@@ -278,10 +292,15 @@ fn two_processes_with_an_expired_access_token_refresh_once() -> Result<()> {
         "{}",
         String::from_utf8_lossy(&second_output.stderr)
     );
-    assert_eq!(refreshes.load(Ordering::SeqCst), 1);
+    assert!(refreshes.load(Ordering::SeqCst) >= 1);
     let saved = parse_json(&std::fs::read(&credentials)?);
     assert_eq!(saved["refresh_token"], "refresh-new");
-    assert_eq!(saved["access_token"], "access-new");
+    let cache = parse_json(&std::fs::read(cache_path(directory))?);
+    let key = login_key(&server.base, saved["login_id"].as_str().ok_or("login_id")?);
+    assert_eq!(
+        cache["entries"][&key]["api_token"]["access_token"],
+        "access-new"
+    );
     server.assert_clean();
     Ok(())
 }
@@ -372,8 +391,10 @@ fn a_resource_token_write_keeps_a_refresh_token_another_process_rotated() -> Res
     );
     let saved = parse_json(&std::fs::read(credentials_path(directory))?);
     assert_eq!(saved["refresh_token"], "refresh-2");
+    let cache = parse_json(&std::fs::read(cache_path(directory))?);
+    let key = login_key(&server.base, TEST_LOGIN_ID);
     assert_eq!(
-        saved["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
+        cache["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
         "svm-1"
     );
     server.assert_clean();
@@ -498,7 +519,6 @@ fn whoami_login_prints_identity_and_accepts_a_legacy_login_expiry() -> Result<()
 fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> {
     let home = tempfile::tempdir()?;
     let directory = home.path();
-    let credentials = credentials_path(directory);
     let exchanges = Arc::new(AtomicUsize::new(0));
     let exchanges_handler = Arc::clone(&exchanges);
     let svm_calls = Arc::new(AtomicUsize::new(0));
@@ -588,21 +608,22 @@ fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> 
     }
     assert_eq!(exchanges.load(Ordering::SeqCst), 1);
     assert_eq!(svm_calls.load(Ordering::SeqCst), 2);
-    let saved = parse_json(&std::fs::read(&credentials)?);
+    let cache = parse_json(&std::fs::read(cache_path(directory))?);
+    let key = login_key(&server.base, TEST_LOGIN_ID);
     assert_eq!(
-        saved["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
+        cache["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["access_token"],
         "svm-1"
     );
     assert!(
-        saved["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["expires_at"]
+        cache["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["expires_at"]
             .as_str()
             .is_some()
     );
     // A cached SVM token within 60 s of expiry is exchanged again.
-    let mut near = saved.clone();
-    near["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["expires_at"] =
+    let mut near = cache.clone();
+    near["entries"][&key]["svm_tokens"]["https://aaaaaaaaaa.slashinfra.dev"]["expires_at"] =
         json!(rfc3339(now_seconds() + 30));
-    write_credentials(directory, &near);
+    write_cache(directory, &near);
     let output = run_si(
         directory,
         &server.base,

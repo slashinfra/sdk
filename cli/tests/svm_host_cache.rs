@@ -4,11 +4,12 @@ mod common;
 mod process;
 
 use common::{
-    FakeServer, Reply, Result, discovery, now_seconds, parse_json, rfc3339, write_credentials,
+    FakeServer, Reply, Result, cache_path, discovery, now_seconds, parse_json, rfc3339, write_cache,
 };
 use process::run_si;
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
 
 const KEY: &str = "si_key_abcdefghijklmnopqrst.secret-value";
@@ -29,13 +30,30 @@ fn write_config(directory: &std::path::Path, config: &Value) -> Result<()> {
     Ok(())
 }
 
-fn config_with_template(api_base: &str, template: &str) -> Value {
-    let mut config = json!({ "api_url": api_base });
-    config["svm_host_template"] = Value::Object(serde_json::Map::from_iter([(
-        api_base.into(),
-        json!(template),
-    )]));
-    config
+fn key_hash() -> String {
+    let digest = Sha256::digest(b"key_abcdefghijklmnopqrst");
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        for nibble in [byte >> 4, byte & 0x0f] {
+            hex.push(char::from_digit(u32::from(nibble), 16).unwrap_or('0'));
+        }
+    }
+    hex
+}
+
+fn entry_key(base: &str) -> String {
+    format!("{base}|key:{}", key_hash())
+}
+
+fn write_cache_entry(directory: &std::path::Path, base: &str, entry: Value) {
+    let mut entries = serde_json::Map::new();
+    entries.insert(entry_key(base), entry);
+    write_cache(directory, &json!({"entries": entries}));
+}
+
+fn read_cache_entry(directory: &std::path::Path, base: &str) -> Result<Value> {
+    let cache = parse_json(&std::fs::read(cache_path(directory))?);
+    Ok(cache["entries"][entry_key(base)].clone())
 }
 
 fn token_reply(req: &common::Request, problems: &mut Vec<String>) -> Reply {
@@ -99,10 +117,12 @@ fn exec_with_a_saved_template_makes_no_control_lookup_and_timing_is_local() -> R
             }
         }
     });
-    write_config(
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
         directory,
-        &config_with_template(&server.base, "{id}.slashinfra.dev"),
-    )?;
+        &server.base,
+        json!({"host_template": "{id}.slashinfra.dev"}),
+    );
     let output = run_si(
         directory,
         &server.base,
@@ -175,27 +195,30 @@ fn cached_disk_token_and_template_resolution_emit_cached_and_local_timing() -> R
             Reply::empty(404)
         }
     });
-    write_credentials(
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
         directory,
-        &json!({
-            "issuer": server.base,
+        &server.base,
+        json!({
+            "api_token": {"access_token": "key-token", "expires_at": rfc3339(now_seconds() + 600)},
             "svm_tokens": {
                 "https://aaaaaaaaaa.slashinfra.dev": {
                     "access_token": "cached-svm-token",
                     "expires_at": rfc3339(now_seconds() + 600),
                 }
             },
+            "host_template": "{id}.slashinfra.dev",
         }),
     );
-    write_config(
-        directory,
-        &config_with_template(&server.base, "{id}.slashinfra.dev"),
-    )?;
     let output = run_si(
         directory,
         &server.base,
         &["exec", "aaaaaaaaaa", "--", "true"],
-        &[("SI_TEST_SVM_ORIGIN", &server.base), ("SI_TIMING", "1")],
+        &[
+            ("SI_API_KEY", KEY),
+            ("SI_TEST_SVM_ORIGIN", &server.base),
+            ("SI_TIMING", "1"),
+        ],
     )?;
     assert_eq!(
         output.status.code(),
@@ -280,11 +303,8 @@ fn first_exec_without_a_template_looks_up_once_and_saves_the_template() -> Resul
         .map(|request| (request.method, request.path))
         .collect();
     assert_eq!(servers, vec![("GET".into(), "/svms/aaaaaaaaaa".into())]);
-    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
-    assert_eq!(
-        config["svm_host_template"][server.base.as_str()],
-        "{id}.slashinfra.dev"
-    );
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["host_template"], "{id}.slashinfra.dev");
     let second = run_si(
         directory,
         &server.base,
@@ -344,13 +364,15 @@ fn cached_name_re_resolves_after_svm_not_found_and_retries_with_the_new_id() -> 
             }
         }
     });
-    let name_key = format!("{}||web", server.base);
-    let mut config = config_with_template(&server.base, "{id}.slashinfra.dev");
-    config["svm_names"] = Value::Object(serde_json::Map::from_iter([(
-        name_key.clone(),
-        json!("aaaaaaaaaa"),
-    )]));
-    write_config(directory, &config)?;
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        directory,
+        &server.base,
+        json!({
+            "host_template": "{id}.slashinfra.dev",
+            "names": {"|web": {"id": "aaaaaaaaaa", "saved_at": rfc3339(now_seconds())}},
+        }),
+    );
     let output = run_si(
         directory,
         &server.base,
@@ -390,8 +412,8 @@ fn cached_name_re_resolves_after_svm_not_found_and_retries_with_the_new_id() -> 
             .count(),
         2
     );
-    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
-    assert_eq!(config["svm_names"][name_key.as_str()], "bbbbbbbbbb");
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["names"]["|web"]["id"], "bbbbbbbbbb");
     server.assert_clean();
     Ok(())
 }
@@ -435,13 +457,15 @@ fn retry_after_svm_not_found_resends_a_request_body() -> Result<()> {
             }
         }
     });
-    let name_key = format!("{}||web", server.base);
-    let mut config = config_with_template(&server.base, "{id}.slashinfra.dev");
-    config["svm_names"] = Value::Object(serde_json::Map::from_iter([(
-        name_key,
-        json!("aaaaaaaaaa"),
-    )]));
-    write_config(directory, &config)?;
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        directory,
+        &server.base,
+        json!({
+            "host_template": "{id}.slashinfra.dev",
+            "names": {"|web": {"id": "aaaaaaaaaa", "saved_at": rfc3339(now_seconds())}},
+        }),
+    );
     let output = run_si(
         directory,
         &server.base,
@@ -504,18 +528,15 @@ fn ls_saves_the_host_template_and_does_not_rewrite_an_unchanged_config() -> Resu
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
-    assert_eq!(
-        config["svm_host_template"][server.base.as_str()],
-        "{id}-dev.slashinfra.dev"
-    );
-    let inode = std::fs::metadata(directory.join("config.json"))?.ino();
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["host_template"], "{id}-dev.slashinfra.dev");
+    let inode = std::fs::metadata(cache_path(directory))?.ino();
     let second = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
     assert_eq!(second.status.code(), Some(0));
     assert_eq!(
-        std::fs::metadata(directory.join("config.json"))?.ino(),
+        std::fs::metadata(cache_path(directory))?.ino(),
         inode,
-        "an unchanged template must not rewrite config.json"
+        "an unchanged template must not rewrite cache.json"
     );
     server.assert_clean();
     Ok(())
@@ -554,13 +575,13 @@ fn records_whose_host_does_not_start_with_the_id_skip_the_template() -> Result<(
     });
     let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
     assert_eq!(output.status.code(), Some(0));
-    let config = std::fs::read(directory.join("config.json"))
-        .map_or(Value::Null, |bytes| parse_json(&bytes));
+    let cache =
+        std::fs::read(cache_path(directory)).map_or(Value::Null, |bytes| parse_json(&bytes));
     assert!(
-        config["svm_host_template"]
-            .get(server.base.as_str())
+        cache["entries"][entry_key(&server.base)]
+            .get("host_template")
             .is_none(),
-        "{config}"
+        "{cache}"
     );
     server.assert_clean();
     Ok(())
@@ -604,11 +625,8 @@ fn create_and_fork_answers_save_the_template() -> Result<()> {
             String::from_utf8_lossy(&output.stderr)
         );
     }
-    let config = parse_json(&std::fs::read(directory.join("config.json"))?);
-    assert_eq!(
-        config["svm_host_template"][server.base.as_str()],
-        "{id}.slashinfra.dev"
-    );
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["host_template"], "{id}.slashinfra.dev");
     server.assert_clean();
     Ok(())
 }

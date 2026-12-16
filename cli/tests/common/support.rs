@@ -278,6 +278,25 @@ pub(crate) fn credentials_path(directory: &Path) -> PathBuf {
     directory.join("credentials.json")
 }
 
+pub(crate) const TEST_LOGIN_ID: &str = "0123456789abcdef0123456789abcdef";
+
+pub(crate) fn cache_path(directory: &Path) -> PathBuf {
+    directory.join("cache.json")
+}
+
+pub(crate) fn write_cache(directory: &Path, value: &Value) {
+    let path = cache_path(directory);
+    std::fs::create_dir_all(directory).expect("create config dir");
+    let mut file = std::fs::File::create(&path).expect("create cache");
+    file.write_all(
+        serde_json::to_string_pretty(value)
+            .expect("json")
+            .as_bytes(),
+    )
+    .expect("write cache");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("mode");
+}
+
 pub(crate) fn credentials_with_login(
     directory: &Path,
     base: &str,
@@ -289,14 +308,25 @@ pub(crate) fn credentials_with_login(
         "issuer": base,
         "token_endpoint": format!("{base}/oauth2/token"),
         "revocation_endpoint": format!("{base}/oauth2/revoke"),
-        "access_token": access_token,
-        "access_expires_at": rfc3339(access_expires_at),
+        "api_url": base,
+        "login_id": TEST_LOGIN_ID,
         "refresh_token": refresh_token,
         "email": "ana@example.com",
         "org": "acme",
         "role": "owner",
     });
     write_credentials(directory, &value);
+    let mut entries = serde_json::Map::new();
+    entries.insert(
+        format!("{base}|login:{TEST_LOGIN_ID}"),
+        json!({
+            "api_token": {
+                "access_token": access_token,
+                "expires_at": rfc3339(access_expires_at),
+            }
+        }),
+    );
+    write_cache(directory, &json!({"entries": entries}));
     value
 }
 

@@ -4,8 +4,8 @@ mod common;
 mod process;
 
 use common::{
-    FakeServer, Reply, Result, check_bearer, credentials_path, discovery, now_seconds, parse_json,
-    rfc3339, si_command, write_credentials,
+    FakeServer, Reply, Result, cache_path, check_bearer, credentials_path, discovery, now_seconds,
+    parse_json, rfc3339, si_command, write_credentials,
 };
 use process::{run_in_pty, run_si};
 
@@ -150,12 +150,21 @@ fn discovery_interactive_login_with_approval_and_private_credentials() -> Result
         saved["revocation_endpoint"],
         format!("{}/oauth2/revoke", server.base)
     );
-    assert_eq!(saved["access_token"], "access-1");
+    assert_eq!(saved["api_url"], server.base);
+    let login_id = saved["login_id"].as_str().ok_or("login_id")?;
+    assert_eq!(login_id.len(), 32);
+    assert!(login_id.chars().all(|c| c.is_ascii_hexdigit()));
+    assert!(saved.get("access_token").is_none());
     assert_eq!(saved["refresh_token"], "refresh-1");
     assert_eq!(saved["email"], "ana@example.com");
     assert_eq!(saved["org"], "acme");
     assert_eq!(saved["role"], "owner");
     assert!(saved.get("pending").is_none());
+    let cache = parse_json(&std::fs::read(cache_path(&directory))?);
+    assert_eq!(
+        cache["entries"][format!("{}|login:{login_id}", server.base)]["api_token"]["access_token"],
+        "access-1"
+    );
     // The old config key is gone from the config file.
     let config: Value = serde_json::from_slice(&std::fs::read(directory.join("config.json"))?)?;
     assert!(config.get("key").is_none());
@@ -334,7 +343,12 @@ fn agent_login_handoff_pending_still_waiting_and_approved() -> Result<()> {
             );
         }
         let saved = parse_json(&std::fs::read(&credentials)?);
-        assert_eq!(saved["access_token"], "access-1");
+        let login_id = saved["login_id"].as_str().ok_or("login_id")?;
+        let cache = parse_json(&std::fs::read(cache_path(directory))?);
+        assert_eq!(
+            cache["entries"][format!("{}|login:{login_id}", server.base)]["api_token"]["access_token"],
+            "access-1"
+        );
         assert_eq!(saved["refresh_token"], "refresh-1");
         assert!(saved.get("pending").is_none());
         assert_eq!(saved["email"], "ana@example.com");
