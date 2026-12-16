@@ -1,5 +1,27 @@
 # CLI changelog
 
+## [0.5.0](https://github.com/slashinfra/sdk/compare/cli-v0.4.0...cli-v0.5.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** a login ends only after 30 days without use ([d3062f6](https://github.com/slashinfra/sdk/commit/d3062f66b91ca28b5100b5fd299bb97f995e8fde))
+* **cli:** SI_TIMING phase timing and SI_DIAG ([275e978](https://github.com/slashinfra/sdk/commit/275e97866ecbe09c3f1c8355e13f86c984a495e9))
+
+
+### Bug Fixes
+
+* **cli:** serialize credential refresh across processes ([a596d11](https://github.com/slashinfra/sdk/commit/a596d1108ab310a941822ceb4ad6bf6fffe56f1b))
+
+
+### Performance Improvements
+
+* **cli:** resolve a machine's host without a control call ([38a4b58](https://github.com/slashinfra/sdk/commit/38a4b5851de1712b7d87f8c3ed2b5af0b1ef8108))
+* **cli:** reuse API-key tokens across commands ([5bc3e8a](https://github.com/slashinfra/sdk/commit/5bc3e8a89eddb04193cd2d41f34e17c5e11bccd5))
+* **cli:** send telemetry from the background job, never on exit ([f404f14](https://github.com/slashinfra/sdk/commit/f404f148d6b1e4ebfcad96b605984182966d6b23))
+* **cli:** si shell opens one connection ([bd5663b](https://github.com/slashinfra/sdk/commit/bd5663bc1cae3043f4b45667394e28aa8c714edb))
+* **cli:** start si shell with one fewer round trip ([63d0960](https://github.com/slashinfra/sdk/commit/63d096053fc094cfac1536b337d594ac509d0aa8))
+
 ## 0.4.0
 
 First public release.
