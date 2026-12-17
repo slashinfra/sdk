@@ -183,6 +183,7 @@ def svm_payload(**overrides: object) -> dict[str, object]:
         "generation": 1,
         "github": None,
         "guest_vcpus": 1,
+        "host": "6f1c0f0e8a.slashinfra.dev",
         "id": "6f1c0f0e8a",
         "image": "default",
         "inbox": {"allowed_senders": None, "enabled": False},
@@ -206,6 +207,7 @@ def svm_payload(**overrides: object) -> dict[str, object]:
 def svm_created_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "id": "6f1c0f0e8a",
+        "host": "6f1c0f0e8a.slashinfra.dev",
         "project": "proj_6f1c0f0e8a",
         "labels": {},
         "generation": 1,

@@ -144,6 +144,38 @@ class AgentSessionList(BaseModel):
     ]
 
 
+class Kind1(StrEnum):
+    person = "person"
+    key = "key"
+    svm = "svm"
+    node = "node"
+    system = "system"
+
+
+class AuditActor(BaseModel):
+    actor: Annotated[
+        str,
+        Field(
+            description="The actor string of the audit rows: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`.",
+            examples=["user:8Xk2mQ4pLd"],
+        ),
+    ]
+    kind: Kind1
+    name: Annotated[
+        str | None,
+        Field(description="The display name of the actor, or `null` when nothing is known.", examples=["Ada Byron"]),
+    ]
+
+
+class AuditActors(BaseModel):
+    actors: Annotated[
+        list[AuditActor],
+        Field(
+            description="Every actor of the organization’s audit rows, sorted by kind and then by name, at most 200."
+        ),
+    ]
+
+
 class AuditEntry(BaseModel):
     action: Annotated[
         str,
@@ -164,6 +196,13 @@ class AuditEntry(BaseModel):
         Field(
             description="Who made the change: `user:<id>` for a session, `key:<id>` for an API key, `svm:<id>` for an SVM acting with its own credential, `node:<name>` for a node, or `operator`.",
             examples=["user:8Xk2mQ4pLd", "key:6f1c0f0e8a", "svm:6f1c0f0e8a"],
+        ),
+    ]
+    actor_name: Annotated[
+        str | None,
+        Field(
+            description="The display name of the actor: a person’s name, else the email; a key’s name; an SVM’s name, else its label; the node name; `SlashInfra` for `operator` and `system`; `null` when nothing is known.",
+            examples=["Ada Byron", "deploy-key", "SlashInfra"],
         ),
     ]
     at_ms: Annotated[
@@ -187,6 +226,16 @@ class AuditEntry(BaseModel):
     target: Annotated[
         str, Field(description="The row that changed, as `<resource>:<id>`.", examples=["project:proj_6f1c0f0e8a"])
     ]
+    target_exists: Annotated[
+        bool, Field(description="True when the target row still exists; false after its delete.", examples=[True])
+    ]
+    target_name: Annotated[
+        str | None,
+        Field(
+            description="The display name of the target from its live row, else from its details when it is gone; `<n> SVMs` for a command of several SVMs; `null` when nothing is known.",
+            examples=["staging", "SlashInfra"],
+        ),
+    ]
 
 
 class AuditPage(BaseModel):
@@ -202,6 +251,184 @@ class AuditPage(BaseModel):
             description="The opaque cursor of the next page, or `null` on the last page; send it back as `cursor`.",
             examples=["MTc2NzIyNTYwMDAwMCw2ZjFjMGYwZThh"],
         ),
+    ]
+
+
+class CommandExecResult(BaseModel):
+    exit_code: Annotated[
+        int, Field(description="The exit code of the script; 124 when it hit its time limit.", examples=[0])
+    ]
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    stderr: Annotated[
+        str, Field(description="The standard error, the end kept within the request stream limit.", examples=[""])
+    ]
+    stdout: Annotated[
+        str, Field(description="The standard output, the end kept within the request stream limit.", examples=["Linux"])
+    ]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+    timed_out: Annotated[bool, Field(description="True when the script hit its time limit.", examples=[False])]
+    truncated: Annotated[bool, Field(description="True when either stream was cut at the limit.", examples=[False])]
+
+
+class CommandFailure(BaseModel):
+    error: Annotated[str, Field(description="The catalog code of the failure.", examples=["svm_not_found"])]
+    id: Annotated[
+        str | None,
+        Field(
+            description="The id of the SVM, or `null` when no SVM of the caller has the reference.",
+            examples=["6f1c0f0e8a"],
+        ),
+    ]
+    message: Annotated[
+        str, Field(description="The catalog message of the failure.", examples=["This SVM does not exist."])
+    ]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+
+
+class Encoding(StrEnum):
+    utf8 = "utf8"
+    base64 = "base64"
+
+
+class CommandReadFileResult(BaseModel):
+    content: Annotated[
+        str, Field(description="The file content: UTF-8 text, or base64 when the bytes are not valid UTF-8.")
+    ]
+    encoding: Encoding
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    path: Annotated[str, Field(description="The absolute path of the file.", examples=["/home/user/out/report.txt"])]
+    size: Annotated[int, Field(description="The whole size of the file in bytes.", examples=[5])]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+    truncated: Annotated[bool, Field(description="True when the file is larger than 512 KiB.", examples=[False])]
+
+
+class CommandStartJobResult(BaseModel):
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    job: Annotated[int, Field(description="The job number of the SVM.", examples=[1])]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+
+
+class CommandStartJobsResults(BaseModel):
+    results: Annotated[
+        list[CommandStartJobResult | CommandFailure],
+        Field(description="One entry per SVM, in the order of the request."),
+    ]
+
+
+class CommandStopJobResult(BaseModel):
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    job: Annotated[int, Field(description="The job number of the SVM.", examples=[1])]
+    stopped: Annotated[Literal[True], Field(description="Always true: the job was told to stop.")]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+
+
+class Job(BaseModel):
+    job: Annotated[int, Field(description="The job number that `POST /jobs` returned.", examples=[1], ge=1)]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"], min_length=1)]
+
+
+class CommandStopJobs(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    jobs: Annotated[
+        list[Job],
+        Field(
+            description="The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.",
+            examples=[[{"job": 1, "svm": "build-1"}]],
+            max_length=100,
+            min_length=1,
+        ),
+    ]
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+
+
+class CommandStopJobsResults(BaseModel):
+    results: Annotated[
+        list[CommandStopJobResult | CommandFailure],
+        Field(description="One entry per job, in the order of the request."),
+    ]
+
+
+class State1(StrEnum):
+    running = "running"
+    exited = "exited"
+    killed = "killed"
+
+
+class CommandWaitJobResult(BaseModel):
+    exit_code: Annotated[
+        int | None, Field(description="The exit code when the job ended, or `null` while it runs.", examples=[0])
+    ]
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    job: Annotated[int, Field(description="The job number of the SVM.", examples=[1])]
+    log: Annotated[
+        str,
+        Field(
+            description="The end of the job's log, up to 64 KiB, less when one SVM has many jobs in the request.",
+            examples=["done\n"],
+        ),
+    ]
+    state: State1
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+    truncated: Annotated[bool, Field(description="True when the log was cut at the limit.", examples=[False])]
+
+
+class CommandWaitJobs(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    jobs: Annotated[
+        list[Job],
+        Field(
+            description="The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.",
+            examples=[[{"job": 1, "svm": "build-1"}]],
+            max_length=100,
+            min_length=1,
+        ),
+    ]
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+    timeout_s: Annotated[
+        int | None,
+        Field(
+            description="How long the wait may last, in seconds: 0 to 25, 25 by default; 0 answers the current state at once.",
+            examples=[25],
+            ge=0,
+            le=25,
+        ),
+    ] = None
+
+
+class CommandWaitJobsResults(BaseModel):
+    results: Annotated[
+        list[CommandWaitJobResult | CommandFailure],
+        Field(description="One entry per job, in the order of the request."),
+    ]
+
+
+class CommandWriteFileResult(BaseModel):
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    path: Annotated[str, Field(description="The absolute path of the file.", examples=["/home/user/out/report.txt"])]
+    size: Annotated[int, Field(description="The number of bytes written.", examples=[5])]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+
+
+class CommandWriteFilesResults(BaseModel):
+    results: Annotated[
+        list[CommandWriteFileResult | CommandFailure],
+        Field(description="One entry per SVM, in the order of the request."),
     ]
 
 
@@ -496,6 +723,7 @@ class ErrorCode(StrEnum):
     exec_skipped = "exec_skipped"
     exec_timeout = "exec_timeout"
     file_read_failed = "file_read_failed"
+    file_write_failed = "file_write_failed"
     forbidden = "forbidden"
     forbidden_permission = "forbidden_permission"
     generation_mismatch = "generation_mismatch"
@@ -552,10 +780,12 @@ class ErrorCode(StrEnum):
     invalid_value = "invalid_value"
     invalid_webhook = "invalid_webhook"
     is_a_directory = "is_a_directory"
+    job_not_found = "job_not_found"
     key_exists = "key_exists"
     key_not_found = "key_not_found"
     mailbox_full = "mailbox_full"
     main_branch = "main_branch"
+    mcp_connection_not_found = "mcp_connection_not_found"
     message_not_found = "message_not_found"
     method_not_allowed = "method_not_allowed"
     name_not_found = "name_not_found"
@@ -656,6 +886,64 @@ class InboxSet(BaseModel):
     webhook_url: Annotated[str | None, Field(description="The HTTPS URL of the webhook.")] = None
 
 
+class Access(StrEnum):
+    read = "read"
+    full = "full"
+
+
+class Project(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class McpConnection(BaseModel):
+    access: Access
+    client_host: Annotated[str, Field(description="The host of the client id URL.", examples=["claude.ai"])]
+    client_id: Annotated[
+        str,
+        Field(
+            description="The client id URL of the discovered OAuth client.",
+            examples=["https://claude.ai/oauth/claude-code-client-metadata"],
+        ),
+    ]
+    client_name: Annotated[
+        str, Field(description="The name of the client from its metadata document.", examples=["Claude Code"])
+    ]
+    created_ms: Annotated[
+        int, Field(description="When the connection was created, in milliseconds since the Unix epoch.")
+    ]
+    id: Annotated[str, Field(description="The MCP connection id, `mcp_` and ten symbols.", examples=["mcp_6f1c0f0e8a"])]
+    last_used_ms: Annotated[
+        int | None,
+        Field(
+            description="When an MCP request last used the connection, in milliseconds since the Unix epoch, or `null` for never."
+        ),
+    ]
+    projects: Annotated[
+        Literal["*"] | list[Project],
+        Field(
+            description="The project ids that the connection may name, or `*` for the whole organization.",
+            examples=[["proj_6f1c0f0e8a"]],
+        ),
+    ]
+
+
+class McpConnectionSave(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    access: Access
+    client_id: Annotated[
+        str, Field(description="The client id URL of a stored client discovered by CIMD.", min_length=1)
+    ]
+    projects: Annotated[
+        Literal["*"] | list[Project],
+        Field(
+            description="The project ids that the connection may name, or `*` for the whole organization.",
+            examples=[["proj_6f1c0f0e8a"]],
+        ),
+    ]
+
+
 class Auth(BaseModel):
     dkim: Annotated[str | None, Field(description="The DKIM result, or null.")]
     dmarc: Annotated[str | None, Field(description="The DMARC result, or null.")]
@@ -729,14 +1017,14 @@ class MessageSummary(BaseModel):
     subject: Annotated[str | None, Field(description="The subject of the message, or null.")]
 
 
-class Access(StrEnum):
+class Access2(StrEnum):
     authenticated = "authenticated"
     public = "public"
 
 
 class Port(BaseModel):
     access: Annotated[
-        Access,
+        Access2,
         Field(
             description="`authenticated` accepts members and holders of the link; `public` accepts anyone.",
             examples=["authenticated"],
@@ -773,7 +1061,7 @@ class PortLink(BaseModel):
 
 class PortOpen(BaseModel):
     access: Annotated[
-        Access,
+        Access2,
         Field(
             description="The access to open the port with: `authenticated` accepts members and holders of the link, `public` accepts anyone, and any other value answers 400 `invalid_access`.",
             examples=["authenticated"],
@@ -982,7 +1270,7 @@ class SecretInjection3(BaseModel):
     ] = None
 
 
-class Project(BaseModel):
+class Project2(BaseModel):
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
     ]
@@ -1419,13 +1707,13 @@ class SleepSet(BaseModel):
     ]
 
 
-class Kind1(StrEnum):
+class Kind2(StrEnum):
     user = "user"
     fork = "fork"
     backup = "backup"
 
 
-class State1(StrEnum):
+class State2(StrEnum):
     creating = "creating"
     ready = "ready"
     failed = "failed"
@@ -1448,7 +1736,7 @@ class Snapshot(BaseModel):
         Field(description="The snapshot id: ten symbols of the same alphabet as an SVM id.", examples=["0zs0pshr3x"]),
     ]
     kind: Annotated[
-        Kind1,
+        Kind2,
         Field(
             description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, or `backup` for a schedule run; only `user` snapshots count against the plan quota.",
             examples=["user"],
@@ -1467,7 +1755,7 @@ class Snapshot(BaseModel):
     project: Annotated[str, Field(description="The id of the project of the snapshot.", examples=["proj_6f1c0f0e8a"])]
     source: Annotated[str | None, Field(description="The SVM that was snapshotted.", examples=["6f1c0f0e8a"])]
     state: Annotated[
-        State1,
+        State2,
         Field(
             description="`creating` while the node captures the disk, then `ready` with its sizes, or `failed`.",
             examples=["ready"],
@@ -1664,7 +1952,7 @@ class SecretInjection4(BaseModel):
     ]
 
 
-class State2(StrEnum):
+class State3(StrEnum):
     running = "running"
     paused = "paused"
     stopped = "stopped"
@@ -1738,6 +2026,13 @@ class Svm(BaseModel):
             examples=[1],
         ),
     ]
+    host: Annotated[
+        str,
+        Field(
+            description="The host name of the SVM. It never changes and is never given to another SVM.",
+            examples=["quiet-otter-k4m2.slashinfra.dev"],
+        ),
+    ]
     id: Annotated[
         str,
         Field(
@@ -1796,7 +2091,7 @@ class Svm(BaseModel):
         ),
     ]
     state: Annotated[
-        State2,
+        State3,
         Field(
             description="The reported runtime state: running, paused, stopped, or unknown when unavailable.",
             examples=["stopped"],
@@ -1819,8 +2114,8 @@ class Svm(BaseModel):
     url: Annotated[
         str,
         Field(
-            description="The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
-            examples=["https://6f1c0f0e8a.slashinfra.dev/bin/bash"],
+            description="The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
+            examples=["https://quiet-otter-k4m2.slashinfra.dev/bin/bash"],
         ),
     ]
 
@@ -1835,7 +2130,7 @@ class SvmActionResult(BaseModel):
     ]
     id: Annotated[str, Field(description="The SVM id.", examples=["6f1c0f0e8a"])]
     state: Annotated[
-        State2,
+        State3,
         Field(
             description="The state of the SVM after the action: `running` after `start`, `paused` after `pause`, and `stopped` after `stop` or after a `pause` of an SVM with no process, which sleeps on disk.",
             examples=["running"],
@@ -1998,6 +2293,13 @@ class SvmCreated(BaseModel):
             examples=[1],
         ),
     ]
+    host: Annotated[
+        str,
+        Field(
+            description="The host name of the SVM. It never changes and is never given to another SVM.",
+            examples=["quiet-otter-k4m2.slashinfra.dev"],
+        ),
+    ]
     id: Annotated[
         str,
         Field(
@@ -2024,8 +2326,8 @@ class SvmCreated(BaseModel):
     url: Annotated[
         str,
         Field(
-            description="The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`.",
-            examples=["https://6f1c0f0e8a.slashinfra.dev/bin/bash"],
+            description="The terminal URL of the SVM: `https://<host>/bin/bash`.",
+            examples=["https://quiet-otter-k4m2.slashinfra.dev/bin/bash"],
         ),
     ]
 
@@ -2041,6 +2343,10 @@ class SvmPage(BaseModel):
     svms: Annotated[
         list[Svm], Field(description="The SVMs of this page, newest first; a project with no SVM gets `[]`.")
     ]
+
+
+class SvmRef(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
 
 
 class SecretInjection6(BaseModel):
@@ -2304,6 +2610,13 @@ class SvmUpdated(BaseModel):
             examples=[1],
         ),
     ]
+    host: Annotated[
+        str,
+        Field(
+            description="The host name of the SVM. It never changes and is never given to another SVM.",
+            examples=["quiet-otter-k4m2.slashinfra.dev"],
+        ),
+    ]
     id: Annotated[
         str,
         Field(
@@ -2362,7 +2675,7 @@ class SvmUpdated(BaseModel):
         ),
     ]
     state: Annotated[
-        State2,
+        State3,
         Field(
             description="The reported runtime state: running, paused, stopped, or unknown when unavailable.",
             examples=["stopped"],
@@ -2385,8 +2698,8 @@ class SvmUpdated(BaseModel):
     url: Annotated[
         str,
         Field(
-            description="The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
-            examples=["https://6f1c0f0e8a.slashinfra.dev/bin/bash"],
+            description="The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
+            examples=["https://quiet-otter-k4m2.slashinfra.dev/bin/bash"],
         ),
     ]
 
@@ -2711,6 +3024,167 @@ class Whoami3(BaseModel):
 
 class Whoami(RootModel[Whoami1 | Whoami2 | Whoami3]):
     root: Whoami1 | Whoami2 | Whoami3
+
+
+class CommandExec(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    cwd: Annotated[
+        str | None,
+        Field(
+            description="The absolute working directory of the script; the home directory when omitted.",
+            examples=["/home/user"],
+        ),
+    ] = None
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(
+            description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            examples=[{"DEBUG": "1"}],
+        ),
+    ] = None
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+    script: Annotated[
+        str,
+        Field(
+            description="The shell script, 1 byte to 64 KiB, run by `/bin/bash -c` as the SVM user.",
+            examples=["echo hello"],
+            min_length=1,
+        ),
+    ]
+    svms: Annotated[
+        list[SvmRef],
+        Field(
+            description='The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: "svms"`.',
+            examples=[["build-1", "build-2"]],
+            max_length=100,
+            min_length=1,
+        ),
+    ]
+    timeout_s: Annotated[
+        int | None,
+        Field(
+            description="How long the script may run, in seconds: 1 to 30, 30 by default.", examples=[30], ge=1, le=30
+        ),
+    ] = None
+
+
+class CommandExecResults(BaseModel):
+    results: Annotated[
+        list[CommandExecResult | CommandFailure], Field(description="One entry per SVM, in the order of the request.")
+    ]
+
+
+class CommandReadFile(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    path: Annotated[
+        str,
+        Field(
+            description="The absolute path of the file in the SVM.",
+            examples=["/home/user/out/report.txt"],
+            min_length=1,
+        ),
+    ]
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+    svm: Annotated[
+        SvmRef, Field(description="An SVM reference: its id, its name in the project, its label or its host.")
+    ]
+
+
+class CommandStartJobs(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    cwd: Annotated[
+        str | None,
+        Field(
+            description="The absolute working directory of the script; the home directory when omitted.",
+            examples=["/home/user"],
+        ),
+    ] = None
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(
+            description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            examples=[{"DEBUG": "1"}],
+        ),
+    ] = None
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+    script: Annotated[
+        str,
+        Field(
+            description="The shell script, 1 byte to 64 KiB, run by `/bin/bash -c` as the SVM user.",
+            examples=["echo hello"],
+            min_length=1,
+        ),
+    ]
+    svms: Annotated[
+        list[SvmRef],
+        Field(
+            description='The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: "svms"`.',
+            examples=[["build-1", "build-2"]],
+            max_length=100,
+            min_length=1,
+        ),
+    ]
+
+
+class CommandWriteFiles(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    content: Annotated[
+        str,
+        Field(
+            description="The bytes of the file as text, at most 1 MiB as sent; with `base64` the string is decoded first."
+        ),
+    ]
+    encoding: Encoding | None = None
+    path: Annotated[
+        str,
+        Field(
+            description="The absolute path of the file in the SVM.",
+            examples=["/home/user/out/report.txt"],
+            min_length=1,
+        ),
+    ]
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+    svms: Annotated[
+        list[SvmRef],
+        Field(
+            description='The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: "svms"`.',
+            examples=[["build-1", "build-2"]],
+            max_length=100,
+            min_length=1,
+        ),
+    ]
 
 
 class Database(BaseModel):

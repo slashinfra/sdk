@@ -5,7 +5,7 @@ info:
   description: >
     Run programs, read and write files, and open a terminal on one SVM.
 
-    Each SVM has a host at `https://<id>.slashinfra.dev`. Send an API key with each
+    Each SVM has a host, such as `https://quiet-otter-k4m2.slashinfra.dev`. Send an API key with each
     request. The first request starts the SVM. A request also wakes an SVM that is
     stopped or paused.
 
@@ -13,7 +13,7 @@ info:
     state. `svms:exec` runs programs, writes files, forwards ports and opens a
     terminal.
 
-    A preview host is `https://<port>-<id>.slashinfra.dev`. It sends requests to the
+    A preview host has the port in front: `https://3000-quiet-otter-k4m2.slashinfra.dev`. It sends requests to the
     TCP port in the SVM. The app keeps its own `Authorization` header, so send the
     API key in `X-Si-Authorization`. A `closed` port accepts people and
     keys with `svms:read`, and the desktop (port 6080) needs `svms:exec`. An `authenticated` port also accepts an expiring preview link.
@@ -74,11 +74,11 @@ info:
     `Cache-Control: private` and `Referrer-Policy: no-referrer`.
 servers:
   - url: https://{id}.slashinfra.dev
-    description: An SVM host. Replace `id` with the SVM id.
+    description: An SVM host. Replace `id` with the first part of its host, or with the SVM id.
     variables:
       id:
-        default: 6f1c0f0e8a
-        description: 'The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`.'
+        default: quiet-otter-k4m2
+        description: 'The first part of the host of the SVM, or its id.'
   - url: https://{port}-{id}.slashinfra.dev
     description: A preview host. It sends every request to `port` in the SVM.
     variables:
@@ -86,8 +86,8 @@ servers:
         default: '8080'
         description: The TCP port in the SVM, from 1 to 65535.
       id:
-        default: 6f1c0f0e8a
-        description: 'The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`.'
+        default: quiet-otter-k4m2
+        description: 'The first part of the host of the SVM, or its id.'
 security:
   - apiKey: []
 tags:
@@ -353,7 +353,7 @@ paths:
           source: si cp :/var/log/jobs/3.log -
         - lang: bash
           label: curl
-          source: 'curl -sS "https://6f1c0f0e8a.slashinfra.dev/var/log/jobs/3.log" -H "Authorization: Bearer
+          source: 'curl -sS "https://quiet-otter-k4m2.slashinfra.dev/var/log/jobs/3.log" -H "Authorization: Bearer
             $SI_API_KEY"'
     put:
       operationId: uploadFile
@@ -469,7 +469,7 @@ paths:
           source: si cp notes.txt :notes.txt
         - lang: bash
           label: curl
-          source: 'curl -sS -T notes.txt "https://6f1c0f0e8a.slashinfra.dev/home/user/notes.txt" -H
+          source: 'curl -sS -T notes.txt "https://quiet-otter-k4m2.slashinfra.dev/home/user/notes.txt" -H
             "Authorization: Bearer $SI_API_KEY"'
     patch:
       operationId: writeAtOffset
@@ -552,7 +552,7 @@ paths:
       x-codeSamples:
         - lang: bash
           label: curl
-          source: 'curl -sS -X PATCH "https://6f1c0f0e8a.slashinfra.dev/var/log/jobs/3.log" -H "Authorization:
+          source: 'curl -sS -X PATCH "https://quiet-otter-k4m2.slashinfra.dev/var/log/jobs/3.log" -H "Authorization:
             Bearer $SI_API_KEY" -H "Content-Range: bytes 100-*/*" --data-binary @chunk'
     post:
       operationId: runProgram
@@ -764,11 +764,11 @@ paths:
           source: si exec -- ls -la /tmp
         - lang: bash
           label: curl
-          source: 'curl -sS -X POST "https://6f1c0f0e8a.slashinfra.dev/usr/bin/env?arg=ls&arg=-la&arg=/tmp" -H
+          source: 'curl -sS -X POST "https://quiet-otter-k4m2.slashinfra.dev/usr/bin/env?arg=ls&arg=-la&arg=/tmp" -H
             "Authorization: Bearer $SI_API_KEY"'
         - lang: bash
           label: curl (stream)
-          source: 'curl -sS -N -X POST "https://6f1c0f0e8a.slashinfra.dev/bin/bash" -H
+          source: 'curl -sS -N -X POST "https://quiet-otter-k4m2.slashinfra.dev/bin/bash" -H
             "Authorization: Bearer $SI_API_KEY" -H "Accept: text/event-stream" --data-binary
             "echo out; echo err >&2; sleep 2"'
   /bin/{program}:

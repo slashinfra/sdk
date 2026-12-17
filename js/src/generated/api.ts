@@ -24,6 +24,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/.well-known/oauth-protected-resource/mcp": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The OAuth protected-resource metadata of MCP
+     * @description RFC 9728 metadata of the MCP endpoint: its exact resource identifier, the authorization server that issues its access tokens, the accepted bearer methods, the MCP scopes and the docs home. Unauthenticated.
+     */
+    get: operations["auth.protectedResourceMcp"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/agent-sessions": {
     parameters: {
       query?: never;
@@ -76,6 +96,26 @@ export interface paths {
      * @description Returns the mutations of the organization, newest first, with the actor, action, target, time and client address of each. Filters combine with AND; each query parameter narrows the list.
      */
     get: operations["audit.list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit/actors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the actors of the audit log
+     * @description Returns every distinct actor of the organization’s audit rows, with its kind (a person, key, SVM, node or the platform) and its display name, sorted by kind and then by name, at most 200.
+     */
+    get: operations["audit.actors"];
     put?: never;
     post?: never;
     delete?: never;
@@ -259,6 +299,170 @@ export interface paths {
      */
     post: operations["databases.branches.rotatePassword"];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/exec": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Run a script in up to 100 SVMs
+     * @description Runs one shell script with `/bin/bash -c` as the SVM user in each of 1 to 100 SVMs and answers one result per SVM, in request order; one SVM failing never fails the request. Each stream keeps its end within `min(64 KiB, floor(1 MiB / (2 × the number of SVMs)))`, cut at a UTF-8 character, and `truncated` says when it was cut. A script that hits its time limit answers `exit_code: 124` and `timed_out: true` with the output so far. Audit writes one `svm.exec` row per request without the script or output.
+     */
+    post: operations["commands.exec"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/files/read": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Read a file of an SVM
+     * @description Reads at most 512 KiB from the start of one file of an SVM. `size` is the whole size of the file and `truncated` is true when it is larger; content is `utf8` when the bytes are valid UTF-8 and `base64` otherwise. A missing file answers 404 `not_found`, a directory 409 `is_a_directory`, a file that cannot be read 503 `file_read_failed`. Audit writes one `svm.file_read` row with the path.
+     */
+    post: operations["commands.readFile"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/files/write": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Write a file to up to 100 SVMs
+     * @description Writes one file to 1 to 100 SVMs, at most 8 writes at once, with `content` at most 1 MiB as sent and `content` size × the number of SVMs at most 16 MiB (413 `payload_too_large`). Parents are created, the file is written as a temporary file beside the target and moved, and an existing file keeps its mode; `content` is `utf8` by default or `base64`. Answers the path and bytes written per SVM, in request order. Audit writes one `svm.file_write` row with the path and without the content.
+     */
+    post: operations["commands.writeFiles"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start jobs in up to 100 SVMs
+     * @description Starts one shell script as a background job in each of 1 to 100 SVMs through `/usr/bin/job -q`, with the script as its standard input; the job outlives the request. Answers the job number per SVM, in request order, and one SVM failing never fails the request. Audit writes one `svm.job_start` row per request without the script or environment.
+     */
+    post: operations["commands.startJobs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/stop": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stop jobs in up to 100 SVMs
+     * @description Stops 1 to 100 jobs and every process they started through `/usr/bin/job kill`, in request order; a missing job answers `job_not_found` in its entry. Audit writes one `svm.job_stop` row per request.
+     */
+    post: operations["commands.stopJobs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/wait": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Wait for jobs in up to 100 SVMs
+     * @description Waits for 1 to 100 jobs until every job ended or `timeout_s` passed, at most 25 seconds and 25 by default; `timeout_s: 0` answers the current state at once. Each result carries the state (`running`, `exited` or `killed`), the exit code, and the end of the log within `min(64 KiB, floor((the node stdout limit − 16 KiB) × 3 / 4 / jobs of that SVM))`, cut at a UTF-8 character with `truncated`; a missing job answers `job_not_found`. Writes no audit row.
+     */
+    post: operations["commands.waitJobs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/mcp-connections": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the MCP connections
+     * @description Returns the MCP connections of the signed-in person in the active organization, newest first. A key, an SVM, a delegated token and an MCP connection are refused.
+     */
+    get: operations["mcpConnections.list"];
+    /**
+     * Save an MCP connection
+     * @description Creates or updates the signed-in person’s connection to a stored OAuth client discovered by CIMD, with read or full access and its project scope. The client must be a discovered CIMD client, else 404 `mcp_connection_not_found`; an unknown project answers 404 `project_not_found`.
+     */
+    put: operations["mcpConnections.save"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/mcp-connections/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete an MCP connection
+     * @description Deletes one of the signed-in person’s MCP connections and, in the same batch, the person’s consent and refresh tokens for that client and organization. Another person’s connection and an unknown id both answer 404 `mcp_connection_not_found`.
+     */
+    delete: operations["mcpConnections.delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1372,6 +1576,24 @@ export interface components {
       /** @description The sessions of the organization, newest change first, at most 200. */
       sessions: components["schemas"]["AgentSession"][];
     };
+    AuditActor: {
+      /**
+       * @description The actor string of the audit rows: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`.
+       * @example user:8Xk2mQ4pLd
+       */
+      actor: string;
+      /** @enum {string} */
+      kind: "person" | "key" | "svm" | "node" | "system";
+      /**
+       * @description The display name of the actor, or `null` when nothing is known.
+       * @example Ada Byron
+       */
+      name: string | null;
+    };
+    AuditActors: {
+      /** @description Every actor of the organization’s audit rows, sorted by kind and then by name, at most 200. */
+      actors: components["schemas"]["AuditActor"][];
+    };
     AuditEntry: {
       /**
        * @description What changed, as `<resource>.<verb>`.
@@ -1390,6 +1612,13 @@ export interface components {
        * @example svm:6f1c0f0e8a
        */
       actor: string;
+      /**
+       * @description The display name of the actor: a person’s name, else the email; a key’s name; an SVM’s name, else its label; the node name; `SlashInfra` for `operator` and `system`; `null` when nothing is known.
+       * @example Ada Byron
+       * @example deploy-key
+       * @example SlashInfra
+       */
+      actor_name: string | null;
       /**
        * @description The time of the change in Unix epoch milliseconds.
        * @example 1767225600000
@@ -1419,6 +1648,17 @@ export interface components {
        * @example project:proj_6f1c0f0e8a
        */
       target: string;
+      /**
+       * @description True when the target row still exists; false after its delete.
+       * @example true
+       */
+      target_exists: boolean;
+      /**
+       * @description The display name of the target from its live row, else from its details when it is gone; `<n> SVMs` for a command of several SVMs; `null` when nothing is known.
+       * @example staging
+       * @example SlashInfra
+       */
+      target_name: string | null;
     };
     AuditPage: {
       /** @description The audit rows of the organization, newest first; a row older than 90 days is deleted by the daily sweep. */
@@ -1428,6 +1668,398 @@ export interface components {
        * @example MTc2NzIyNTYwMDAwMCw2ZjFjMGYwZThh
        */
       next_cursor: string | null;
+    };
+    CommandExec: {
+      /**
+       * @description The absolute working directory of the script; the home directory when omitted.
+       * @example /home/user
+       */
+      cwd?: string;
+      /**
+       * @description The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.
+       * @example {
+       *       "DEBUG": "1"
+       *     }
+       */
+      env?: {
+        [key: string]: string;
+      };
+      /**
+       * @description The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.
+       * @example staging
+       */
+      project?: string;
+      /**
+       * @description The shell script, 1 byte to 64 KiB, run by `/bin/bash -c` as the SVM user.
+       * @example echo hello
+       */
+      script: string;
+      /**
+       * @description The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: "svms"`.
+       * @example [
+       *       "build-1",
+       *       "build-2"
+       *     ]
+       */
+      svms: components["schemas"]["SvmRef"][];
+      /**
+       * @description How long the script may run, in seconds: 1 to 30, 30 by default.
+       * @example 30
+       */
+      timeout_s?: number;
+    };
+    CommandExecResult: {
+      /**
+       * @description The exit code of the script; 124 when it hit its time limit.
+       * @example 0
+       */
+      exit_code: number;
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The standard error, the end kept within the request stream limit.
+       * @example
+       */
+      stderr: string;
+      /**
+       * @description The standard output, the end kept within the request stream limit.
+       * @example Linux
+       */
+      stdout: string;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+      /**
+       * @description True when the script hit its time limit.
+       * @example false
+       */
+      timed_out: boolean;
+      /**
+       * @description True when either stream was cut at the limit.
+       * @example false
+       */
+      truncated: boolean;
+    };
+    CommandExecResults: {
+      /** @description One entry per SVM, in the order of the request. */
+      results: (
+        | components["schemas"]["CommandExecResult"]
+        | components["schemas"]["CommandFailure"]
+      )[];
+    };
+    CommandFailure: {
+      /**
+       * @description The catalog code of the failure.
+       * @example svm_not_found
+       */
+      error: string;
+      /**
+       * @description The id of the SVM, or `null` when no SVM of the caller has the reference.
+       * @example 6f1c0f0e8a
+       */
+      id: string | null;
+      /**
+       * @description The catalog message of the failure.
+       * @example This SVM does not exist.
+       */
+      message: string;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+    };
+    CommandReadFile: {
+      /**
+       * @description The absolute path of the file in the SVM.
+       * @example /home/user/out/report.txt
+       */
+      path: string;
+      /**
+       * @description The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.
+       * @example staging
+       */
+      project?: string;
+      /** @description An SVM reference: its id, its name in the project, its label or its host. */
+      svm: components["schemas"]["SvmRef"];
+    };
+    CommandReadFileResult: {
+      /** @description The file content: UTF-8 text, or base64 when the bytes are not valid UTF-8. */
+      content: string;
+      /** @enum {string} */
+      encoding: "utf8" | "base64";
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The absolute path of the file.
+       * @example /home/user/out/report.txt
+       */
+      path: string;
+      /**
+       * @description The whole size of the file in bytes.
+       * @example 5
+       */
+      size: number;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+      /**
+       * @description True when the file is larger than 512 KiB.
+       * @example false
+       */
+      truncated: boolean;
+    };
+    CommandStartJobResult: {
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The job number of the SVM.
+       * @example 1
+       */
+      job: number;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+    };
+    CommandStartJobs: {
+      /**
+       * @description The absolute working directory of the script; the home directory when omitted.
+       * @example /home/user
+       */
+      cwd?: string;
+      /**
+       * @description The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.
+       * @example {
+       *       "DEBUG": "1"
+       *     }
+       */
+      env?: {
+        [key: string]: string;
+      };
+      /**
+       * @description The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.
+       * @example staging
+       */
+      project?: string;
+      /**
+       * @description The shell script, 1 byte to 64 KiB, run by `/bin/bash -c` as the SVM user.
+       * @example echo hello
+       */
+      script: string;
+      /**
+       * @description The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: "svms"`.
+       * @example [
+       *       "build-1",
+       *       "build-2"
+       *     ]
+       */
+      svms: components["schemas"]["SvmRef"][];
+    };
+    CommandStartJobsResults: {
+      /** @description One entry per SVM, in the order of the request. */
+      results: (
+        | components["schemas"]["CommandStartJobResult"]
+        | components["schemas"]["CommandFailure"]
+      )[];
+    };
+    CommandStopJobResult: {
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The job number of the SVM.
+       * @example 1
+       */
+      job: number;
+      /**
+       * @description Always true: the job was told to stop.
+       * @constant
+       */
+      stopped: true;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+    };
+    CommandStopJobs: {
+      /**
+       * @description The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.
+       * @example [
+       *       {
+       *         "job": 1,
+       *         "svm": "build-1"
+       *       }
+       *     ]
+       */
+      jobs: {
+        /**
+         * @description The job number that `POST /jobs` returned.
+         * @example 1
+         */
+        job: number;
+        /**
+         * @description The SVM reference as it was sent.
+         * @example build-1
+         */
+        svm: string;
+      }[];
+      /**
+       * @description The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.
+       * @example staging
+       */
+      project?: string;
+    };
+    CommandStopJobsResults: {
+      /** @description One entry per job, in the order of the request. */
+      results: (
+        | components["schemas"]["CommandStopJobResult"]
+        | components["schemas"]["CommandFailure"]
+      )[];
+    };
+    CommandWaitJobResult: {
+      /**
+       * @description The exit code when the job ended, or `null` while it runs.
+       * @example 0
+       */
+      exit_code: number | null;
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The job number of the SVM.
+       * @example 1
+       */
+      job: number;
+      /**
+       * @description The end of the job's log, up to 64 KiB, less when one SVM has many jobs in the request.
+       * @example done
+       */
+      log: string;
+      /** @enum {string} */
+      state: "running" | "exited" | "killed";
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+      /**
+       * @description True when the log was cut at the limit.
+       * @example false
+       */
+      truncated: boolean;
+    };
+    CommandWaitJobs: {
+      /**
+       * @description The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.
+       * @example [
+       *       {
+       *         "job": 1,
+       *         "svm": "build-1"
+       *       }
+       *     ]
+       */
+      jobs: {
+        /**
+         * @description The job number that `POST /jobs` returned.
+         * @example 1
+         */
+        job: number;
+        /**
+         * @description The SVM reference as it was sent.
+         * @example build-1
+         */
+        svm: string;
+      }[];
+      /**
+       * @description The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.
+       * @example staging
+       */
+      project?: string;
+      /**
+       * @description How long the wait may last, in seconds: 0 to 25, 25 by default; 0 answers the current state at once.
+       * @example 25
+       */
+      timeout_s?: number;
+    };
+    CommandWaitJobsResults: {
+      /** @description One entry per job, in the order of the request. */
+      results: (
+        | components["schemas"]["CommandWaitJobResult"]
+        | components["schemas"]["CommandFailure"]
+      )[];
+    };
+    CommandWriteFileResult: {
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The absolute path of the file.
+       * @example /home/user/out/report.txt
+       */
+      path: string;
+      /**
+       * @description The number of bytes written.
+       * @example 5
+       */
+      size: number;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+    };
+    CommandWriteFiles: {
+      /** @description The bytes of the file as text, at most 1 MiB as sent; with `base64` the string is decoded first. */
+      content: string;
+      /** @enum {string} */
+      encoding?: "utf8" | "base64";
+      /**
+       * @description The absolute path of the file in the SVM.
+       * @example /home/user/out/report.txt
+       */
+      path: string;
+      /**
+       * @description The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.
+       * @example staging
+       */
+      project?: string;
+      /**
+       * @description The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: "svms"`.
+       * @example [
+       *       "build-1",
+       *       "build-2"
+       *     ]
+       */
+      svms: components["schemas"]["SvmRef"][];
+    };
+    CommandWriteFilesResults: {
+      /** @description One entry per SVM, in the order of the request. */
+      results: (
+        | components["schemas"]["CommandWriteFileResult"]
+        | components["schemas"]["CommandFailure"]
+      )[];
     };
     Connection: {
       /**
@@ -1795,6 +2427,7 @@ export interface components {
       | "exec_skipped"
       | "exec_timeout"
       | "file_read_failed"
+      | "file_write_failed"
       | "forbidden"
       | "forbidden_permission"
       | "generation_mismatch"
@@ -1851,10 +2484,12 @@ export interface components {
       | "invalid_value"
       | "invalid_webhook"
       | "is_a_directory"
+      | "job_not_found"
       | "key_exists"
       | "key_not_found"
       | "mailbox_full"
       | "main_branch"
+      | "mcp_connection_not_found"
       | "message_not_found"
       | "method_not_allowed"
       | "name_not_found"
@@ -2015,6 +2650,54 @@ export interface components {
       wake?: boolean;
       /** @description The HTTPS URL of the webhook. */
       webhook_url?: string | null;
+    };
+    McpConnection: {
+      /** @enum {string} */
+      access: "read" | "full";
+      /**
+       * @description The host of the client id URL.
+       * @example claude.ai
+       */
+      client_host: string;
+      /**
+       * @description The client id URL of the discovered OAuth client.
+       * @example https://claude.ai/oauth/claude-code-client-metadata
+       */
+      client_id: string;
+      /**
+       * @description The name of the client from its metadata document.
+       * @example Claude Code
+       */
+      client_name: string;
+      /** @description When the connection was created, in milliseconds since the Unix epoch. */
+      created_ms: number;
+      /**
+       * @description The MCP connection id, `mcp_` and ten symbols.
+       * @example mcp_6f1c0f0e8a
+       */
+      id: string;
+      /** @description When an MCP request last used the connection, in milliseconds since the Unix epoch, or `null` for never. */
+      last_used_ms: number | null;
+      /**
+       * @description The project ids that the connection may name, or `*` for the whole organization.
+       * @example [
+       *       "proj_6f1c0f0e8a"
+       *     ]
+       */
+      projects: "*" | string[];
+    };
+    McpConnectionSave: {
+      /** @enum {string} */
+      access: "read" | "full";
+      /** @description The client id URL of a stored client discovered by CIMD. */
+      client_id: string;
+      /**
+       * @description The project ids that the connection may name, or `*` for the whole organization.
+       * @example [
+       *       "proj_6f1c0f0e8a"
+       *     ]
+       */
+      projects: "*" | string[];
     };
     Message: {
       attachments: components["schemas"]["MessageAttachment"][];
@@ -3268,6 +3951,11 @@ export interface components {
        */
       guest_vcpus: number;
       /**
+       * @description The host name of the SVM. It never changes and is never given to another SVM.
+       * @example quiet-otter-k4m2.slashinfra.dev
+       */
+      host: string;
+      /**
        * @description The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.
        * @example 6f1c0f0e8a
        */
@@ -3448,8 +4136,8 @@ export interface components {
         | "agents"
       )[];
       /**
-       * @description The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.
-       * @example https://6f1c0f0e8a.slashinfra.dev/bin/bash
+       * @description The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.
+       * @example https://quiet-otter-k4m2.slashinfra.dev/bin/bash
        */
       url: string;
     };
@@ -3731,6 +4419,11 @@ export interface components {
        */
       generation: number;
       /**
+       * @description The host name of the SVM. It never changes and is never given to another SVM.
+       * @example quiet-otter-k4m2.slashinfra.dev
+       */
+      host: string;
+      /**
        * @description The id of the SVM, used as `<svm>` in `si exec` and the other commands.
        * @example 6f1c0f0e8a
        */
@@ -3775,8 +4468,8 @@ export interface components {
         | "agents"
       )[];
       /**
-       * @description The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`.
-       * @example https://6f1c0f0e8a.slashinfra.dev/bin/bash
+       * @description The terminal URL of the SVM: `https://<host>/bin/bash`.
+       * @example https://quiet-otter-k4m2.slashinfra.dev/bin/bash
        */
       url: string;
     };
@@ -3789,6 +4482,7 @@ export interface components {
       /** @description The SVMs of this page, newest first; a project with no SVM gets `[]`. */
       svms: components["schemas"]["Svm"][];
     };
+    SvmRef: string;
     SvmUpdate: {
       /**
        * @description The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.
@@ -3979,6 +4673,11 @@ export interface components {
        */
       guest_vcpus: number;
       /**
+       * @description The host name of the SVM. It never changes and is never given to another SVM.
+       * @example quiet-otter-k4m2.slashinfra.dev
+       */
+      host: string;
+      /**
        * @description The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.
        * @example 6f1c0f0e8a
        */
@@ -4159,8 +4858,8 @@ export interface components {
         | "agents"
       )[];
       /**
-       * @description The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.
-       * @example https://6f1c0f0e8a.slashinfra.dev/bin/bash
+       * @description The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.
+       * @example https://quiet-otter-k4m2.slashinfra.dev/bin/bash
        */
       url: string;
     };
@@ -4583,6 +5282,26 @@ export interface operations {
       };
     };
   };
+  "auth.protectedResourceMcp": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The RFC 9728 metadata of a protected resource. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProtectedResourceMetadata"];
+        };
+      };
+    };
+  };
   "agentSessions.list": {
     parameters: {
       query?: {
@@ -4700,6 +5419,8 @@ export interface operations {
         cursor?: string;
         /** @description Only the rows of this action, such as `project.create`; omitted, every action is listed. */
         action?: string;
+        /** @description Only the rows of this resource, the part before the dot of `action`, such as `project` or `svm`; wrong characters answer 400 `invalid_request`. */
+        resource?: string;
         /** @description Only the rows of this actor, exactly: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`; an empty value answers 400 `invalid_actor`, and an omitted one lists every actor. */
         actor?: string;
         /** @description Only the rows at or after this time, in Unix epoch milliseconds; a value that is not a non-negative whole number answers 400 `invalid_range`. */
@@ -4734,6 +5455,56 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "audit.actors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The actors of the audit log of the organization. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuditActors"];
         };
       };
       /** @description `unauthorized`: Sign in or send a valid API key. */
@@ -5643,6 +6414,650 @@ export interface operations {
       };
       /** @description `database_unavailable`: The database is not answering. */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "commands.exec": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Run one shell script in 1 to 100 SVMs, each with its own result. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommandExec"];
+        "application/x-www-form-urlencoded": components["schemas"]["CommandExec"];
+        "multipart/form-data": components["schemas"]["CommandExec"];
+      };
+    };
+    responses: {
+      /** @description The results of `POST /exec`, one per SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CommandExecResults"];
+        };
+      };
+      /**
+       * @description `invalid_env`: An environment variable is not valid.
+       *     `env_too_large`: The environment is too large.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `project_not_found`: This project does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "commands.readFile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Read one file of an SVM from its start, at most 512 KiB. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommandReadFile"];
+        "application/x-www-form-urlencoded": components["schemas"]["CommandReadFile"];
+        "multipart/form-data": components["schemas"]["CommandReadFile"];
+      };
+    };
+    responses: {
+      /** @description The start of one file of an SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CommandReadFileResult"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `not_found`: Nothing exists at this address.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `is_a_directory`: The path is a directory; name a file in it. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `svm_unreachable`: This SVM is not answering.
+       *     `file_read_failed`: The file could not be read.
+       */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "commands.writeFiles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Write one file to 1 to 100 SVMs, replacing an existing file atomically. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommandWriteFiles"];
+        "application/x-www-form-urlencoded": components["schemas"]["CommandWriteFiles"];
+        "multipart/form-data": components["schemas"]["CommandWriteFiles"];
+      };
+    };
+    responses: {
+      /** @description The writes of `POST /files/write`, one per SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CommandWriteFilesResults"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `project_not_found`: This project does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `exec_timeout`: The command hit the time cap. */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `is_a_directory`: The path is a directory; name a file in it. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `payload_too_large`: The input is too large. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `internal`: Something went wrong on our side. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `file_write_failed`: The file could not be written. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "commands.startJobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommandStartJobs"];
+        "application/x-www-form-urlencoded": components["schemas"]["CommandStartJobs"];
+        "multipart/form-data": components["schemas"]["CommandStartJobs"];
+      };
+    };
+    responses: {
+      /** @description The job numbers of `POST /jobs`, one per SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CommandStartJobsResults"];
+        };
+      };
+      /**
+       * @description `invalid_env`: An environment variable is not valid.
+       *     `env_too_large`: The environment is too large.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `project_not_found`: This project does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "commands.stopJobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Stop 1 to 100 jobs and every process they started. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommandStopJobs"];
+        "application/x-www-form-urlencoded": components["schemas"]["CommandStopJobs"];
+        "multipart/form-data": components["schemas"]["CommandStopJobs"];
+      };
+    };
+    responses: {
+      /** @description The stops of `POST /jobs/stop`, one per job. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CommandStopJobsResults"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `project_not_found`: This project does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "commands.waitJobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Wait for 1 to 100 jobs until every job ended or the timeout passed. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommandWaitJobs"];
+        "application/x-www-form-urlencoded": components["schemas"]["CommandWaitJobs"];
+        "multipart/form-data": components["schemas"]["CommandWaitJobs"];
+      };
+    };
+    responses: {
+      /** @description The states of `POST /jobs/wait`, one per job. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CommandWaitJobsResults"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `project_not_found`: This project does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "mcpConnections.list": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The MCP connections of the person in the active organization, newest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["McpConnection"][];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "mcpConnections.save": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Create or change one MCP connection of the person with a discovered client. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["McpConnectionSave"];
+        "application/x-www-form-urlencoded": components["schemas"]["McpConnectionSave"];
+        "multipart/form-data": components["schemas"]["McpConnectionSave"];
+      };
+    };
+    responses: {
+      /** @description One MCP connection of the person to a discovered OAuth client. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["McpConnection"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `mcp_connection_not_found`: There is no such MCP connection.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "mcpConnections.delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The MCP connection id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The MCP connection, its consent and its refresh tokens are deleted. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `mcp_connection_not_found`: There is no such MCP connection. */
+      404: {
         headers: {
           [name: string]: unknown;
         };

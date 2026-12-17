@@ -73,19 +73,121 @@ class AgentSessionList(TypedDict):
     sessions: list[AgentSession]
 
 
+class AuditActor(TypedDict):
+    actor: str
+    kind: Literal["person", "key", "svm", "node", "system"]
+    name: str | None
+
+
+class AuditActors(TypedDict):
+    actors: list[AuditActor]
+
+
 class AuditEntry(TypedDict):
     action: str
     actor: str
+    actor_name: str | None
     at_ms: int
     details: dict[str, Any]
     id: str
     ip: str | None
     target: str
+    target_exists: bool
+    target_name: str | None
 
 
 class AuditPage(TypedDict):
     entries: list[AuditEntry]
     next_cursor: str | None
+
+
+class CommandExecResult(TypedDict):
+    exit_code: int
+    id: str
+    stderr: str
+    stdout: str
+    svm: str
+    timed_out: bool
+    truncated: bool
+
+
+class CommandFailure(TypedDict):
+    error: str
+    id: str | None
+    message: str
+    svm: str
+
+
+class CommandReadFileResult(TypedDict):
+    content: str
+    encoding: Literal["utf8", "base64"]
+    id: str
+    path: str
+    size: int
+    svm: str
+    truncated: bool
+
+
+class CommandStartJobResult(TypedDict):
+    id: str
+    job: int
+    svm: str
+
+
+class CommandStartJobsResults(TypedDict):
+    results: list[CommandStartJobResult | CommandFailure]
+
+
+class CommandStopJobResult(TypedDict):
+    id: str
+    job: int
+    stopped: Literal[True]
+    svm: str
+
+
+class Job(TypedDict):
+    job: int
+    svm: str
+
+
+class CommandStopJobs(TypedDict, closed=True):
+    jobs: list[Job]
+    project: NotRequired[str]
+
+
+class CommandStopJobsResults(TypedDict):
+    results: list[CommandStopJobResult | CommandFailure]
+
+
+class CommandWaitJobResult(TypedDict):
+    exit_code: int | None
+    id: str
+    job: int
+    log: str
+    state: Literal["running", "exited", "killed"]
+    svm: str
+    truncated: bool
+
+
+class CommandWaitJobs(TypedDict, closed=True):
+    jobs: list[Job]
+    project: NotRequired[str]
+    timeout_s: NotRequired[int]
+
+
+class CommandWaitJobsResults(TypedDict):
+    results: list[CommandWaitJobResult | CommandFailure]
+
+
+class CommandWriteFileResult(TypedDict):
+    id: str
+    path: str
+    size: int
+    svm: str
+
+
+class CommandWriteFilesResults(TypedDict):
+    results: list[CommandWriteFileResult | CommandFailure]
 
 
 class Connection(TypedDict):
@@ -224,6 +326,7 @@ ErrorCode: TypeAlias = Literal[
     "exec_skipped",
     "exec_timeout",
     "file_read_failed",
+    "file_write_failed",
     "forbidden",
     "forbidden_permission",
     "generation_mismatch",
@@ -280,10 +383,12 @@ ErrorCode: TypeAlias = Literal[
     "invalid_value",
     "invalid_webhook",
     "is_a_directory",
+    "job_not_found",
     "key_exists",
     "key_not_found",
     "mailbox_full",
     "main_branch",
+    "mcp_connection_not_found",
     "message_not_found",
     "method_not_allowed",
     "name_not_found",
@@ -365,6 +470,26 @@ class InboxSet(TypedDict):
     enabled: bool
     wake: NotRequired[bool]
     webhook_url: NotRequired[str | None]
+
+
+Project: TypeAlias = str
+
+
+class McpConnection(TypedDict):
+    access: Literal["read", "full"]
+    client_host: str
+    client_id: str
+    client_name: str
+    created_ms: int
+    id: str
+    last_used_ms: int | None
+    projects: Literal["*"] | list[Project]
+
+
+class McpConnectionSave(TypedDict, closed=True):
+    access: Literal["read", "full"]
+    client_id: str
+    projects: Literal["*"] | list[Project]
 
 
 class Auth(TypedDict):
@@ -459,7 +584,7 @@ class SecretInjection2(TypedDict):
     value_prefix: NotRequired[str]
 
 
-class Project(TypedDict):
+class Project2(TypedDict):
     created_ms: int
     id: str
     name: str
@@ -687,6 +812,7 @@ class Svm(TypedDict):
     generation: int
     github: str | None
     guest_vcpus: int
+    host: str
     id: str
     image: Literal["default", "postgres"]
     inbox: Inbox4
@@ -785,6 +911,7 @@ class SvmCreated(TypedDict):
     exec: NotRequired[Exec | Exec1]
     expires_at: int | None
     generation: int
+    host: str
     id: str
     labels: dict[str, str]
     project: str
@@ -796,6 +923,9 @@ class SvmCreated(TypedDict):
 class SvmPage(TypedDict):
     next_cursor: str | None
     svms: list[Svm]
+
+
+SvmRef: TypeAlias = str
 
 
 class SvmUpdate(TypedDict):
@@ -846,6 +976,7 @@ class SvmUpdated(TypedDict):
     generation: int
     github: str | None
     guest_vcpus: int
+    host: str
     id: str
     image: Literal["default", "postgres"]
     inbox: Inbox6
@@ -1034,6 +1165,41 @@ class Whoami3(TypedDict):
 
 
 Whoami: TypeAlias = Whoami1 | Whoami2 | Whoami3
+
+
+class CommandExec(TypedDict, closed=True):
+    cwd: NotRequired[str]
+    env: NotRequired[dict[str, str]]
+    project: NotRequired[str]
+    script: str
+    svms: list[SvmRef]
+    timeout_s: NotRequired[int]
+
+
+class CommandExecResults(TypedDict):
+    results: list[CommandExecResult | CommandFailure]
+
+
+class CommandReadFile(TypedDict, closed=True):
+    path: str
+    project: NotRequired[str]
+    svm: SvmRef
+
+
+class CommandStartJobs(TypedDict, closed=True):
+    cwd: NotRequired[str]
+    env: NotRequired[dict[str, str]]
+    project: NotRequired[str]
+    script: str
+    svms: list[SvmRef]
+
+
+class CommandWriteFiles(TypedDict, closed=True):
+    content: str
+    encoding: NotRequired[Literal["utf8", "base64"]]
+    path: str
+    project: NotRequired[str]
+    svms: list[SvmRef]
 
 
 class Database(TypedDict):

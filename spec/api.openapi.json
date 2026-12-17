@@ -292,6 +292,59 @@
         ],
         "type": "object"
       },
+      "AuditActor": {
+        "properties": {
+          "actor": {
+            "description": "The actor string of the audit rows: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`.",
+            "examples": [
+              "user:8Xk2mQ4pLd"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "key",
+              "svm",
+              "node",
+              "system"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name of the actor, or `null` when nothing is known.",
+            "examples": [
+              "Ada Byron"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AuditActors": {
+        "properties": {
+          "actors": {
+            "description": "Every actor of the organization’s audit rows, sorted by kind and then by name, at most 200.",
+            "items": {
+              "$ref": "#/components/schemas/AuditActor",
+              "description": "One actor of the audit log, with its kind and display name."
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "actors"
+        ],
+        "type": "object"
+      },
       "AuditEntry": {
         "properties": {
           "action": {
@@ -314,6 +367,18 @@
               "svm:6f1c0f0e8a"
             ],
             "type": "string"
+          },
+          "actor_name": {
+            "description": "The display name of the actor: a person’s name, else the email; a key’s name; an SVM’s name, else its label; the node name; `SlashInfra` for `operator` and `system`; `null` when nothing is known.",
+            "examples": [
+              "Ada Byron",
+              "deploy-key",
+              "SlashInfra"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "at_ms": {
             "description": "The time of the change in Unix epoch milliseconds.",
@@ -357,13 +422,34 @@
               "project:proj_6f1c0f0e8a"
             ],
             "type": "string"
+          },
+          "target_exists": {
+            "description": "True when the target row still exists; false after its delete.",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "target_name": {
+            "description": "The display name of the target from its live row, else from its details when it is gone; `<n> SVMs` for a command of several SVMs; `null` when nothing is known.",
+            "examples": [
+              "staging",
+              "SlashInfra"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "id",
           "actor",
+          "actor_name",
           "action",
           "target",
+          "target_name",
+          "target_exists",
           "ip",
           "at_ms",
           "details"
@@ -394,6 +480,809 @@
         "required": [
           "entries",
           "next_cursor"
+        ],
+        "type": "object"
+      },
+      "CommandExec": {
+        "additionalProperties": false,
+        "properties": {
+          "cwd": {
+            "description": "The absolute working directory of the script; the home directory when omitted.",
+            "examples": [
+              "/home/user"
+            ],
+            "type": "string"
+          },
+          "env": {
+            "description": "The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            "examples": [
+              {
+                "DEBUG": "1"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "The value of the variable, which may not hold a NUL byte.",
+                "examples": [
+                  "1"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "project": {
+            "description": "The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "examples": [
+              "staging"
+            ],
+            "type": "string"
+          },
+          "script": {
+            "description": "The shell script, 1 byte to 64 KiB, run by `/bin/bash -c` as the SVM user.",
+            "examples": [
+              "echo hello"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "svms": {
+            "description": "The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: \"svms\"`.",
+            "examples": [
+              [
+                "build-1",
+                "build-2"
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SvmRef",
+              "description": "An SVM reference: its id, its name in the project, its label or its host."
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "timeout_s": {
+            "description": "How long the script may run, in seconds: 1 to 30, 30 by default.",
+            "examples": [
+              30
+            ],
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "svms",
+          "script"
+        ],
+        "type": "object"
+      },
+      "CommandExecResult": {
+        "properties": {
+          "exit_code": {
+            "description": "The exit code of the script; 124 when it hit its time limit.",
+            "examples": [
+              0
+            ],
+            "type": "integer"
+          },
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "stderr": {
+            "description": "The standard error, the end kept within the request stream limit.",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "stdout": {
+            "description": "The standard output, the end kept within the request stream limit.",
+            "examples": [
+              "Linux"
+            ],
+            "type": "string"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          },
+          "timed_out": {
+            "description": "True when the script hit its time limit.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "truncated": {
+            "description": "True when either stream was cut at the limit.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "exit_code",
+          "stdout",
+          "stderr",
+          "truncated",
+          "timed_out"
+        ],
+        "type": "object"
+      },
+      "CommandExecResults": {
+        "properties": {
+          "results": {
+            "description": "One entry per SVM, in the order of the request.",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CommandExecResult",
+                  "description": "The result of one SVM of `POST /exec`."
+                },
+                {
+                  "$ref": "#/components/schemas/CommandFailure",
+                  "description": "One SVM of a request that failed; the other SVMs still ran."
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "CommandFailure": {
+        "properties": {
+          "error": {
+            "description": "The catalog code of the failure.",
+            "examples": [
+              "svm_not_found"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the SVM, or `null` when no SVM of the caller has the reference.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "The catalog message of the failure.",
+            "examples": [
+              "This SVM does not exist."
+            ],
+            "type": "string"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "error",
+          "message"
+        ],
+        "type": "object"
+      },
+      "CommandReadFile": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "The absolute path of the file in the SVM.",
+            "examples": [
+              "/home/user/out/report.txt"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "description": "The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "examples": [
+              "staging"
+            ],
+            "type": "string"
+          },
+          "svm": {
+            "$ref": "#/components/schemas/SvmRef",
+            "description": "An SVM reference: its id, its name in the project, its label or its host."
+          }
+        },
+        "required": [
+          "svm",
+          "path"
+        ],
+        "type": "object"
+      },
+      "CommandReadFileResult": {
+        "properties": {
+          "content": {
+            "description": "The file content: UTF-8 text, or base64 when the bytes are not valid UTF-8.",
+            "type": "string"
+          },
+          "encoding": {
+            "enum": [
+              "utf8",
+              "base64"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The absolute path of the file.",
+            "examples": [
+              "/home/user/out/report.txt"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "description": "The whole size of the file in bytes.",
+            "examples": [
+              5
+            ],
+            "type": "integer"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "description": "True when the file is larger than 512 KiB.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "path",
+          "content",
+          "encoding",
+          "size",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "CommandStartJobResult": {
+        "properties": {
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "job": {
+            "description": "The job number of the SVM.",
+            "examples": [
+              1
+            ],
+            "type": "integer"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "job"
+        ],
+        "type": "object"
+      },
+      "CommandStartJobs": {
+        "additionalProperties": false,
+        "properties": {
+          "cwd": {
+            "description": "The absolute working directory of the script; the home directory when omitted.",
+            "examples": [
+              "/home/user"
+            ],
+            "type": "string"
+          },
+          "env": {
+            "description": "The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            "examples": [
+              {
+                "DEBUG": "1"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "The value of the variable, which may not hold a NUL byte.",
+                "examples": [
+                  "1"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "project": {
+            "description": "The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "examples": [
+              "staging"
+            ],
+            "type": "string"
+          },
+          "script": {
+            "description": "The shell script, 1 byte to 64 KiB, run by `/bin/bash -c` as the SVM user.",
+            "examples": [
+              "echo hello"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "svms": {
+            "description": "The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: \"svms\"`.",
+            "examples": [
+              [
+                "build-1",
+                "build-2"
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SvmRef",
+              "description": "An SVM reference: its id, its name in the project, its label or its host."
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "svms",
+          "script"
+        ],
+        "type": "object"
+      },
+      "CommandStartJobsResults": {
+        "properties": {
+          "results": {
+            "description": "One entry per SVM, in the order of the request.",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CommandStartJobResult",
+                  "description": "The job started in one SVM."
+                },
+                {
+                  "$ref": "#/components/schemas/CommandFailure",
+                  "description": "One SVM of a request that failed; the other SVMs still ran."
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "CommandStopJobResult": {
+        "properties": {
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "job": {
+            "description": "The job number of the SVM.",
+            "examples": [
+              1
+            ],
+            "type": "integer"
+          },
+          "stopped": {
+            "const": true,
+            "description": "Always true: the job was told to stop.",
+            "type": "boolean"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "job",
+          "stopped"
+        ],
+        "type": "object"
+      },
+      "CommandStopJobs": {
+        "additionalProperties": false,
+        "properties": {
+          "jobs": {
+            "description": "The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.",
+            "examples": [
+              [
+                {
+                  "job": 1,
+                  "svm": "build-1"
+                }
+              ]
+            ],
+            "items": {
+              "description": "One job of an SVM.",
+              "properties": {
+                "job": {
+                  "description": "The job number that `POST /jobs` returned.",
+                  "examples": [
+                    1
+                  ],
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "svm": {
+                  "description": "The SVM reference as it was sent.",
+                  "examples": [
+                    "build-1"
+                  ],
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "svm",
+                "job"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "project": {
+            "description": "The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "examples": [
+              "staging"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "CommandStopJobsResults": {
+        "properties": {
+          "results": {
+            "description": "One entry per job, in the order of the request.",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CommandStopJobResult",
+                  "description": "One job stopped."
+                },
+                {
+                  "$ref": "#/components/schemas/CommandFailure",
+                  "description": "One SVM of a request that failed; the other SVMs still ran."
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "CommandWaitJobResult": {
+        "properties": {
+          "exit_code": {
+            "description": "The exit code when the job ended, or `null` while it runs.",
+            "examples": [
+              0
+            ],
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "job": {
+            "description": "The job number of the SVM.",
+            "examples": [
+              1
+            ],
+            "type": "integer"
+          },
+          "log": {
+            "description": "The end of the job's log, up to 64 KiB, less when one SVM has many jobs in the request.",
+            "examples": [
+              "done\n"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "exited",
+              "killed"
+            ],
+            "type": "string"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "description": "True when the log was cut at the limit.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "job",
+          "state",
+          "exit_code",
+          "log",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "CommandWaitJobs": {
+        "additionalProperties": false,
+        "properties": {
+          "jobs": {
+            "description": "The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.",
+            "examples": [
+              [
+                {
+                  "job": 1,
+                  "svm": "build-1"
+                }
+              ]
+            ],
+            "items": {
+              "description": "One job of an SVM.",
+              "properties": {
+                "job": {
+                  "description": "The job number that `POST /jobs` returned.",
+                  "examples": [
+                    1
+                  ],
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "svm": {
+                  "description": "The SVM reference as it was sent.",
+                  "examples": [
+                    "build-1"
+                  ],
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "svm",
+                "job"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "project": {
+            "description": "The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "examples": [
+              "staging"
+            ],
+            "type": "string"
+          },
+          "timeout_s": {
+            "description": "How long the wait may last, in seconds: 0 to 25, 25 by default; 0 answers the current state at once.",
+            "examples": [
+              25
+            ],
+            "maximum": 25,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "CommandWaitJobsResults": {
+        "properties": {
+          "results": {
+            "description": "One entry per job, in the order of the request.",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CommandWaitJobResult",
+                  "description": "The state and end of the log of one job."
+                },
+                {
+                  "$ref": "#/components/schemas/CommandFailure",
+                  "description": "One SVM of a request that failed; the other SVMs still ran."
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "CommandWriteFileResult": {
+        "properties": {
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The absolute path of the file.",
+            "examples": [
+              "/home/user/out/report.txt"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "description": "The number of bytes written.",
+            "examples": [
+              5
+            ],
+            "type": "integer"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "path",
+          "size"
+        ],
+        "type": "object"
+      },
+      "CommandWriteFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "The bytes of the file as text, at most 1 MiB as sent; with `base64` the string is decoded first.",
+            "type": "string"
+          },
+          "encoding": {
+            "enum": [
+              "utf8",
+              "base64"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The absolute path of the file in the SVM.",
+            "examples": [
+              "/home/user/out/report.txt"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "project": {
+            "description": "The project id or name that a name resolves in, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "examples": [
+              "staging"
+            ],
+            "type": "string"
+          },
+          "svms": {
+            "description": "The SVMs of the request, 1 to 100 references by id, name in the project, label or host; the same SVM twice answers 400 `invalid_request` with `field: \"svms\"`.",
+            "examples": [
+              [
+                "build-1",
+                "build-2"
+              ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SvmRef",
+              "description": "An SVM reference: its id, its name in the project, its label or its host."
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "svms",
+          "path",
+          "content"
+        ],
+        "type": "object"
+      },
+      "CommandWriteFilesResults": {
+        "properties": {
+          "results": {
+            "description": "One entry per SVM, in the order of the request.",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CommandWriteFileResult",
+                  "description": "The file written in one SVM."
+                },
+                {
+                  "$ref": "#/components/schemas/CommandFailure",
+                  "description": "One SVM of a request that failed; the other SVMs still ran."
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
         ],
         "type": "object"
       },
@@ -1042,6 +1931,7 @@
           "exec_skipped",
           "exec_timeout",
           "file_read_failed",
+          "file_write_failed",
           "forbidden",
           "forbidden_permission",
           "generation_mismatch",
@@ -1098,10 +1988,12 @@
           "invalid_value",
           "invalid_webhook",
           "is_a_directory",
+          "job_not_found",
           "key_exists",
           "key_not_found",
           "mailbox_full",
           "main_branch",
+          "mcp_connection_not_found",
           "message_not_found",
           "method_not_allowed",
           "name_not_found",
@@ -1364,6 +2256,132 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "McpConnection": {
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "full"
+            ],
+            "type": "string"
+          },
+          "client_host": {
+            "description": "The host of the client id URL.",
+            "examples": [
+              "claude.ai"
+            ],
+            "type": "string"
+          },
+          "client_id": {
+            "description": "The client id URL of the discovered OAuth client.",
+            "examples": [
+              "https://claude.ai/oauth/claude-code-client-metadata"
+            ],
+            "type": "string"
+          },
+          "client_name": {
+            "description": "The name of the client from its metadata document.",
+            "examples": [
+              "Claude Code"
+            ],
+            "type": "string"
+          },
+          "created_ms": {
+            "description": "When the connection was created, in milliseconds since the Unix epoch.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The MCP connection id, `mcp_` and ten symbols.",
+            "examples": [
+              "mcp_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "last_used_ms": {
+            "description": "When an MCP request last used the connection, in milliseconds since the Unix epoch, or `null` for never.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "const": "*",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "The project ids that the connection may name, or `*` for the whole organization.",
+            "examples": [
+              [
+                "proj_6f1c0f0e8a"
+              ]
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "client_name",
+          "client_host",
+          "access",
+          "projects",
+          "created_ms",
+          "last_used_ms"
+        ],
+        "type": "object"
+      },
+      "McpConnectionSave": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "full"
+            ],
+            "type": "string"
+          },
+          "client_id": {
+            "description": "The client id URL of a stored client discovered by CIMD.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "const": "*",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "The project ids that the connection may name, or `*` for the whole organization.",
+            "examples": [
+              [
+                "proj_6f1c0f0e8a"
+              ]
+            ]
+          }
+        },
+        "required": [
+          "client_id",
+          "access",
+          "projects"
         ],
         "type": "object"
       },
@@ -3840,6 +4858,13 @@
             ],
             "type": "integer"
           },
+          "host": {
+            "description": "The host name of the SVM. It never changes and is never given to another SVM.",
+            "examples": [
+              "quiet-otter-k4m2.slashinfra.dev"
+            ],
+            "type": "string"
+          },
           "id": {
             "description": "The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.",
             "examples": [
@@ -4138,15 +5163,16 @@
             "type": "array"
           },
           "url": {
-            "description": "The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
+            "description": "The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
             "examples": [
-              "https://6f1c0f0e8a.slashinfra.dev/bin/bash"
+              "https://quiet-otter-k4m2.slashinfra.dev/bin/bash"
             ],
             "type": "string"
           }
         },
         "required": [
           "id",
+          "host",
           "project",
           "name",
           "state",
@@ -4705,6 +5731,13 @@
             ],
             "type": "integer"
           },
+          "host": {
+            "description": "The host name of the SVM. It never changes and is never given to another SVM.",
+            "examples": [
+              "quiet-otter-k4m2.slashinfra.dev"
+            ],
+            "type": "string"
+          },
           "id": {
             "description": "The id of the SVM, used as `<svm>` in `si exec` and the other commands.",
             "examples": [
@@ -4775,15 +5808,16 @@
             "type": "array"
           },
           "url": {
-            "description": "The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`.",
+            "description": "The terminal URL of the SVM: `https://<host>/bin/bash`.",
             "examples": [
-              "https://6f1c0f0e8a.slashinfra.dev/bin/bash"
+              "https://quiet-otter-k4m2.slashinfra.dev/bin/bash"
             ],
             "type": "string"
           }
         },
         "required": [
           "id",
+          "host",
           "project",
           "url",
           "region",
@@ -4820,6 +5854,10 @@
           "next_cursor"
         ],
         "type": "object"
+      },
+      "SvmRef": {
+        "minLength": 1,
+        "type": "string"
       },
       "SvmUpdate": {
         "properties": {
@@ -5177,6 +6215,13 @@
             ],
             "type": "integer"
           },
+          "host": {
+            "description": "The host name of the SVM. It never changes and is never given to another SVM.",
+            "examples": [
+              "quiet-otter-k4m2.slashinfra.dev"
+            ],
+            "type": "string"
+          },
           "id": {
             "description": "The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.",
             "examples": [
@@ -5475,15 +6520,16 @@
             "type": "array"
           },
           "url": {
-            "description": "The terminal URL of the SVM: `https://<id>.<SVM domain>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
+            "description": "The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
             "examples": [
-              "https://6f1c0f0e8a.slashinfra.dev/bin/bash"
+              "https://quiet-otter-k4m2.slashinfra.dev/bin/bash"
             ],
             "type": "string"
           }
         },
         "required": [
           "id",
+          "host",
           "project",
           "name",
           "state",
@@ -6291,6 +7337,29 @@
         ]
       }
     },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "description": "RFC 9728 metadata of the MCP endpoint: its exact resource identifier, the authorization server that issues its access tokens, the accepted bearer methods, the MCP scopes and the docs home. Unauthenticated.",
+        "operationId": "auth.protectedResourceMcp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectedResourceMetadata",
+                  "description": "The RFC 9728 metadata of a protected resource."
+                }
+              }
+            },
+            "description": "The RFC 9728 metadata of a protected resource."
+          }
+        },
+        "summary": "The OAuth protected-resource metadata of MCP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/agent-sessions": {
       "get": {
         "description": "Returns the agent sessions of the organization, newest change first, at most 200; a `working` or `blocked` session of an SVM that is not running reads `paused`. Without the `project` query, the call returns every project that the key reads.",
@@ -6518,6 +7587,19 @@
             }
           },
           {
+            "description": "Only the rows of this resource, the part before the dot of `action`, such as `project` or `svm`; wrong characters answer 400 `invalid_request`.",
+            "in": "query",
+            "name": "resource",
+            "required": false,
+            "schema": {
+              "description": "Only the rows of this resource, the part before the dot of `action`, such as `project` or `svm`; wrong characters answer 400 `invalid_request`.",
+              "examples": [
+                "project"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Only the rows of this actor, exactly: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`; an empty value answers 400 `invalid_actor`, and an omitted one lists every actor.",
             "in": "query",
             "name": "actor",
@@ -6602,6 +7684,17 @@
               }
             },
             "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
           }
         },
         "security": [
@@ -6618,6 +7711,63 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS \"https://api.slashinfra.com/audit?limit=50&action=project.create\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
+          }
+        ]
+      }
+    },
+    "/audit/actors": {
+      "get": {
+        "description": "Returns every distinct actor of the organization’s audit rows, with its kind (a person, key, SVM, node or the platform) and its display name, sorted by kind and then by name, at most 200.",
+        "operationId": "audit.actors",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditActors",
+                  "description": "The actors of the audit log of the organization."
+                }
+              }
+            },
+            "description": "The actors of the audit log of the organization."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the actors of the audit log",
+        "tags": [
+          "Audit"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS \"https://api.slashinfra.com/audit/actors\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
       }
@@ -8016,6 +9166,937 @@
             "lang": "bash",
             "source": "curl -sS -X POST \"https://api.slashinfra.com/databases/app/branches/dev/password\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
+        ]
+      }
+    },
+    "/exec": {
+      "post": {
+        "description": "Runs one shell script with `/bin/bash -c` as the SVM user in each of 1 to 100 SVMs and answers one result per SVM, in request order; one SVM failing never fails the request. Each stream keeps its end within `min(64 KiB, floor(1 MiB / (2 × the number of SVMs)))`, cut at a UTF-8 character, and `truncated` says when it was cut. A script that hits its time limit answers `exit_code: 124` and `timed_out: true` with the output so far. Audit writes one `svm.exec` row per request without the script or output.",
+        "operationId": "commands.exec",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandExec",
+                "description": "Run one shell script in 1 to 100 SVMs, each with its own result."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandExec",
+                "description": "Run one shell script in 1 to 100 SVMs, each with its own result."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandExec",
+                "description": "Run one shell script in 1 to 100 SVMs, each with its own result."
+              }
+            }
+          },
+          "description": "Run one shell script in 1 to 100 SVMs, each with its own result.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandExecResults",
+                  "description": "The results of `POST /exec`, one per SVM."
+                }
+              }
+            },
+            "description": "The results of `POST /exec`, one per SVM."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large."
+                }
+              }
+            },
+            "description": "`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Run a script in up to 100 SVMs",
+        "tags": [
+          "Commands"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/exec\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"svms\":[\"build-1\",\"build-2\"],\"script\":\"uname -a\"}'"
+          }
+        ]
+      }
+    },
+    "/files/read": {
+      "post": {
+        "description": "Reads at most 512 KiB from the start of one file of an SVM. `size` is the whole size of the file and `truncated` is true when it is larger; content is `utf8` when the bytes are valid UTF-8 and `base64` otherwise. A missing file answers 404 `not_found`, a directory 409 `is_a_directory`, a file that cannot be read 503 `file_read_failed`. Audit writes one `svm.file_read` row with the path.",
+        "operationId": "commands.readFile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandReadFile",
+                "description": "Read one file of an SVM from its start, at most 512 KiB."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandReadFile",
+                "description": "Read one file of an SVM from its start, at most 512 KiB."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandReadFile",
+                "description": "Read one file of an SVM from its start, at most 512 KiB."
+              }
+            }
+          },
+          "description": "Read one file of an SVM from its start, at most 512 KiB.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReadFileResult",
+                  "description": "The start of one file of an SVM."
+                }
+              }
+            },
+            "description": "The start of one file of an SVM."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist.\n`svm_not_found`: This SVM does not exist.\n`not_found`: Nothing exists at this address."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist.\n`svm_not_found`: This SVM does not exist.\n`not_found`: Nothing exists at this address."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`is_a_directory`: The path is a directory; name a file in it."
+                }
+              }
+            },
+            "description": "`is_a_directory`: The path is a directory; name a file in it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`svm_unreachable`: This SVM is not answering.\n`file_read_failed`: The file could not be read."
+                }
+              }
+            },
+            "description": "`svm_unreachable`: This SVM is not answering.\n`file_read_failed`: The file could not be read."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read a file of an SVM",
+        "tags": [
+          "Commands"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/files/read\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"svm\":\"build-1\",\"path\":\"/home/user/out/report.txt\"}'"
+          }
+        ]
+      }
+    },
+    "/files/write": {
+      "post": {
+        "description": "Writes one file to 1 to 100 SVMs, at most 8 writes at once, with `content` at most 1 MiB as sent and `content` size × the number of SVMs at most 16 MiB (413 `payload_too_large`). Parents are created, the file is written as a temporary file beside the target and moved, and an existing file keeps its mode; `content` is `utf8` by default or `base64`. Answers the path and bytes written per SVM, in request order. Audit writes one `svm.file_write` row with the path and without the content.",
+        "operationId": "commands.writeFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandWriteFiles",
+                "description": "Write one file to 1 to 100 SVMs, replacing an existing file atomically."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandWriteFiles",
+                "description": "Write one file to 1 to 100 SVMs, replacing an existing file atomically."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandWriteFiles",
+                "description": "Write one file to 1 to 100 SVMs, replacing an existing file atomically."
+              }
+            }
+          },
+          "description": "Write one file to 1 to 100 SVMs, replacing an existing file atomically.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandWriteFilesResults",
+                  "description": "The writes of `POST /files/write`, one per SVM."
+                }
+              }
+            },
+            "description": "The writes of `POST /files/write`, one per SVM."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist."
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`exec_timeout`: The command hit the time cap."
+                }
+              }
+            },
+            "description": "`exec_timeout`: The command hit the time cap."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`is_a_directory`: The path is a directory; name a file in it."
+                }
+              }
+            },
+            "description": "`is_a_directory`: The path is a directory; name a file in it."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`payload_too_large`: The input is too large."
+                }
+              }
+            },
+            "description": "`payload_too_large`: The input is too large."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`internal`: Something went wrong on our side."
+                }
+              }
+            },
+            "description": "`internal`: Something went wrong on our side."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`file_write_failed`: The file could not be written."
+                }
+              }
+            },
+            "description": "`file_write_failed`: The file could not be written."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Write a file to up to 100 SVMs",
+        "tags": [
+          "Commands"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/files/write\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"svms\":[\"build-1\",\"build-2\"],\"path\":\"/home/user/out/report.txt\",\"content\":\"hello\"}'"
+          }
+        ]
+      }
+    },
+    "/jobs": {
+      "post": {
+        "description": "Starts one shell script as a background job in each of 1 to 100 SVMs through `/usr/bin/job -q`, with the script as its standard input; the job outlives the request. Answers the job number per SVM, in request order, and one SVM failing never fails the request. Audit writes one `svm.job_start` row per request without the script or environment.",
+        "operationId": "commands.startJobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStartJobs",
+                "description": "Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStartJobs",
+                "description": "Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStartJobs",
+                "description": "Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request."
+              }
+            }
+          },
+          "description": "Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandStartJobsResults",
+                  "description": "The job numbers of `POST /jobs`, one per SVM."
+                }
+              }
+            },
+            "description": "The job numbers of `POST /jobs`, one per SVM."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large."
+                }
+              }
+            },
+            "description": "`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Start jobs in up to 100 SVMs",
+        "tags": [
+          "Commands"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/jobs\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"svms\":[\"build-1\",\"build-2\"],\"script\":\"make test\"}'"
+          }
+        ]
+      }
+    },
+    "/jobs/stop": {
+      "post": {
+        "description": "Stops 1 to 100 jobs and every process they started through `/usr/bin/job kill`, in request order; a missing job answers `job_not_found` in its entry. Audit writes one `svm.job_stop` row per request.",
+        "operationId": "commands.stopJobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStopJobs",
+                "description": "Stop 1 to 100 jobs and every process they started."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStopJobs",
+                "description": "Stop 1 to 100 jobs and every process they started."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStopJobs",
+                "description": "Stop 1 to 100 jobs and every process they started."
+              }
+            }
+          },
+          "description": "Stop 1 to 100 jobs and every process they started.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandStopJobsResults",
+                  "description": "The stops of `POST /jobs/stop`, one per job."
+                }
+              }
+            },
+            "description": "The stops of `POST /jobs/stop`, one per job."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Stop jobs in up to 100 SVMs",
+        "tags": [
+          "Commands"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/jobs/stop\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"jobs\":[{\"svm\":\"build-1\",\"job\":1}]}'"
+          }
+        ]
+      }
+    },
+    "/jobs/wait": {
+      "post": {
+        "description": "Waits for 1 to 100 jobs until every job ended or `timeout_s` passed, at most 25 seconds and 25 by default; `timeout_s: 0` answers the current state at once. Each result carries the state (`running`, `exited` or `killed`), the exit code, and the end of the log within `min(64 KiB, floor((the node stdout limit − 16 KiB) × 3 / 4 / jobs of that SVM))`, cut at a UTF-8 character with `truncated`; a missing job answers `job_not_found`. Writes no audit row.",
+        "operationId": "commands.waitJobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandWaitJobs",
+                "description": "Wait for 1 to 100 jobs until every job ended or the timeout passed."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandWaitJobs",
+                "description": "Wait for 1 to 100 jobs until every job ended or the timeout passed."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandWaitJobs",
+                "description": "Wait for 1 to 100 jobs until every job ended or the timeout passed."
+              }
+            }
+          },
+          "description": "Wait for 1 to 100 jobs until every job ended or the timeout passed.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandWaitJobsResults",
+                  "description": "The states of `POST /jobs/wait`, one per job."
+                }
+              }
+            },
+            "description": "The states of `POST /jobs/wait`, one per job."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Wait for jobs in up to 100 SVMs",
+        "tags": [
+          "Commands"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/jobs/wait\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"jobs\":[{\"svm\":\"build-1\",\"job\":1}],\"timeout_s\":25}'"
+          }
+        ]
+      }
+    },
+    "/mcp-connections": {
+      "get": {
+        "description": "Returns the MCP connections of the signed-in person in the active organization, newest first. A key, an SVM, a delegated token and an MCP connection are refused.",
+        "operationId": "mcpConnections.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The MCP connections of the person in the active organization, newest first.",
+                  "items": {
+                    "$ref": "#/components/schemas/McpConnection",
+                    "description": "One MCP connection of the person to a discovered OAuth client."
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The MCP connections of the person in the active organization, newest first."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the MCP connections",
+        "tags": [
+          "MCP connections"
+        ]
+      },
+      "put": {
+        "description": "Creates or updates the signed-in person’s connection to a stored OAuth client discovered by CIMD, with read or full access and its project scope. The client must be a discovered CIMD client, else 404 `mcp_connection_not_found`; an unknown project answers 404 `project_not_found`.",
+        "operationId": "mcpConnections.save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConnectionSave",
+                "description": "Create or change one MCP connection of the person with a discovered client."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConnectionSave",
+                "description": "Create or change one MCP connection of the person with a discovered client."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConnectionSave",
+                "description": "Create or change one MCP connection of the person with a discovered client."
+              }
+            }
+          },
+          "description": "Create or change one MCP connection of the person with a discovered client.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnection",
+                  "description": "One MCP connection of the person to a discovered OAuth client."
+                }
+              }
+            },
+            "description": "One MCP connection of the person to a discovered OAuth client."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`mcp_connection_not_found`: There is no such MCP connection.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`mcp_connection_not_found`: There is no such MCP connection.\n`project_not_found`: This project does not exist."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Save an MCP connection",
+        "tags": [
+          "MCP connections"
+        ]
+      }
+    },
+    "/mcp-connections/{id}": {
+      "delete": {
+        "description": "Deletes one of the signed-in person’s MCP connections and, in the same batch, the person’s consent and refresh tokens for that client and organization. Another person’s connection and an unknown id both answer 404 `mcp_connection_not_found`.",
+        "operationId": "mcpConnections.delete",
+        "parameters": [
+          {
+            "description": "The MCP connection id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The MCP connection id.",
+              "examples": [
+                "mcp_6f1c0f0e8a"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The MCP connection, its consent and its refresh tokens are deleted.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The MCP connection, its consent and its refresh tokens are deleted."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`mcp_connection_not_found`: There is no such MCP connection."
+                }
+              }
+            },
+            "description": "`mcp_connection_not_found`: There is no such MCP connection."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Delete an MCP connection",
+        "tags": [
+          "MCP connections"
         ]
       }
     },

@@ -11,6 +11,7 @@ export function svmData(overrides: Partial<SvmData> = {}): SvmData {
     id: "6f1c0f0e8a",
     project: "proj_6f1c0f0e8a",
     name: "build-1",
+    host: "6f1c0f0e8a.slashinfra.dev",
     state: "running",
     state_changed_ms: 1767225600000,
     generation: 1,
