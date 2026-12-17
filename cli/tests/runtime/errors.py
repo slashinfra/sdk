@@ -99,12 +99,12 @@ class ErrorsMixin:
         self.assertEqual(refused.stderr,
                          b'error: The API answered with a redirect to ' + origin.encode() + b'. (unexpected_redirect)\n'
                          b'  fix: Check SI_API_URL: an access gate or another server answered instead of the SlashInfra API.\n'
-                         b'  docs: https://slashinfra.com/docs/start/cli\n')
+                         b'  docs: https://slashinfra.com/docs/reference/cli\n')
         self.assertEqual([(method, path) for method, path, _, _ in self.server.requests], [('GET', '/whoami')])
         self.assertEqual(json.loads(self.run_cli('--json', 'whoami', code=1).stderr),
                          {'error': 'The API answered with a redirect to ' + origin + '.', 'code': 'unexpected_redirect',
                           'fix': 'Check SI_API_URL: an access gate or another server answered instead of the SlashInfra API.',
-                          'docs': 'https://slashinfra.com/docs/start/cli'})
+                          'docs': 'https://slashinfra.com/docs/reference/cli'})
         # A redirect without a usable Location still names the client code, not the body it did not read.
         self.server.route = lambda *args: (302, {}, '<html>login</html>')
         self.assertIn(b'error: The API answered with a redirect (HTTP 302) to no valid address. (unexpected_redirect)',
@@ -164,9 +164,9 @@ class ErrorsMixin:
         self.assertEqual((body['code'], body['fix'], body['docs']), (None, None, 'https://slashinfra.com/docs/cli/create'))
         # Words that name no command link the start page.
         refused = self.run_cli('nonsense', code=2)
-        self.assertTrue(refused.stderr.endswith(b"  docs: https://slashinfra.com/docs/start/cli\n"), refused.stderr)
+        self.assertTrue(refused.stderr.endswith(b"  docs: https://slashinfra.com/docs/reference/cli\n"), refused.stderr)
         body = json.loads(self.run_cli('--json', 'nonsense', code=2).stderr)
-        self.assertEqual(body['docs'], 'https://slashinfra.com/docs/start/cli')
+        self.assertEqual(body['docs'], 'https://slashinfra.com/docs/reference/cli')
 
 
     def test_rate_limit_and_unavailable_retries(self):
