@@ -243,7 +243,9 @@ class TerminalMixin:
         worker.join(timeout=1)
         if errors: raise errors[0]
         self.assertEqual(child.returncode,0,error)
-        self.assertEqual(error,b'\r\x1b[2Ksi: '+ID.encode()+b' went to sleep; run si shell '+ID.encode()+b' to wake it, or add --keep-awake to keep it awake\n')
+        self.assertEqual(error,('\r\x1b[2KYour SVM went to sleep.\n'
+            'To return to this session: si shell '+ID+' --program bash\n'
+            'To keep it awake next time: si shell '+ID+' --keep-awake\n').encode())
         self.assertEqual(terminal_mode(slave),before)
         # The CLI has exited, so a reconnect would already be waiting in the backlog.
         listener.setblocking(False)

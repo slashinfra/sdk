@@ -88,6 +88,7 @@ process_test!(test_shell_failed_first_connect_removes_the_generated_terminal);
 process_test!(test_shell_persistent_reconnect_reattaches);
 process_test!(test_shell_persistent_named_terminals);
 process_test!(test_shell_persistent_gives_up_and_keeps_the_terminal);
+process_test!(test_shell_sleep_names_the_session_and_the_flag);
 process_test!(test_shell_persistent_local_exit_ends_the_generated_terminal);
 process_test!(test_agent_attach_opens_the_session_terminal);
 process_test!(test_terminal_pipe_refusal);

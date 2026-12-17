@@ -45,10 +45,7 @@ pub(super) fn open(
         End::Interrupted => Ok(130),
         End::Stopped => Ok(1),
         End::Slept => {
-            status("")?;
-            eprintln!(
-                "si: {name} went to sleep; run si shell {name} to wake it, or add --keep-awake to keep it awake"
-            );
+            slept(name, &format!("--program {program}"), keep_awake)?;
             Ok(0)
         }
         End::Lost(error) => {
@@ -85,15 +82,15 @@ pub(super) fn shell(
                 return Err(error);
             }
         };
-        return finish_generated(&connection, &name, &reference, end);
+        return finish_generated(&connection, &name, &reference, keep_awake, end);
     };
     let generated = is_generated_shell(&connection, name)?;
     let url = attach_url(&connection.request_base(), name);
     let end = run_session(&url, &url, &connection, SessionMode::Persistent, keep_awake)?;
     if generated {
-        finish_generated(&connection, name, &reference, end)
+        finish_generated(&connection, name, &reference, keep_awake, end)
     } else {
-        finish_named(&reference, name, end)
+        finish_named(&reference, name, keep_awake, end)
     }
 }
 
@@ -104,19 +101,7 @@ pub(super) fn attach(svm: Option<&str>, name: &str, project: Option<&str>) -> Re
     let reference = connection.svm.clone();
     let url = attach_url(&connection.request_base(), name);
     let end = run_session(&url, &url, &connection, SessionMode::Persistent, false)?;
-    match end {
-        End::Finished(code) => Ok(code),
-        End::Interrupted => Ok(130),
-        End::Stopped => Ok(1),
-        End::Slept => {
-            still_running(&reference, name);
-            Ok(0)
-        }
-        End::Lost(error) => {
-            still_running(&reference, name);
-            Err(error.into())
-        }
-    }
+    finish_named(&reference, name, false, end)
 }
 
 /// One console command of `si svm terminal`: every one is an argv call of the guest's `terminal` program.
@@ -274,7 +259,13 @@ fn generated_name() -> String {
     format!("shell-{suffix}")
 }
 
-fn finish_generated(connection: &Connection, name: &str, reference: &str, end: End) -> Result<u8> {
+fn finish_generated(
+    connection: &Connection,
+    name: &str,
+    reference: &str,
+    keep_awake: bool,
+    end: End,
+) -> Result<u8> {
     match end {
         End::Finished(code) => {
             cleanup(connection, name)?;
@@ -288,28 +279,21 @@ fn finish_generated(connection: &Connection, name: &str, reference: &str, end: E
             cleanup(connection, name)?;
             Ok(1)
         }
-        End::Slept => {
-            still_running(reference, name);
-            Ok(0)
-        }
-        End::Lost(error) => {
-            still_running(reference, name);
-            Err(error.into())
-        }
+        End::Slept | End::Lost(_) => finish_named(reference, name, keep_awake, end),
     }
 }
 
-fn finish_named(reference: &str, name: &str, end: End) -> Result<u8> {
+fn finish_named(reference: &str, name: &str, keep_awake: bool, end: End) -> Result<u8> {
     match end {
         End::Finished(code) => Ok(code),
         End::Interrupted => Ok(130),
         End::Stopped => Ok(1),
         End::Slept => {
-            still_running(reference, name);
+            slept(reference, &format!("--name {name}"), keep_awake)?;
             Ok(0)
         }
         End::Lost(error) => {
-            still_running(reference, name);
+            eprintln!("To return to this session: si shell {reference} --name {name}");
             Err(error.into())
         }
     }
@@ -347,10 +331,15 @@ pub(super) fn cleanup_remote(base: &str, resource: Option<&str>, name: &str) -> 
     }
 }
 
-fn still_running(reference: &str, name: &str) {
-    eprintln!(
-        "terminal {name} is still running on {reference}; si shell {reference} --name {name} resumes it"
-    );
+/// The end of a shell whose SVM went to sleep: how to come back, and how to prevent it unless the user already did.
+fn slept(reference: &str, target: &str, keep_awake: bool) -> Result<()> {
+    status("")?;
+    eprintln!("Your SVM went to sleep.");
+    eprintln!("To return to this session: si shell {reference} {target}");
+    if !keep_awake {
+        eprintln!("To keep it awake next time: si shell {reference} --keep-awake");
+    }
+    Ok(())
 }
 
 fn create_attach_url(base: &str, name: &str) -> String {
