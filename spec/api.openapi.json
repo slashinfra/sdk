@@ -2308,25 +2308,8 @@
             ]
           },
           "projects": {
-            "anyOf": [
-              {
-                "const": "*",
-                "type": "string"
-              },
-              {
-                "items": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "type": "array"
-              }
-            ],
-            "description": "The project ids that the connection may name, or `*` for the whole organization.",
-            "examples": [
-              [
-                "proj_6f1c0f0e8a"
-              ]
-            ]
+            "$ref": "#/components/schemas/ProjectScope",
+            "description": "The project ids that the connection may name, or `*` for the whole organization."
           }
         },
         "required": [
@@ -2357,25 +2340,8 @@
             "type": "string"
           },
           "projects": {
-            "anyOf": [
-              {
-                "const": "*",
-                "type": "string"
-              },
-              {
-                "items": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "type": "array"
-              }
-            ],
-            "description": "The project ids that the connection may name, or `*` for the whole organization.",
-            "examples": [
-              [
-                "proj_6f1c0f0e8a"
-              ]
-            ]
+            "$ref": "#/components/schemas/ProjectScope",
+            "description": "The project ids that the connection may name, or `*` for the whole organization."
           }
         },
         "required": [
@@ -3623,6 +3589,26 @@
           "name"
         ],
         "type": "object"
+      },
+      "ProjectScope": {
+        "anyOf": [
+          {
+            "const": "*",
+            "type": "string"
+          },
+          {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ],
+        "examples": [
+          [
+            "proj_6f1c0f0e8a"
+          ]
+        ]
       },
       "ProjectUpdate": {
         "properties": {
@@ -17676,6 +17662,10 @@
       "name": "SVMs"
     },
     {
+      "description": "Run a command, start, wait for and stop jobs, and read and write files in 1 to 100 SVMs per request",
+      "name": "Commands"
+    },
+    {
       "description": "Change the sleep policy of an SVM: when it sleeps while idle",
       "name": "Sleep"
     },
@@ -17722,6 +17712,10 @@
     {
       "description": "API keys of the organization, and the organization, role and identity of a request",
       "name": "Keys"
+    },
+    {
+      "description": "The MCP clients that people of the organization connected, and what each may do",
+      "name": "MCP connections"
     },
     {
       "description": "How a client finds the authorization server: the RFC 9728 metadata of the API",

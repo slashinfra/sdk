@@ -472,26 +472,6 @@ class InboxSet(TypedDict):
     webhook_url: NotRequired[str | None]
 
 
-Project: TypeAlias = str
-
-
-class McpConnection(TypedDict):
-    access: Literal["read", "full"]
-    client_host: str
-    client_id: str
-    client_name: str
-    created_ms: int
-    id: str
-    last_used_ms: int | None
-    projects: Literal["*"] | list[Project]
-
-
-class McpConnectionSave(TypedDict, closed=True):
-    access: Literal["read", "full"]
-    client_id: str
-    projects: Literal["*"] | list[Project]
-
-
 class Auth(TypedDict):
     dkim: str | None
     dmarc: str | None
@@ -584,7 +564,7 @@ class SecretInjection2(TypedDict):
     value_prefix: NotRequired[str]
 
 
-class Project2(TypedDict):
+class Project(TypedDict):
     created_ms: int
     id: str
     name: str
@@ -592,6 +572,12 @@ class Project2(TypedDict):
 
 class ProjectCreate(TypedDict):
     name: str
+
+
+ProjectScopeItem: TypeAlias = str
+
+
+ProjectScope: TypeAlias = Literal["*"] | list[ProjectScopeItem]
 
 
 class ProjectUpdate(TypedDict):
@@ -1256,6 +1242,23 @@ class InboxIssued(TypedDict):
     wake: bool
     webhook_secret: NotRequired[str]
     webhook_url: str | None
+
+
+class McpConnection(TypedDict):
+    access: Literal["read", "full"]
+    client_host: str
+    client_id: str
+    client_name: str
+    created_ms: int
+    id: str
+    last_used_ms: int | None
+    projects: ProjectScope
+
+
+class McpConnectionSave(TypedDict, closed=True):
+    access: Literal["read", "full"]
+    client_id: str
+    projects: ProjectScope
 
 
 class Message(TypedDict):

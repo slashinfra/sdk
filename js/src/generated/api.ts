@@ -2678,26 +2678,16 @@ export interface components {
       id: string;
       /** @description When an MCP request last used the connection, in milliseconds since the Unix epoch, or `null` for never. */
       last_used_ms: number | null;
-      /**
-       * @description The project ids that the connection may name, or `*` for the whole organization.
-       * @example [
-       *       "proj_6f1c0f0e8a"
-       *     ]
-       */
-      projects: "*" | string[];
+      /** @description The project ids that the connection may name, or `*` for the whole organization. */
+      projects: components["schemas"]["ProjectScope"];
     };
     McpConnectionSave: {
       /** @enum {string} */
       access: "read" | "full";
       /** @description The client id URL of a stored client discovered by CIMD. */
       client_id: string;
-      /**
-       * @description The project ids that the connection may name, or `*` for the whole organization.
-       * @example [
-       *       "proj_6f1c0f0e8a"
-       *     ]
-       */
-      projects: "*" | string[];
+      /** @description The project ids that the connection may name, or `*` for the whole organization. */
+      projects: components["schemas"]["ProjectScope"];
     };
     Message: {
       attachments: components["schemas"]["MessageAttachment"][];
@@ -3300,6 +3290,12 @@ export interface components {
        */
       name: string;
     };
+    /**
+     * @example [
+     *       "proj_6f1c0f0e8a"
+     *     ]
+     */
+    ProjectScope: "*" | string[];
     ProjectUpdate: {
       /**
        * @description The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.

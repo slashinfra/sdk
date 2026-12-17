@@ -891,59 +891,6 @@ class Access(StrEnum):
     full = "full"
 
 
-class Project(RootModel[str]):
-    root: Annotated[str, Field(min_length=1)]
-
-
-class McpConnection(BaseModel):
-    access: Access
-    client_host: Annotated[str, Field(description="The host of the client id URL.", examples=["claude.ai"])]
-    client_id: Annotated[
-        str,
-        Field(
-            description="The client id URL of the discovered OAuth client.",
-            examples=["https://claude.ai/oauth/claude-code-client-metadata"],
-        ),
-    ]
-    client_name: Annotated[
-        str, Field(description="The name of the client from its metadata document.", examples=["Claude Code"])
-    ]
-    created_ms: Annotated[
-        int, Field(description="When the connection was created, in milliseconds since the Unix epoch.")
-    ]
-    id: Annotated[str, Field(description="The MCP connection id, `mcp_` and ten symbols.", examples=["mcp_6f1c0f0e8a"])]
-    last_used_ms: Annotated[
-        int | None,
-        Field(
-            description="When an MCP request last used the connection, in milliseconds since the Unix epoch, or `null` for never."
-        ),
-    ]
-    projects: Annotated[
-        Literal["*"] | list[Project],
-        Field(
-            description="The project ids that the connection may name, or `*` for the whole organization.",
-            examples=[["proj_6f1c0f0e8a"]],
-        ),
-    ]
-
-
-class McpConnectionSave(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    access: Access
-    client_id: Annotated[
-        str, Field(description="The client id URL of a stored client discovered by CIMD.", min_length=1)
-    ]
-    projects: Annotated[
-        Literal["*"] | list[Project],
-        Field(
-            description="The project ids that the connection may name, or `*` for the whole organization.",
-            examples=[["proj_6f1c0f0e8a"]],
-        ),
-    ]
-
-
 class Auth(BaseModel):
     dkim: Annotated[str | None, Field(description="The DKIM result, or null.")]
     dmarc: Annotated[str | None, Field(description="The DMARC result, or null.")]
@@ -1270,7 +1217,7 @@ class SecretInjection3(BaseModel):
     ] = None
 
 
-class Project2(BaseModel):
+class Project(BaseModel):
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
     ]
@@ -1293,6 +1240,14 @@ class ProjectCreate(BaseModel):
             examples=["staging"],
         ),
     ]
+
+
+class ProjectScopeItem(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class ProjectScope(RootModel[Literal["*"] | list[ProjectScopeItem]]):
+    root: Annotated[Literal["*"] | list[ProjectScopeItem], Field(examples=[["proj_6f1c0f0e8a"]])]
 
 
 class ProjectUpdate(BaseModel):
@@ -3349,6 +3304,49 @@ class InboxIssued(BaseModel):
             description="The HTTPS URL that receives a signed POST per message.",
             examples=["https://example.com/slashinfra"],
         ),
+    ]
+
+
+class McpConnection(BaseModel):
+    access: Access
+    client_host: Annotated[str, Field(description="The host of the client id URL.", examples=["claude.ai"])]
+    client_id: Annotated[
+        str,
+        Field(
+            description="The client id URL of the discovered OAuth client.",
+            examples=["https://claude.ai/oauth/claude-code-client-metadata"],
+        ),
+    ]
+    client_name: Annotated[
+        str, Field(description="The name of the client from its metadata document.", examples=["Claude Code"])
+    ]
+    created_ms: Annotated[
+        int, Field(description="When the connection was created, in milliseconds since the Unix epoch.")
+    ]
+    id: Annotated[str, Field(description="The MCP connection id, `mcp_` and ten symbols.", examples=["mcp_6f1c0f0e8a"])]
+    last_used_ms: Annotated[
+        int | None,
+        Field(
+            description="When an MCP request last used the connection, in milliseconds since the Unix epoch, or `null` for never."
+        ),
+    ]
+    projects: Annotated[
+        ProjectScope,
+        Field(description="The project ids that the connection may name, or `*` for the whole organization."),
+    ]
+
+
+class McpConnectionSave(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    access: Access
+    client_id: Annotated[
+        str, Field(description="The client id URL of a stored client discovered by CIMD.", min_length=1)
+    ]
+    projects: Annotated[
+        ProjectScope,
+        Field(description="The project ids that the connection may name, or `*` for the whole organization."),
     ]
 
 
