@@ -221,6 +221,7 @@ interface ProjectSvms {
     settings: Omit<SvmGetOrCreateOptions, "project">,
     options?: { signal?: AbortSignal },
   ): Promise<Svm>;
+  /** Get an SVM of the project by its id, name or host. */
   get(ref: string, options?: { signal?: AbortSignal }): Promise<Svm>;
   delete(id: string, options?: { signal?: AbortSignal }): Promise<void>;
   list(options?: Omit<SvmListOptions, "project">): AsyncIterable<Svm>;

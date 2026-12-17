@@ -204,6 +204,16 @@ export class Svm {
   }
 
   /**
+   * The host name of the SVM that the grant names.
+   *
+   * @example
+   * console.log(vm.host);
+   */
+  get host(): string {
+    return new URL(this.#client.origin).hostname;
+  }
+
+  /**
    * Open a terminal transport, for xterm.js or any other UI.
    *
    * The socket offers the grant in `Sec-WebSocket-Protocol: si.grant.<jwt>`,

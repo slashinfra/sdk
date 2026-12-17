@@ -4,6 +4,27 @@ import { json, empty, svmData } from "./helpers.js";
 import { createVm } from "./helpers.js";
 import { SlashinfraError } from "../src/index.js";
 
+describe("the SVM handle", () => {
+  it("reads the host name from the url for an old and a new SVM", async () => {
+    const { vm } = await createVm(() =>
+      json(
+        svmData({
+          host: "quiet-otter-k4m2.slashinfra.dev",
+          url: "https://quiet-otter-k4m2.slashinfra.dev/bin/bash",
+        }),
+      ),
+    );
+
+    expect(vm.host).toBe("6f1c0f0e8a.slashinfra.dev");
+    expect(vm.url).toBe("https://6f1c0f0e8a.slashinfra.dev");
+
+    await vm.refresh();
+
+    expect(vm.host).toBe("quiet-otter-k4m2.slashinfra.dev");
+    expect(vm.url).toBe("https://quiet-otter-k4m2.slashinfra.dev");
+  });
+});
+
 describe("ports", () => {
   it("opens, lists, presigns and closes ports with the project in the query", async () => {
     const { vm, requests } = await createVm(

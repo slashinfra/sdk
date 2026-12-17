@@ -92,7 +92,7 @@ export class Svms {
   }
 
   /**
-   * Get an SVM by its id or its name.
+   * Get an SVM by its id, name or host.
    *
    * @example
    * const vm = await si.svms.get("build-1");

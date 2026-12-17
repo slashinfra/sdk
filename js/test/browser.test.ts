@@ -113,6 +113,11 @@ describe("Svm.fromGrant", () => {
   it("parses the origin and token, and refuses a URL without one", () => {
     const vm = Svm.fromGrant(GRANT, { fetch: recordingFetch(() => sse([])).fetch });
     expect(vm.url).toBe("https://6f1c0f0e8a.slashinfra.dev");
+    expect(vm.host).toBe("6f1c0f0e8a.slashinfra.dev");
+    const labeled = Svm.fromGrant("https://quiet-otter-k4m2.slashinfra.dev/?si_access=jwt.token", {
+      fetch: recordingFetch(() => sse([])).fetch,
+    });
+    expect(labeled.host).toBe("quiet-otter-k4m2.slashinfra.dev");
 
     expect(() => Svm.fromGrant("https://6f1c0f0e8a.slashinfra.dev/")).toThrow(TypeError);
     expect(() => Svm.fromGrant("https://6f1c0f0e8a.slashinfra.dev/?si_access=si_live_key")).toThrow(

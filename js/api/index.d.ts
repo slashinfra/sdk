@@ -3349,6 +3349,13 @@ export declare class Svm {
   /** The origin of the SVM API, `https://<id>.slashinfra.dev`. */
   get url(): string;
   /**
+   * The host name of the SVM, such as `quiet-otter-k4m2.slashinfra.dev`.
+   *
+   * @example
+   * console.log(vm.host);
+   */
+  get host(): string;
+  /**
    * Read the SVM again from the API.
    *
    * @example
@@ -3445,7 +3452,10 @@ export declare class Svm {
  * const data: SvmData = vm.data;
  * console.log(data.memory_mib);
  */
-type SvmData = components["schemas"]["Svm"];
+type SvmData = components["schemas"]["Svm"] & {
+  /** The host name of the SVM. */
+  host?: string;
+};
 /**
  * The API model of the settings of `svms.create`.
  *
@@ -3543,7 +3553,7 @@ declare class Svms {
     signal?: AbortSignal;
   }): Promise<Svm>;
   /**
-   * Get an SVM by its id or its name.
+   * Get an SVM by its id, name or host.
    *
    * @example
    * const vm = await si.svms.get("build-1");
@@ -3690,6 +3700,7 @@ interface ProjectSvms {
   getOrCreate(settings: Omit<SvmGetOrCreateOptions, "project">, options?: {
     signal?: AbortSignal;
   }): Promise<Svm>;
+  /** Get an SVM of the project by its id, name or host. */
   get(ref: string, options?: {
     signal?: AbortSignal;
   }): Promise<Svm>;

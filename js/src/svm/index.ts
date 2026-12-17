@@ -148,6 +148,16 @@ export class Svm {
   }
 
   /**
+   * The host name of the SVM, such as `quiet-otter-k4m2.slashinfra.dev`.
+   *
+   * @example
+   * console.log(vm.host);
+   */
+  get host(): string {
+    return this.data.host ?? new URL(this.data.url).hostname;
+  }
+
+  /**
    * Read the SVM again from the API.
    *
    * @example
@@ -543,7 +553,10 @@ function waitSeconds(remaining: number | undefined): number {
  * const data: SvmData = vm.data;
  * console.log(data.memory_mib);
  */
-export type SvmData = components["schemas"]["Svm"];
+export type SvmData = components["schemas"]["Svm"] & {
+  /** The host name of the SVM. */
+  host?: string;
+};
 
 /**
  * The API model of the settings of `svms.create`.

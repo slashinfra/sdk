@@ -698,6 +698,13 @@ export declare class Svm {
   /** The origin of the SVM API that the grant names. */
   get url(): string;
   /**
+   * The host name of the SVM that the grant names.
+   *
+   * @example
+   * console.log(vm.host);
+   */
+  get host(): string;
+  /**
    * Open a terminal transport, for xterm.js or any other UI.
    *
    * The socket offers the grant in `Sec-WebSocket-Protocol: si.grant.<jwt>`,
