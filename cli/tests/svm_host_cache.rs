@@ -633,3 +633,670 @@ fn create_and_fork_answers_save_the_template() -> Result<()> {
     server.assert_clean();
     Ok(())
 }
+
+#[test]
+fn typed_full_host_and_label_with_a_template_make_no_control_lookup() -> Result<()> {
+    for reference in ["quiet-otter-k4m2.slashinfra.dev", "quiet-otter-k4m2"] {
+        let home = tempfile::tempdir()?;
+        let directory = home.path();
+        ready_config(directory)?;
+        let server = FakeServer::start(|req, base, problems| {
+            if let Some(reply) = discovery(req, base) {
+                return reply;
+            }
+            match (
+                req.method.as_str(),
+                req.path.split('?').next().unwrap_or(req.path.as_str()),
+            ) {
+                ("POST", "/oauth2/token") => token_reply(req, problems),
+                ("POST", "/usr/bin/env") => {
+                    if req.header("authorization") != Some("Bearer machines-token") {
+                        problems.push(format!(
+                            "machine authorization: {:?}",
+                            req.header("authorization")
+                        ));
+                    }
+                    Reply::empty(200).with_header("x-exit-code", "0")
+                }
+                _ => {
+                    problems.push(format!("unexpected {} {}", req.method, req.path));
+                    Reply::empty(404)
+                }
+            }
+        });
+        write_config(directory, &json!({ "api_url": server.base }))?;
+        write_cache_entry(
+            directory,
+            &server.base,
+            json!({"host_template": "{id}.slashinfra.dev"}),
+        );
+        let output = run_si(
+            directory,
+            &server.base,
+            &["exec", reference, "--", "true"],
+            &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+        )?;
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{reference}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let requests = server.requests();
+        assert!(
+            requests
+                .iter()
+                .all(|request| !request.path.starts_with("/svms")),
+            "{reference}: {:?}",
+            requests
+                .iter()
+                .map(|request| &request.path)
+                .collect::<Vec<_>>()
+        );
+        server.assert_clean();
+    }
+    Ok(())
+}
+
+#[test]
+fn label_without_a_template_resolves_through_the_api_and_caches_the_host() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms/quiet-otter-k4m2") => Reply::json(
+                200,
+                json!({
+                    "id": "k4m2p9q4ra",
+                    "name": "build",
+                    "host": "quiet-otter-k4m2-dev.slashinfra.dev",
+                    "url": "https://quiet-otter-k4m2-dev.slashinfra.dev/bin/bash",
+                }),
+            ),
+            ("POST", "/usr/bin/env") => Reply::empty(200).with_header("x-exit-code", "0"),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    let envs = [
+        ("SI_API_KEY", KEY),
+        ("SI_TEST_SVM_ORIGIN", server.base.as_str()),
+    ];
+    let first = run_si(
+        directory,
+        &server.base,
+        &["exec", "quiet-otter-k4m2", "--", "true"],
+        &envs,
+    )?;
+    assert_eq!(
+        first.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["host_template"], "{id}-dev.slashinfra.dev");
+    assert_eq!(cache["names"]["|quiet-otter-k4m2"]["id"], "k4m2p9q4ra");
+    assert_eq!(
+        cache["names"]["|quiet-otter-k4m2"]["host"],
+        "quiet-otter-k4m2-dev.slashinfra.dev"
+    );
+    let second = run_si(
+        directory,
+        &server.base,
+        &["exec", "quiet-otter-k4m2", "--", "true"],
+        &envs,
+    )?;
+    assert_eq!(second.status.code(), Some(0));
+    assert_eq!(
+        server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/svms"))
+            .count(),
+        1
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn a_name_cache_entry_saves_the_record_host_and_an_old_entry_still_works() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms/web") => Reply::json(
+                200,
+                json!({
+                    "id": "k4m2p9q4ra",
+                    "name": "web",
+                    "host": "quiet-otter-k4m2.slashinfra.dev",
+                    "url": "https://quiet-otter-k4m2.slashinfra.dev/bin/bash",
+                }),
+            ),
+            ("POST", "/usr/bin/env") => Reply::empty(200).with_header("x-exit-code", "0"),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    let envs = [
+        ("SI_API_KEY", KEY),
+        ("SI_TEST_SVM_ORIGIN", server.base.as_str()),
+    ];
+    let first = run_si(
+        directory,
+        &server.base,
+        &["exec", "web", "--", "true"],
+        &envs,
+    )?;
+    assert_eq!(
+        first.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["host_template"], "{id}.slashinfra.dev");
+    assert_eq!(
+        cache["names"]["|web"]["host"],
+        "quiet-otter-k4m2.slashinfra.dev"
+    );
+    let second = run_si(
+        directory,
+        &server.base,
+        &["exec", "web", "--", "true"],
+        &envs,
+    )?;
+    assert_eq!(second.status.code(), Some(0));
+    assert_eq!(
+        server
+            .requests()
+            .iter()
+            .filter(|request| request.path == "/svms/web")
+            .count(),
+        1
+    );
+
+    let old = tempfile::tempdir()?;
+    let old_directory = old.path();
+    ready_config(old_directory)?;
+    write_config(old_directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        old_directory,
+        &server.base,
+        json!({
+            "host_template": "{id}-dev.slashinfra.dev",
+            "names": {"|web": {"id": "aaaaaaaaaa", "saved_at": rfc3339(now_seconds())}},
+        }),
+    );
+    let before = server
+        .requests()
+        .iter()
+        .filter(|request| request.path.starts_with("/svms"))
+        .count();
+    let old_run = run_si(
+        old_directory,
+        &server.base,
+        &["exec", "web", "--", "true"],
+        &envs,
+    )?;
+    assert_eq!(
+        old_run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&old_run.stderr)
+    );
+    assert_eq!(
+        server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/svms"))
+            .count(),
+        before
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn a_record_host_takes_precedence_over_its_url_for_the_template() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms") => Reply::json(
+                200,
+                json!({
+                    "svms": [{
+                        "id": "k4m2p9q4ra",
+                        "name": "web",
+                        "host": "quiet-otter-k4m2-dev.slashinfra.dev",
+                        "url": "https://aaaaaaaaaa.slashinfra.dev/bin/bash",
+                    }],
+                    "next_cursor": null,
+                }),
+            ),
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    assert_eq!(output.status.code(), Some(0));
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["host_template"], "{id}-dev.slashinfra.dev");
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn svm_not_found_on_a_label_resolves_through_the_api_once_and_retries() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let machine_calls = Arc::new(AtomicUsize::new(0));
+    let machine_handler = Arc::clone(&machine_calls);
+    let server = FakeServer::start(move |req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("GET", "/svms/quiet-otter-k4m2") => Reply::json(
+                200,
+                json!({
+                    "id": "k4m2p9q4ra",
+                    "name": "build",
+                    "host": "quiet-otter-k4m2.slashinfra.dev",
+                    "url": "https://quiet-otter-k4m2.slashinfra.dev/bin/bash",
+                }),
+            ),
+            ("POST", "/usr/bin/env") => {
+                if machine_handler.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Reply::empty(404).with_header("x-si-error", "svm_not_found")
+                } else {
+                    Reply::empty(200).with_header("x-exit-code", "0")
+                }
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        directory,
+        &server.base,
+        json!({
+            "host_template": "{id}.slashinfra.dev",
+            "names": {"|quiet-otter-k4m2": {"id": "aaaaaaaaaa", "saved_at": rfc3339(now_seconds())}},
+        }),
+    );
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "quiet-otter-k4m2", "--", "true"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let requests = server.requests();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.path == "/svms/quiet-otter-k4m2")
+            .count(),
+        1
+    );
+    assert_eq!(machine_calls.load(Ordering::SeqCst), 2);
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["names"]["|quiet-otter-k4m2"]["id"], "k4m2p9q4ra");
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn svm_not_found_on_a_full_host_does_not_look_it_up_again() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => token_reply(req, problems),
+            ("POST", "/usr/bin/env") => {
+                Reply::empty(404).with_header("x-si-error", "svm_not_found")
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        directory,
+        &server.base,
+        json!({"host_template": "{id}.slashinfra.dev"}),
+    );
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "quiet-otter-k4m2.slashinfra.dev", "--", "true"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(output.status.code(), Some(4));
+    assert!(
+        server
+            .requests()
+            .iter()
+            .all(|request| !request.path.starts_with("/svms"))
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn typed_hosts_outside_the_saved_template_get_no_token_and_fail_with_svm_not_found() -> Result<()> {
+    for reference in [
+        "k4m2p9q4ra.evil.example",
+        "quiet-otter-k4m2.evil.example",
+        "a.b",
+    ] {
+        let home = tempfile::tempdir()?;
+        let directory = home.path();
+        ready_config(directory)?;
+        let host_server = FakeServer::start(|_req, _base, problems| {
+            problems.push("the server of a typed host must receive no request".into());
+            Reply::empty(500)
+        });
+        let api_server = FakeServer::start(|req, base, problems| {
+            if let Some(reply) = discovery(req, base) {
+                return reply;
+            }
+            match (
+                req.method.as_str(),
+                req.path.split('?').next().unwrap_or(req.path.as_str()),
+            ) {
+                ("POST", "/oauth2/token") => token_reply(req, problems),
+                (
+                    "GET",
+                    "/svms/k4m2p9q4ra.evil.example"
+                    | "/svms/quiet-otter-k4m2.evil.example"
+                    | "/svms/a.b",
+                ) => Reply::json(
+                    404,
+                    json!({"error": "This SVM does not exist.", "code": "svm_not_found"}),
+                ),
+                _ => {
+                    problems.push(format!("unexpected {} {}", req.method, req.path));
+                    Reply::empty(404)
+                }
+            }
+        });
+        write_config(directory, &json!({ "api_url": api_server.base }))?;
+        write_cache_entry(
+            directory,
+            &api_server.base,
+            json!({
+                "host_template": "{id}.slashinfra.dev",
+                "machines_token": {
+                    "access_token": "cached-machines-token",
+                    "expires_at": rfc3339(now_seconds() + 600),
+                },
+            }),
+        );
+        let output = run_si(
+            directory,
+            &api_server.base,
+            &["--json", "exec", reference, "--", "true"],
+            &[
+                ("SI_API_KEY", KEY),
+                ("SI_TEST_SVM_ORIGIN", host_server.base.as_str()),
+            ],
+        )?;
+        assert_eq!(
+            output.status.code(),
+            Some(4),
+            "{reference}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let error = parse_json(&output.stderr);
+        assert_eq!(error["code"], "svm_not_found", "{reference}: {error}");
+        assert_eq!(error["error"], "This SVM does not exist.", "{reference}");
+        let host_requests: Vec<_> = host_server
+            .requests()
+            .into_iter()
+            .map(|request| (request.method, request.path))
+            .collect();
+        assert!(
+            host_requests.is_empty(),
+            "{reference}: the server of the typed host received {host_requests:?}"
+        );
+        assert!(
+            api_server
+                .requests()
+                .iter()
+                .any(|request| request.method == "GET"
+                    && request.path == format!("/svms/{reference}")),
+            "{reference}: the API did not resolve the reference"
+        );
+        host_server.assert_clean();
+        api_server.assert_clean();
+    }
+    Ok(())
+}
+
+#[test]
+fn cached_machines_token_is_used_only_for_its_resource() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let token_requests = Arc::new(AtomicUsize::new(0));
+    let token_handler = Arc::clone(&token_requests);
+    let server = FakeServer::start(move |req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => {
+                let form = req.form();
+                if form.get("grant_type").map(String::as_str) == Some("client_credentials")
+                    && form.get("resource").map(String::as_str) == Some("https://slashinfra.dev")
+                {
+                    token_handler.fetch_add(1, Ordering::SeqCst);
+                    Reply::json(
+                        200,
+                        json!({"access_token": "machines-token", "token_type": "Bearer", "expires_in": 900}),
+                    )
+                } else {
+                    problems.push(format!("unexpected token request: {form:?}"));
+                    Reply::empty(400)
+                }
+            }
+            ("POST", "/usr/bin/env") => {
+                if req.header("authorization") != Some("Bearer machines-token") {
+                    problems.push(format!(
+                        "machine authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::empty(200).with_header("x-exit-code", "0")
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        directory,
+        &server.base,
+        json!({
+            "host_template": "{id}.slashinfra.dev",
+            "machines_token": {
+                "access_token": "other-resource-token",
+                "expires_at": rfc3339(now_seconds() + 600),
+                "resource": "https://other.example",
+            },
+        }),
+    );
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa", "--", "true"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(token_requests.load(Ordering::SeqCst), 1);
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["machines_token"]["access_token"], "machines-token");
+    assert_eq!(
+        cache["machines_token"]["resource"],
+        "https://slashinfra.dev"
+    );
+    server.assert_clean();
+    Ok(())
+}
+
+#[test]
+fn a_legacy_machines_token_is_used_only_for_the_saved_template_resource() -> Result<()> {
+    let home = tempfile::tempdir()?;
+    let directory = home.path();
+    ready_config(directory)?;
+    let server = FakeServer::start(|req, base, problems| {
+        if let Some(reply) = discovery(req, base) {
+            return reply;
+        }
+        match (
+            req.method.as_str(),
+            req.path.split('?').next().unwrap_or(req.path.as_str()),
+        ) {
+            ("POST", "/oauth2/token") => {
+                let form = req.form();
+                match form.get("resource").map(String::as_str) {
+                    Some(resource) if resource == base => Reply::json(
+                        200,
+                        json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
+                    ),
+                    Some("https://other.example") => Reply::json(
+                        200,
+                        json!({"access_token": "other-token", "token_type": "Bearer", "expires_in": 900}),
+                    ),
+                    _ => {
+                        problems.push(format!("unexpected token request: {form:?}"));
+                        Reply::empty(400)
+                    }
+                }
+            }
+            ("GET", "/svms/aaaaaaaaaa.other.example") => {
+                if req.header("authorization") != Some("Bearer key-token") {
+                    problems.push(format!(
+                        "record authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::json(
+                    200,
+                    json!({"id": "aaaaaaaaaa", "name": "web", "url": "https://preview.other.example/bin/bash"}),
+                )
+            }
+            ("POST", "/usr/bin/env") => {
+                if req.header("authorization") != Some("Bearer other-token") {
+                    problems.push(format!(
+                        "machine authorization: {:?}",
+                        req.header("authorization")
+                    ));
+                }
+                Reply::empty(200).with_header("x-exit-code", "0")
+            }
+            _ => {
+                problems.push(format!("unexpected {} {}", req.method, req.path));
+                Reply::empty(404)
+            }
+        }
+    });
+    write_config(directory, &json!({ "api_url": server.base }))?;
+    write_cache_entry(
+        directory,
+        &server.base,
+        json!({
+            "host_template": "{id}.slashinfra.dev",
+            "machines_token": {
+                "access_token": "legacy-token",
+                "expires_at": rfc3339(now_seconds() + 600),
+            },
+        }),
+    );
+    let output = run_si(
+        directory,
+        &server.base,
+        &["exec", "aaaaaaaaaa.other.example", "--", "true"],
+        &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+    )?;
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cache = read_cache_entry(directory, &server.base)?;
+    assert_eq!(cache["machines_token"]["access_token"], "other-token");
+    assert_eq!(cache["machines_token"]["resource"], "https://other.example");
+    server.assert_clean();
+    Ok(())
+}

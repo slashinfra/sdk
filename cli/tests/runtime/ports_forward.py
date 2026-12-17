@@ -163,34 +163,38 @@ class PortsForwardMixin:
     def test_forward_stdio(self):
         downlink = bytes(value % 256 for value in range(200 * 1024))
         uplink = b'\x00from stdin\xff' * 4096
-        received = []
-        failures = []
-        listener = socket.socket()
-        listener.bind(('127.0.0.1', 0))
-        listener.listen(1)
-        listener.settimeout(3)
-        self.addCleanup(listener.close)
-        def server():
-            try:
-                stream, _ = listener.accept()
-                with stream:
-                    stream.settimeout(3)
-                    accept_websocket(stream, b'/_/forward/22', failures)
-                    stream.sendall(frame(2, downlink))
-                    while True:
-                        opcode, payload = read_frame(stream)
-                        if opcode == 8: break
-                        if opcode == 2: received.append(payload)
-                    stream.sendall(frame(8, b'\x03\xe8'))
-            except BaseException as error: failures.append(error)
-        threading.Thread(target=server, daemon=True).start()
-        environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
-        process = run([BINARY, 'port', 'forward', '--stdio', ID + '.slashinfra.dev', '22'], input=uplink, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
-        if failures: raise failures[0]
-        self.assertEqual(process.returncode, 0, process.stderr)
-        self.assertEqual(process.stdout, downlink, 'standard output must carry the remote bytes byte for byte')
-        self.assertEqual(b''.join(received), uplink, 'standard input must reach the SVM in order')
-        self.assertEqual([request for request in self.server.requests if request[1].startswith('/svms/')], [], 'a host form must resolve to its id without a lookup')
+        for host in (ID + '.slashinfra.dev', 'quiet-otter-k4m2.slashinfra.dev'):
+            with self.subTest(host=host):
+                received = []
+                failures = []
+                listener = socket.socket()
+                listener.bind(('127.0.0.1', 0))
+                listener.listen(1)
+                listener.settimeout(3)
+                self.addCleanup(listener.close)
+                def server():
+                    try:
+                        stream, _ = listener.accept()
+                        with stream:
+                            stream.settimeout(3)
+                            accept_websocket(stream, b'/_/forward/22', failures)
+                            stream.sendall(frame(2, downlink))
+                            while True:
+                                opcode, payload = read_frame(stream)
+                                if opcode == 8: break
+                                if opcode == 2: received.append(payload)
+                            stream.sendall(frame(8, b'\x03\xe8'))
+                    except BaseException as error: failures.append(error)
+                threading.Thread(target=server, daemon=True).start()
+                environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
+                process = run([BINARY, 'port', 'forward', '--stdio', host, '22'], input=uplink, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
+                if failures: raise failures[0]
+                self.assertEqual(process.returncode, 0, process.stderr)
+                self.assertEqual(process.stdout, downlink, 'standard output must carry the remote bytes byte for byte')
+                self.assertEqual(b''.join(received), uplink, 'standard input must reach the SVM in order')
+        self.assertEqual([request[1] for request in self.server.requests if request[1].startswith('/svms/')],
+                         ['/svms/' + ID + '.slashinfra.dev', '/svms/quiet-otter-k4m2.slashinfra.dev'],
+                         'a typed host without a saved template resolves once through the API')
 
         for args in [['port', 'forward', '--stdio', ID, '3000', '8000'], ['--json', 'port', 'forward', '--stdio', ID, '3000'], ['port', 'forward', '--stdio', ID, '3000:8000']]:
             with self.subTest(args=args):

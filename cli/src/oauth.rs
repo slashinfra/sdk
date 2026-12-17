@@ -758,11 +758,21 @@ impl Source {
     }
 }
 
+fn machines_token_for_entry<'a>(entry: &'a Entry, resource: &str) -> Option<&'a CachedToken> {
+    let token = entry.machines_token.as_ref()?;
+    if let Some(saved) = &token.resource {
+        return (saved == resource).then_some(token);
+    }
+    let template = entry.host_template.as_deref()?;
+    let sample = format!("https://{}", template.replace("{id}", "x"));
+    (machines_resource(&sample).as_deref() == Some(resource)).then_some(token)
+}
+
 fn token_in_entry<'a>(entry: Option<&'a Entry>, slot: &TokenSlot) -> Option<&'a CachedToken> {
     let entry = entry?;
     match slot {
         TokenSlot::Api => entry.api_token.as_ref(),
-        TokenSlot::Machines(_) => entry.machines_token.as_ref(),
+        TokenSlot::Machines(resource) => machines_token_for_entry(entry, resource),
         TokenSlot::Host(resource) => entry.svm_tokens.get(resource),
     }
 }
@@ -1055,7 +1065,8 @@ impl ApiKeySource {
                 None,
             )
         })?;
-        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        let token =
+            CachedToken::fresh(tokens.access_token, tokens.expires_in).with_resource(resource);
         store_token(
             &self.api_base,
             credential,
@@ -1247,7 +1258,8 @@ impl LoginSource {
                 });
             }
         };
-        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        let token =
+            CachedToken::fresh(tokens.access_token, tokens.expires_in).with_resource(resource);
         store_token(
             &self.api_base,
             credential,
@@ -1297,11 +1309,14 @@ impl WorkloadSource {
                 None,
             )
         })?;
-        let cached = CachedToken::fresh(tokens.access_token, tokens.expires_in);
         let stored_slot = match slot {
             TokenSlot::Api => TokenSlot::Api,
             TokenSlot::Host(_) | TokenSlot::Machines(_) => slot.clone(),
         };
+        let mut cached = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        if let TokenSlot::Machines(resource) = &stored_slot {
+            cached = cached.with_resource(resource);
+        }
         store_token(
             &self.api_base,
             &self.credential,
@@ -1500,7 +1515,8 @@ pub(super) fn fetch_login_machines_token(
         .ok_or("the credentials file has no token endpoint; run si login")?;
     let tokens = exchange_login_token(client, &token_endpoint, access_token, &resource, None)?;
     if let Ok(tokens) = tokens {
-        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+        let token =
+            CachedToken::fresh(tokens.access_token, tokens.expires_in).with_resource(&resource);
         state::update_entry(api_base, &format!("login:{login_id}"), |entry| {
             entry.machines_token = Some(token);
             Ok(())

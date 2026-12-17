@@ -3,7 +3,7 @@
 use crate::auth::JsonBody;
 use crate::{
     Result, auth,
-    client::{Connection, encode, svm_id, svm_rows},
+    client::{Connection, ResolvedSvm, encode, svm_id, svm_label, svm_rows},
     commands::{Arguments, Command, SvmCommand},
     config::{clear_default_svm, set_default_svm},
     json::{amount, field, table, text, timestamp, write_json},
@@ -21,6 +21,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     if let Command::Ls { label } = &arguments.command {
         return print_svms(&svm_rows(&connection, label)?, arguments.json);
     }
+    let mut rm_display = None;
     let (method, path, body, hint) = match &arguments.command {
         Command::Create {
             name,
@@ -150,7 +151,11 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
             if svm.is_none() && connection.default_svm.is_empty() {
                 return Err(usage("name the SVM to delete: si rm <svm>"));
             }
-            let id = connection.resolve(&connection.reference(svm.as_deref())?)?;
+            let reference = connection.reference(svm.as_deref())?;
+            let resolved = connection.resolve(&reference)?;
+            let display = resolved.label.unwrap_or(reference);
+            let id = resolved.id;
+            rm_display = Some(display);
             (
                 Method::DELETE,
                 format!("/svms/{}", encode(&id)),
@@ -192,7 +197,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         if arguments.json {
             write_json(&json!({"id":id}))?;
         } else {
-            eprintln!("deleted {id}");
+            eprintln!("deleted {}", rm_display.as_deref().unwrap_or(id));
         }
         return Ok(0);
     }
@@ -215,10 +220,10 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     if arguments.json {
         write_json(&body)?;
     } else if let Command::Create { make_default, .. } = &arguments.command {
-        let id = text(&body, "id");
-        println!("{id}");
+        let label = svm_label(&body);
+        println!("{label}");
         if *make_default {
-            eprintln!("{id} is the default SVM");
+            eprintln!("{label} is the default SVM");
         }
     } else {
         println!("{}", text(&body, "state"));
@@ -229,28 +234,32 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
 /// `si use`: saves the SVM that commands use when they name none.
 pub(super) fn use_svm(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Result<u8> {
     let connection = Connection::api(project)?;
-    let id = match svm {
+    let resolved = match svm {
         Some(svm) => Some(connection.resolve(svm)?),
         None => choose_svm(&connection, json_output)?,
     };
-    let Some(id) = id else {
+    let Some(resolved) = resolved else {
         return Ok(130);
     };
-    set_default_svm(&id)?;
+    set_default_svm(&resolved.id)?;
     if json_output {
-        write_json(&json!({"id": id}))?;
+        write_json(&json!({"id": resolved.id}))?;
     } else {
-        println!("default SVM is {id}");
+        let label = resolved.label.as_deref().unwrap_or(&resolved.id);
+        println!("default SVM is {label}");
     }
     Ok(0)
 }
 
 /// The SVM of `si use` without a name: the only one, or the choice of the picker.
-fn choose_svm(connection: &Connection, json_output: bool) -> Result<Option<String>> {
+fn choose_svm(connection: &Connection, json_output: bool) -> Result<Option<ResolvedSvm>> {
     let rows = svm_rows(connection, &[])?;
     match rows.as_slice() {
         [] => Err(usage("no SVM yet; run si create")),
-        [row] => Ok(Some(svm_id(row)?)),
+        [row] => Ok(Some(ResolvedSvm {
+            id: svm_id(row)?,
+            label: Some(svm_label(row)),
+        })),
         _ if json_output || !(io::stdin().is_terminal() && io::stderr().is_terminal()) => {
             Err(usage("several SVMs; name one with si use <svm>"))
         }
@@ -259,7 +268,7 @@ fn choose_svm(connection: &Connection, json_output: bool) -> Result<Option<Strin
 }
 
 /// The picker of `si use` without a name: one option per SVM, in the order of `si ls`.
-fn pick_svm(rows: &[Value]) -> Result<Option<String>> {
+fn pick_svm(rows: &[Value]) -> Result<Option<ResolvedSvm>> {
     let options = rows
         .iter()
         .map(|row| {
@@ -281,7 +290,10 @@ fn pick_svm(rows: &[Value]) -> Result<Option<String>> {
                 .position(|option| *option == choice)
                 .and_then(|index| rows.get(index))
                 .ok_or("the picker returned an SVM outside the list; run si use <svm>")?;
-            Ok(Some(svm_id(row)?))
+            Ok(Some(ResolvedSvm {
+                id: svm_id(row)?,
+                label: Some(svm_label(row)),
+            }))
         }
         Err(
             inquire::InquireError::OperationCanceled | inquire::InquireError::OperationInterrupted,
@@ -399,7 +411,7 @@ fn print_svms(rows: &[Value], json_output: bool) -> Result<u8> {
     } else {
         table(
             &[
-                "id",
+                "svm",
                 "name",
                 "compute mode",
                 "size",
@@ -410,7 +422,7 @@ fn print_svms(rows: &[Value], json_output: bool) -> Result<u8> {
             rows.iter()
                 .map(|row| {
                     vec![
-                        text(row, "id"),
+                        svm_label(row),
                         text(row, "name"),
                         text(row, "compute_mode"),
                         amount(row, "memory_mib", resources::memory_text),

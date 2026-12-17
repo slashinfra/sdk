@@ -97,7 +97,15 @@ impl Connection {
             } else {
                 connection.reference(svm)?
             };
-            let (id, origin, looked_up) = connection.resolve_record(&reference)?;
+            let (id, origin, looked_up) = match connection.resolve_record(&reference)? {
+                Resolved::Known {
+                    id,
+                    origin,
+                    looked_up,
+                    ..
+                } => (id, origin, looked_up),
+                Resolved::Reference { reference, origin } => (reference, Some(origin), false),
+            };
             control |= looked_up;
             connection.named_svm = svm.map(String::from);
             connection.svm = reference;
@@ -153,11 +161,11 @@ impl Connection {
         }
     }
 
-    pub(super) fn resolve(&self, svm: &str) -> Result<String> {
+    pub(super) fn resolve(&self, svm: &str) -> Result<ResolvedSvm> {
         let started = timing::started();
-        let result = self.resolve_record(svm);
-        let (id, _, looked_up) = match result {
-            Ok(record) => record,
+        let result = self.resolve_id(svm);
+        let (resolved, looked_up) = match result {
+            Ok(resolved) => resolved,
             Err(error) => {
                 if let Some(started) = started {
                     timing::emit("resolve", None, started, json!({ "source": "control" }));
@@ -173,57 +181,170 @@ impl Connection {
                 json!({ "source": if looked_up { "control" } else { "local" } }),
             );
         }
-        Ok(id)
+        Ok(resolved)
+    }
+
+    fn resolve_id(&self, svm: &str) -> Result<(ResolvedSvm, bool)> {
+        match self.resolve_record(svm)? {
+            Resolved::Known {
+                id,
+                looked_up,
+                label,
+                ..
+            } => Ok((ResolvedSvm { id, label }, looked_up)),
+            Resolved::Reference { reference, .. } => {
+                let (id, _, label) = self.fetch_resolution(&reference)?;
+                Ok((
+                    ResolvedSvm {
+                        id,
+                        label: Some(label),
+                    },
+                    true,
+                ))
+            }
+        }
     }
 
     /// The id of the SVM, its origin when a saved template or the `url` field of the record names one, and whether a control record
     /// was fetched; a bare id needs no lookup.
-    fn resolve_record(&self, svm: &str) -> Result<(String, Option<String>, bool)> {
-        // `%h` of an SSH ProxyCommand is the SVM's host, `<id><suffix>.<domain>`: its first label starts with the id, so a full host
-        // resolves without a lookup.
-        let svm = svm_id_of_host(svm).unwrap_or(svm);
+    fn resolve_record(&self, svm: &str) -> Result<Resolved> {
         if is_svm_id(svm) {
-            return Ok((svm.into(), self.template_origin(svm)?, false));
+            return Ok(Resolved::Known {
+                id: svm.into(),
+                origin: self.template_origin(svm)?,
+                looked_up: false,
+                label: None,
+            });
+        }
+        if svm.contains('.') {
+            // `%h` of an SSH ProxyCommand is the SVM's host: a host that matches the saved template resolves without a lookup.
+            if let Some((host, value)) = self.typed_host_match(svm)? {
+                if is_svm_id(&value) {
+                    return Ok(Resolved::Known {
+                        id: value,
+                        origin: Some(format!("https://{host}")),
+                        looked_up: false,
+                        label: None,
+                    });
+                }
+                return Ok(Resolved::Reference {
+                    reference: svm.into(),
+                    origin: format!("https://{host}"),
+                });
+            }
+            let (id, origin, label) = self.fetch_resolution(svm)?;
+            return Ok(Resolved::Known {
+                id,
+                origin,
+                looked_up: true,
+                label: Some(label),
+            });
+        }
+        if is_svm_label(svm)
+            && let Some(origin) = self.template_origin(svm)?
+        {
+            return Ok(Resolved::Reference {
+                reference: svm.into(),
+                origin,
+            });
         }
         let credential = crate::oauth::credential_for(&self.api_base)?;
         if let Some(credential) = credential.as_deref()
-            && let Some(id) =
+            && let Some(cached) =
                 crate::state::svm_name(&self.api_base, credential, self.project.as_deref(), svm)?
         {
-            return Ok((id.clone(), self.template_origin(&id)?, false));
+            let label = cached
+                .host
+                .as_deref()
+                .and_then(|host| label_of_host(host, &cached.id));
+            let origin = match cached.host {
+                Some(host) => Some(format!("https://{host}")),
+                None => self.template_origin(&cached.id)?,
+            };
+            return Ok(Resolved::Known {
+                id: cached.id,
+                origin,
+                looked_up: false,
+                label,
+            });
         }
-        let body = self.record(svm)?;
+        let (id, origin, label) = self.fetch_resolution(svm)?;
+        Ok(Resolved::Known {
+            id,
+            origin,
+            looked_up: true,
+            label: Some(label),
+        })
+    }
+
+    fn fetch_resolution(&self, reference: &str) -> Result<(String, Option<String>, String)> {
+        let body = self.record(reference)?;
         let id = body
             .get("id")
             .and_then(Value::as_str)
             .map(String::from)
-            .ok_or_else(|| format!("the API did not name the id of SVM \"{svm}\"; run si ls"))?;
-        let origin = body
-            .get("url")
-            .and_then(Value::as_str)
-            .map(svm_base)
-            .transpose()?;
+            .ok_or_else(|| {
+                format!("the API did not name the id of SVM \"{reference}\"; run si ls")
+            })?;
+        let origin = record_origin(&body)?;
         self.remember_record(&body)?;
+        let host = record_host(&body);
+        let label = if host.is_none() && is_svm_label(reference) {
+            reference.to_owned()
+        } else {
+            svm_label(&body)
+        };
         let credential = crate::oauth::credential_for(&self.api_base)?;
         if let Some(credential) = credential.as_deref() {
             crate::state::save_svm_name(
                 &self.api_base,
                 credential,
                 self.project.as_deref(),
-                svm,
+                reference,
                 &id,
+                host.as_deref(),
             )?;
         }
-        Ok((id, origin, true))
+        Ok((id, origin, label))
     }
 
-    fn template_origin(&self, id: &str) -> Result<Option<String>> {
+    fn template_origin(&self, label: &str) -> Result<Option<String>> {
+        Ok(self
+            .saved_host_template()?
+            .map(|template| format!("https://{}", template.replace("{id}", label))))
+    }
+
+    fn saved_host_template(&self) -> Result<Option<String>> {
         let credential = crate::oauth::credential_for(&self.api_base)?;
-        let template = match credential.as_deref() {
-            Some(credential) => crate::state::host_template(&self.api_base, credential)?,
-            None => None,
+        match credential.as_deref() {
+            Some(credential) => crate::state::host_template(&self.api_base, credential),
+            None => Ok(None),
+        }
+    }
+
+    fn typed_host_match(&self, host: &str) -> Result<Option<(String, String)>> {
+        let Some(template) = self.saved_host_template()? else {
+            return Ok(None);
         };
-        Ok(template.map(|template| format!("https://{}", template.replace("{id}", id))))
+        if host.contains(['/', '@', ':']) || host.chars().any(char::is_whitespace) {
+            return Ok(None);
+        }
+        let host = host.to_ascii_lowercase();
+        let template = template.to_ascii_lowercase();
+        let Some((prefix, suffix)) = template.split_once("{id}") else {
+            return Ok(None);
+        };
+        let Some(value) = host
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(suffix))
+        else {
+            return Ok(None);
+        };
+        if !(is_svm_id(value) || is_svm_label(value)) {
+            return Ok(None);
+        }
+        let value = value.to_owned();
+        Ok(Some((host, value)))
     }
 
     fn record(&self, svm: &str) -> Result<Value> {
@@ -243,7 +364,26 @@ impl Connection {
         let started = timing::started();
         let mut control = false;
         let result = (|| -> Result<(String, String)> {
-            let (id, origin, looked_up) = self.resolve_record(svm)?;
+            let (id, origin, looked_up) = match self.resolve_record(svm)? {
+                Resolved::Known {
+                    id,
+                    origin,
+                    looked_up,
+                    ..
+                } => (id, origin, looked_up),
+                Resolved::Reference { reference, origin } => {
+                    let body = self.record(&reference)?;
+                    let id = body
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .map(String::from)
+                        .ok_or_else(|| {
+                            format!("the API did not name the id of SVM \"{reference}\"; run si ls")
+                        })?;
+                    self.remember_record(&body)?;
+                    (id, Some(origin), true)
+                }
+            };
             control |= looked_up;
             let base = if let Some(origin) = origin {
                 origin
@@ -271,16 +411,13 @@ impl Connection {
     /// The base of `https://<host>/bin/bash` of the API record of a bare id.
     fn svm_base_from_api(&self, id: &str) -> Result<String> {
         let body = self.record(id)?;
-        let url = body
-            .get("url")
-            .and_then(Value::as_str)
+        let base = record_origin(&body)?
             .ok_or_else(|| format!("the API did not name the URL of SVM {id}; run si ls"))?;
-        let base = svm_base(url)?;
         self.remember_record(&body)?;
         Ok(base)
     }
 
-    /// Saves the host template of an SVM record that names a `url` whose host starts with the id.
+    /// Saves the host template of an SVM record that names a `host` or a `url` whose host starts with its label or id.
     pub(super) fn remember_record(&self, record: &Value) -> Result<()> {
         let Some(template) = host_template(record) else {
             return Ok(());
@@ -372,11 +509,11 @@ impl Connection {
             return false;
         }
         let reference = svm_id_of_host(&self.svm).unwrap_or(&self.svm);
-        !is_svm_id(reference)
+        !is_svm_id(reference) && !reference.contains('.')
     }
 
     fn fresh_target_for_name(&self) -> Result<Target> {
-        let (id, origin, _) = self.resolve_record(&self.svm)?;
+        let (id, origin, _) = self.fetch_resolution(&self.svm)?;
         let test_origin = test_origin()?;
         let svm_origin = match origin {
             Some(origin) => origin,
@@ -603,11 +740,30 @@ pub(super) fn svm_id(row: &Value) -> Result<String> {
         .ok_or_else(|| "the API did not name the id of an SVM; run si ls".into())
 }
 
+pub(super) struct ResolvedSvm {
+    pub(super) id: String,
+    pub(super) label: Option<String>,
+}
+
+enum Resolved {
+    Known {
+        id: String,
+        origin: Option<String>,
+        looked_up: bool,
+        label: Option<String>,
+    },
+    Reference {
+        reference: String,
+        origin: String,
+    },
+}
+
 /// The id at the start of a host form `<id>[-suffix].<domain>`, or None when `svm` is not such a host.
 fn svm_id_of_host(svm: &str) -> Option<&str> {
     let (label, _) = svm.split_once('.')?;
     let id = label.get(..10)?;
-    (is_svm_id(id) && (label.len() == 10 || label[10..].starts_with('-'))).then_some(id)
+    let rest = label.get(10..)?;
+    (is_svm_id(id) && (rest.is_empty() || rest.starts_with('-'))).then_some(id)
 }
 
 fn is_svm_id(value: &str) -> bool {
@@ -617,16 +773,107 @@ fn is_svm_id(value: &str) -> bool {
             .all(|character| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&character))
 }
 
-/// The host of a record's `url` with its leading id replaced by `{id}`, when the host starts with the id.
+fn is_svm_label(value: &str) -> bool {
+    let mut parts = value.split('-');
+    let (Some(adjective), Some(noun), Some(tail), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    (2..=8).contains(&adjective.len())
+        && adjective.bytes().all(|byte| byte.is_ascii_lowercase())
+        && (2..=8).contains(&noun.len())
+        && noun.bytes().all(|byte| byte.is_ascii_lowercase())
+        && tail.len() == 4
+        && tail
+            .bytes()
+            .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte))
+        && tail.bytes().any(|byte| byte.is_ascii_digit())
+}
+
+pub(super) fn svm_label(record: &Value) -> String {
+    let id = record.get("id").and_then(Value::as_str).unwrap_or("");
+    record_host(record)
+        .and_then(|host| label_of_host(&host, id))
+        .unwrap_or_else(|| id.to_owned())
+}
+
+fn label_of_host(host: &str, id: &str) -> Option<String> {
+    let first = host.split('.').next()?;
+    if !id.is_empty()
+        && (first == id
+            || first
+                .strip_prefix(id)
+                .is_some_and(|rest| rest.starts_with('-')))
+    {
+        return Some(id.to_owned());
+    }
+    let mut segments = first.split('-');
+    let label = format!(
+        "{}-{}-{}",
+        segments.next()?,
+        segments.next()?,
+        segments.next()?
+    );
+    is_svm_label(&label).then_some(label)
+}
+
+fn record_host(record: &Value) -> Option<String> {
+    if let Some(host) = record
+        .get("host")
+        .and_then(Value::as_str)
+        .filter(|host| !host.is_empty())
+    {
+        return Some(host.to_owned());
+    }
+    record
+        .get("url")
+        .and_then(Value::as_str)
+        .and_then(|url| url::Url::parse(url).ok())
+        .and_then(|url| url.host_str().map(str::to_owned))
+}
+
+fn record_origin(record: &Value) -> Result<Option<String>> {
+    if let Some(host) = record
+        .get("host")
+        .and_then(Value::as_str)
+        .filter(|host| !host.is_empty())
+    {
+        return Ok(Some(format!("https://{host}")));
+    }
+    record
+        .get("url")
+        .and_then(Value::as_str)
+        .map(svm_base)
+        .transpose()
+}
+
+/// The host of a record's `host` or `url` with its leading label or id replaced by `{id}`.
 fn host_template(record: &Value) -> Option<String> {
     let id = record
         .get("id")
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())?;
-    let url = record.get("url").and_then(Value::as_str)?;
-    let parsed = url::Url::parse(url).ok()?;
-    let rest = parsed.host_str()?.strip_prefix(id)?;
-    Some(format!("{{id}}{rest}"))
+    let host = record_host(record)?;
+    if !host.contains('.') {
+        return None;
+    }
+    let prefix = if let Some(rest) = host.strip_prefix(id)
+        && (rest.starts_with('.') || rest.starts_with('-'))
+    {
+        id.len()
+    } else {
+        let first = host.split('.').next()?;
+        let mut segments = first.split('-');
+        let label = format!(
+            "{}-{}-{}",
+            segments.next()?,
+            segments.next()?,
+            segments.next()?
+        );
+        is_svm_label(&label).then_some(label.len())?
+    };
+    Some(format!("{{id}}{}", host.get(prefix..)?))
 }
 
 /// The origin of the SVM API in a test: `SI_TEST_SVM_ORIGIN` points the client at a local server, and only a debug build reads it.

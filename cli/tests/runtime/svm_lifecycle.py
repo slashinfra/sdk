@@ -82,8 +82,76 @@ class SvmLifecycleMixin:
         lines = out.strip().splitlines()
         def cells(line):
             return [cell for cell in (part.strip() for part in line.strip().split('  ')) if cell]
-        self.assertEqual(cells(lines[0]), ['id', 'name', 'compute mode', 'size', 'cpu', 'state', 'created'])
+        self.assertEqual(cells(lines[0]), ['svm', 'name', 'compute mode', 'size', 'cpu', 'state', 'created'])
         self.assertEqual(cells(lines[1])[3:5], ['8 GiB', '4 CPU'])
+
+    def test_svm_labels_in_outputs(self):
+        record = {'id': 'k4m2p9q4ra', 'name': 'build', 'host': 'quiet-otter-k4m2.slashinfra.dev',
+                  'url': 'https://quiet-otter-k4m2.slashinfra.dev/bin/bash', 'state': 'running', 'created_ms': 0}
+        config = pathlib.Path(self.home.name)/'config.json'
+        self.server.route = lambda *args: (201, {}, record)
+        created = self.run_cli('create')
+        self.assertEqual(created.stdout, b'quiet-otter-k4m2\n')
+        self.assertEqual(json.loads(self.run_cli('create', '--json').stdout), record)
+        created = self.run_cli('create', '--default')
+        self.assertEqual(created.stdout, b'quiet-otter-k4m2\n')
+        self.assertEqual(created.stderr, b'quiet-otter-k4m2 is the default SVM\n')
+        self.assertEqual(json.loads(config.read_text())['default_svm'], record['id'])
+
+        rows = [record,
+                {'id': ID, 'name': 'old', 'compute_mode': 'shared', 'memory_mib': 2048, 'cpu_millis': 1000,
+                 'state': 'running', 'created_ms': 0},
+                {'id': 'abcdefghjk', 'name': 'dev', 'host': 'brave-tiger-k9p2-dev.slashinfra.dev',
+                 'compute_mode': 'shared', 'memory_mib': 2048, 'cpu_millis': 1000,
+                 'state': 'running', 'created_ms': 0}]
+        self.server.route = lambda *args: (200, {}, {'svms': rows, 'next_cursor': None})
+        listing = self.run_cli('ls').stdout.decode()
+        lines = listing.strip().splitlines()
+        def cells(line):
+            return [cell for cell in (part.strip() for part in line.strip().split('  ')) if cell]
+        self.assertEqual(cells(lines[0])[0], 'svm')
+        self.assertEqual([cells(line)[0] for line in lines[1:]], ['quiet-otter-k4m2', ID, 'brave-tiger-k9p2'])
+        self.assertEqual(json.loads(self.run_cli('ls', '--json').stdout), rows)
+
+        def get_route(method, path, body):
+            if method == 'GET' and path in ('/svms/web', '/svms/quiet-otter-k4m2.slashinfra.dev'):
+                return 200, {}, record
+            if method == 'GET' and path.startswith('/svms?'):
+                return 200, {}, {'svms': [record], 'next_cursor': None}
+            return 404, {}, error_body('svm_not_found')
+        self.server.route = get_route
+        used = self.run_cli('use', 'web')
+        self.assertEqual(used.stdout, b'default SVM is quiet-otter-k4m2\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/web')
+        self.assertEqual(json.loads(config.read_text())['default_svm'], record['id'])
+        used = self.run_cli('use', 'quiet-otter-k4m2.slashinfra.dev')
+        self.assertEqual(used.stdout, b'default SVM is quiet-otter-k4m2\n')
+        self.assertEqual(self.server.requests[-1][1], '/svms/quiet-otter-k4m2.slashinfra.dev')
+        self.assertEqual(json.loads(config.read_text())['default_svm'], record['id'])
+        used = self.run_cli('use')
+        self.assertEqual(used.stdout, b'default SVM is quiet-otter-k4m2\n')
+        self.assertEqual(json.loads(config.read_text())['default_svm'], record['id'])
+        self.assertEqual(json.loads(self.run_cli('use', 'web', '--json').stdout), {'id': record['id']})
+
+        def rm_route(method, path, body):
+            if method == 'GET' and path in ('/svms/web', '/svms/quiet-otter-k4m2.slashinfra.dev'):
+                return 200, {}, record
+            if method == 'DELETE' and path == '/svms/' + record['id']:
+                return 204, {}, b''
+            if method == 'DELETE' and path == '/svms/k4m2p9q4ra':
+                return 204, {}, b''
+            return 404, {}, error_body('svm_not_found')
+        self.server.route = rm_route
+        self.run_cli('use', 'web')
+        removed = self.run_cli('rm', 'web')
+        self.assertEqual(removed.stderr, b'deleted quiet-otter-k4m2\n')
+        self.assertNotIn('default_svm', json.loads(config.read_text()))
+        removed = self.run_cli('rm', 'quiet-otter-k4m2.slashinfra.dev')
+        self.assertEqual(removed.stderr, b'deleted quiet-otter-k4m2\n')
+        removed = self.run_cli('rm', 'k4m2p9q4ra', '--json')
+        self.assertEqual(json.loads(removed.stdout), {'id': 'k4m2p9q4ra'})
+        removed = self.run_cli('rm', 'k4m2p9q4ra')
+        self.assertEqual(removed.stderr, b'deleted k4m2p9q4ra\n')
 
     def test_create_flags(self):
         self.server.route = lambda *args: (201, {}, {'id': ID})
@@ -232,13 +300,21 @@ class SvmLifecycleMixin:
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
         self.assertIn(b'no SVM yet; run si create', self.run_cli('svm', 'desktop', code=2).stderr)
 
-    def test_svm_host_forms_resolve_without_a_lookup(self):
+    def test_svm_host_forms_follow_the_saved_template(self):
         self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web'})
-        # A host form names its id: the first label is stripped without a lookup.
+        # Without a saved template, a typed host is a reference that the API resolves once.
         self.assertEqual(self.run_cli('use', ID + '.slashinfra.dev').stdout, b'default SVM is ' + ID.encode() + b'\n')
         self.assertEqual(self.run_cli('use', ID + '-x.slashinfra.dev').stdout, b'default SVM is ' + ID.encode() + b'\n')
+        self.assertEqual([request[1] for request in self.server.requests],
+                         ['/svms/' + ID + '.slashinfra.dev', '/svms/' + ID + '-x.slashinfra.dev'])
+        # A record with a host saves the template; a host of that template resolves without a lookup.
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web', 'host': ID + '.slashinfra.dev'})
+        self.run_cli('use', 'web')
+        self.server.requests.clear()
+        self.assertEqual(self.run_cli('use', ID + '.slashinfra.dev').stdout, b'default SVM is ' + ID.encode() + b'\n')
         self.assertEqual(self.server.requests, [])
-        # A dotted name whose first label is not an id is a reference like any other: the API resolves it.
+        # Any other text with a dot goes to the API as a reference.
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web'})
         self.assertEqual(self.run_cli('use', 'web.example.test').stdout, b'default SVM is ' + ID.encode() + b'\n')
         self.assertEqual(self.server.requests[-1][1], '/svms/web.example.test')
 

@@ -103,6 +103,8 @@ pub(super) struct Discovery {
 pub(super) struct CachedToken {
     pub(super) access_token: String,
     pub(super) expires_at: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) resource: Option<String>,
 }
 
 impl CachedToken {
@@ -114,13 +116,21 @@ impl CachedToken {
         Self {
             access_token,
             expires_at: Timestamp::after_seconds(expires_in),
+            resource: None,
         }
+    }
+
+    pub(super) fn with_resource(mut self, resource: &str) -> Self {
+        self.resource = Some(resource.to_owned());
+        self
     }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct CachedName {
     pub(super) id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) host: Option<String>,
     pub(super) saved_at: Timestamp,
 }
 
@@ -364,18 +374,17 @@ fn name_key(project: Option<&str>, name: &str) -> String {
     format!("{}|{name}", project.unwrap_or(""))
 }
 
-/// The cached id of an SVM name under the API origin, credential and project, or None before its first lookup or after 24 h.
+/// The cached SVM of a name under the API origin, credential and project, or None before its first lookup or after 24 h.
 pub(super) fn svm_name(
     api_base: &str,
     credential: &str,
     project: Option<&str>,
     name: &str,
-) -> Result<Option<String>> {
+) -> Result<Option<CachedName>> {
     let now = now_seconds();
     Ok(read_entry(api_base, credential)?
         .and_then(|entry| entry.names.get(&name_key(project, name)).cloned())
-        .filter(|cached| now.saturating_sub(cached.saved_at.unix()) < NAME_TTL_SECONDS)
-        .map(|cached| cached.id))
+        .filter(|cached| now.saturating_sub(cached.saved_at.unix()) < NAME_TTL_SECONDS))
 }
 
 pub(super) fn save_svm_name(
@@ -384,12 +393,14 @@ pub(super) fn save_svm_name(
     project: Option<&str>,
     name: &str,
     id: &str,
+    host: Option<&str>,
 ) -> Result<()> {
     update_entry(api_base, credential, |entry| {
         entry.names.insert(
             name_key(project, name),
             CachedName {
                 id: id.to_owned(),
+                host: host.map(str::to_owned),
                 saved_at: Timestamp(now_seconds()),
             },
         );
