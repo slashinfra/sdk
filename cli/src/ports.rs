@@ -68,7 +68,13 @@ pub(super) fn run(command: &Port, json_output: bool, project: Option<&str>) -> R
             if json_output {
                 write_json(&body)?;
             } else {
-                println!("port {port}: {access}");
+                println!(
+                    "{}",
+                    body.get("url")
+                        .and_then(Value::as_str)
+                        .ok_or("the API did not return a URL")?
+                );
+                eprintln!("port {port}: {access}");
             }
         }
         Port::Close { svm, port } => {

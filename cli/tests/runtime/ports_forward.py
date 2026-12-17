@@ -27,6 +27,13 @@ class PortsForwardMixin:
         self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout)['access'], 'public')
         method, path, _, body = self.server.requests[-1]
         self.assertEqual((method, path, json.loads(body)), ('PUT', '/svms/' + ID + '/ports/3000', {'access': 'public'}))
+        self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'public', 'url': 'https://3000-' + ID + '.slashinfra.dev/?si_access=t'})
+        self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout), {'port': 3000, 'access': 'public', 'url': 'https://3000-' + ID + '.slashinfra.dev/?si_access=t'})
+        opened = self.run_cli('port', 'open', ID, '3000', '--public')
+        self.assertEqual(opened.stdout, ('https://3000-' + ID + '.slashinfra.dev/?si_access=t\n').encode())
+        self.assertEqual(opened.stderr, b'port 3000: public\n')
+        self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'authenticated'})
+        self.assertIn(b'the API did not return a URL', self.run_cli('port', 'open', ID, '3000', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('public_ports_not_allowed'))
         self.assertIn(b'error: Your plan does not include public ports. (public_ports_not_allowed)', self.run_cli('port', 'open', ID, '3000', '--public', code=3).stderr)
         self.server.route = lambda *args: (200, {}, {'url': 'https://3000-' + ID + '.slashinfra.dev/?si_access=t', 'expires_at': 0})
