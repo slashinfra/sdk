@@ -648,7 +648,33 @@ declare class Audit {
     to?: number;
     signal?: AbortSignal;
   }): Promise<AuditPage>;
+  /**
+   * Return every actor of the organization's audit rows.
+   *
+   * @example
+   * const { actors } = await si.audit.actors();
+   * console.log(actors[0]?.name);
+   */
+  actors(options?: {
+    signal?: AbortSignal;
+  }): Promise<AuditActors>;
 }
+/**
+ * One actor of the audit log, with its kind and display name.
+ *
+ * @example
+ * const { actors } = await si.audit.actors();
+ * console.log(actors[0]?.actor);
+ */
+type AuditActor = components["schemas"]["AuditActor"];
+/**
+ * The actors of the audit log of the organization.
+ *
+ * @example
+ * const { actors } = await si.audit.actors();
+ * console.log(actors.length);
+ */
+type AuditActors = components["schemas"]["AuditActors"];
 /**
  * One entry of the audit log.
  *
@@ -665,6 +691,336 @@ type AuditEntry = components["schemas"]["AuditEntry"];
  * console.log(page.next_cursor);
  */
 type AuditPage = components["schemas"]["AuditPage"];
+type CommandExecSchema = components["schemas"]["CommandExec"];
+type CommandStartJobsSchema = components["schemas"]["CommandStartJobs"];
+type CommandWaitJobsSchema = components["schemas"]["CommandWaitJobs"];
+type CommandStopJobsSchema = components["schemas"]["CommandStopJobs"];
+type CommandReadFileSchema = components["schemas"]["CommandReadFile"];
+type CommandWriteFilesSchema = components["schemas"]["CommandWriteFiles"];
+/**
+ * Commands, jobs and files across SVMs.
+ *
+ * @example
+ * const { results } = await si.commands.exec({ svms: ["build-1"], script: "uname -a" });
+ * console.log(results[0]?.stdout);
+ */
+declare class Commands {
+  #private;
+  /**
+   * @internal
+   */
+  constructor(client: HttpClient, project?: string);
+  /**
+   * Run one shell script in 1 to 100 SVMs, each with its own result.
+   *
+   * @example
+   * const { results } = await si.commands.exec({
+   *   svms: ["build-1"],
+   *   script: "echo hi",
+   *   timeout: 5,
+   * });
+   * console.log(results[0]?.exit_code);
+   */
+  exec(options: CommandExecOptions): Promise<CommandExecResults>;
+  /**
+   * Start one shell script as a background job in 1 to 100 SVMs.
+   *
+   * @example
+   * const { results } = await si.commands.startJobs({
+   *   svms: ["build-1"],
+   *   script: "make test",
+   * });
+   * console.log(results[0]?.job);
+   */
+  startJobs(options: CommandStartJobsOptions): Promise<CommandStartJobsResults>;
+  /**
+   * Wait for 1 to 100 jobs until every job ended or the timeout passed.
+   *
+   * @example
+   * const { results } = await si.commands.waitJobs({
+   *   jobs: [{ svm: "build-1", job: 1 }],
+   *   timeout: 0,
+   * });
+   * console.log(results[0]?.state);
+   */
+  waitJobs(options: CommandWaitJobsOptions): Promise<CommandWaitJobsResults>;
+  /**
+   * Stop 1 to 100 jobs and every process they started.
+   *
+   * @example
+   * const { results } = await si.commands.stopJobs({
+   *   jobs: [{ svm: "build-1", job: 1 }],
+   * });
+   * console.log(results[0]?.stopped);
+   */
+  stopJobs(options: CommandStopJobsOptions): Promise<CommandStopJobsResults>;
+  /**
+   * Read one file of an SVM from its start, at most 512 KiB.
+   *
+   * @example
+   * const file = await si.commands.readFile({
+   *   svm: "build-1",
+   *   path: "/home/user/notes.txt",
+   * });
+   * console.log(file.content);
+   */
+  readFile(options: CommandReadFileOptions): Promise<CommandReadFileResult>;
+  /**
+   * Write one file to 1 to 100 SVMs, replacing an existing file.
+   *
+   * @example
+   * const { results } = await si.commands.writeFiles({
+   *   svms: ["build-1"],
+   *   path: "/home/user/notes.txt",
+   *   content: "hello",
+   * });
+   * console.log(results[0]?.size);
+   */
+  writeFiles(options: CommandWriteFilesOptions): Promise<CommandWriteFilesResults>;
+}
+/**
+ * Commands, jobs and files across SVMs of a {@link ProjectClient}'s project.
+ *
+ * @example
+ * const { results } = await acme.commands.exec({ svms: ["build-1"], script: "uname -a" });
+ * console.log(results[0]?.stdout);
+ */
+declare class ProjectCommands {
+  #private;
+  /**
+   * @internal
+   */
+  constructor(client: HttpClient, project: string);
+  /**
+   * Run one shell script in 1 to 100 SVMs, each with its own result.
+   *
+   * @example
+   * const { results } = await acme.commands.exec({ svms: ["build-1"], script: "echo hi" });
+   * console.log(results[0]?.exit_code);
+   */
+  exec(options: Omit<CommandExecOptions, "project">): Promise<CommandExecResults>;
+  /**
+   * Start one shell script as a background job in 1 to 100 SVMs.
+   *
+   * @example
+   * const { results } = await acme.commands.startJobs({ svms: ["build-1"], script: "true" });
+   * console.log(results[0]?.job);
+   */
+  startJobs(options: Omit<CommandStartJobsOptions, "project">): Promise<CommandStartJobsResults>;
+  /**
+   * Wait for 1 to 100 jobs until every job ended or the timeout passed.
+   *
+   * @example
+   * const { results } = await acme.commands.waitJobs({
+   *   jobs: [{ svm: "build-1", job: 1 }],
+   *   timeout: 0,
+   * });
+   * console.log(results[0]?.state);
+   */
+  waitJobs(options: Omit<CommandWaitJobsOptions, "project">): Promise<CommandWaitJobsResults>;
+  /**
+   * Stop 1 to 100 jobs and every process they started.
+   *
+   * @example
+   * const { results } = await acme.commands.stopJobs({
+   *   jobs: [{ svm: "build-1", job: 1 }],
+   * });
+   * console.log(results[0]?.stopped);
+   */
+  stopJobs(options: Omit<CommandStopJobsOptions, "project">): Promise<CommandStopJobsResults>;
+  /**
+   * Read one file of an SVM from its start, at most 512 KiB.
+   *
+   * @example
+   * const file = await acme.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" });
+   * console.log(file.content);
+   */
+  readFile(options: Omit<CommandReadFileOptions, "project">): Promise<CommandReadFileResult>;
+  /**
+   * Write one file to 1 to 100 SVMs, replacing an existing file.
+   *
+   * @example
+   * const { results } = await acme.commands.writeFiles({
+   *   svms: ["build-1"],
+   *   path: "/home/user/notes.txt",
+   *   content: "hello",
+   * });
+   * console.log(results[0]?.size);
+   */
+  writeFiles(options: Omit<CommandWriteFilesOptions, "project">): Promise<CommandWriteFilesResults>;
+}
+/**
+ * The options of `si.commands.exec`.
+ *
+ * @example
+ * await si.commands.exec({ svms: ["build-1"], script: "echo hi", timeout: 5 });
+ */
+interface CommandExecOptions extends Omit<CommandExecSchema, "timeout_s"> {
+  /** The timeout in seconds, 1 to 30, rounded up to whole seconds; 30 by default. */
+  timeout?: number;
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
+/**
+ * The options of `si.commands.startJobs`.
+ *
+ * @example
+ * await si.commands.startJobs({ svms: ["build-1"], script: "make test" });
+ */
+interface CommandStartJobsOptions extends CommandStartJobsSchema {
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
+/**
+ * The options of `si.commands.waitJobs`.
+ *
+ * @example
+ * await si.commands.waitJobs({ jobs: [{ svm: "build-1", job: 1 }], timeout: 0 });
+ */
+interface CommandWaitJobsOptions extends Omit<CommandWaitJobsSchema, "timeout_s"> {
+  /** The longest wait in seconds, 0 to 25, rounded up to whole seconds; 25 by default. */
+  timeout?: number;
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
+/**
+ * The options of `si.commands.stopJobs`.
+ *
+ * @example
+ * await si.commands.stopJobs({ jobs: [{ svm: "build-1", job: 1 }] });
+ */
+interface CommandStopJobsOptions extends CommandStopJobsSchema {
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
+/**
+ * The options of `si.commands.readFile`.
+ *
+ * @example
+ * await si.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" });
+ */
+interface CommandReadFileOptions extends CommandReadFileSchema {
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
+/**
+ * The options of `si.commands.writeFiles`.
+ *
+ * @example
+ * await si.commands.writeFiles({
+ *   svms: ["build-1"],
+ *   path: "/home/user/notes.txt",
+ *   content: "hello",
+ * });
+ */
+interface CommandWriteFilesOptions extends CommandWriteFilesSchema {
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
+/**
+ * The result of one SVM of `commands.exec`.
+ *
+ * @example
+ * const { results } = await si.commands.exec({ svms: ["build-1"], script: "echo hi" });
+ * console.log(results[0]?.stdout);
+ */
+type CommandExecResult = components["schemas"]["CommandExecResult"];
+/**
+ * One SVM of a command request that failed; the other SVMs still ran.
+ *
+ * @example
+ * const { results } = await si.commands.exec({ svms: ["missing"], script: "true" });
+ * console.log(results[0]?.error);
+ */
+type CommandFailure = components["schemas"]["CommandFailure"];
+/**
+ * The answer of `commands.exec`.
+ *
+ * @example
+ * const { results } = await si.commands.exec({ svms: ["build-1"], script: "echo hi" });
+ * console.log(results[0]?.exit_code);
+ */
+type CommandExecResults = components["schemas"]["CommandExecResults"];
+/**
+ * One job started in one SVM.
+ *
+ * @example
+ * const { results } = await si.commands.startJobs({ svms: ["build-1"], script: "true" });
+ * console.log(results[0]?.job);
+ */
+type CommandStartJobResult = components["schemas"]["CommandStartJobResult"];
+/**
+ * The answer of `commands.startJobs`.
+ *
+ * @example
+ * const { results } = await si.commands.startJobs({ svms: ["build-1"], script: "true" });
+ * console.log(results[0]?.job);
+ */
+type CommandStartJobsResults = components["schemas"]["CommandStartJobsResults"];
+/**
+ * The state and end of the log of one job.
+ *
+ * @example
+ * const { results } = await si.commands.waitJobs({ jobs: [{ svm: "build-1", job: 1 }] });
+ * console.log(results[0]?.state);
+ */
+type CommandWaitJobResult = components["schemas"]["CommandWaitJobResult"];
+/**
+ * The answer of `commands.waitJobs`.
+ *
+ * @example
+ * const { results } = await si.commands.waitJobs({ jobs: [{ svm: "build-1", job: 1 }] });
+ * console.log(results[0]?.log);
+ */
+type CommandWaitJobsResults = components["schemas"]["CommandWaitJobsResults"];
+/**
+ * One stopped job.
+ *
+ * @example
+ * const { results } = await si.commands.stopJobs({ jobs: [{ svm: "build-1", job: 1 }] });
+ * console.log(results[0]?.stopped);
+ */
+type CommandStopJobResult = components["schemas"]["CommandStopJobResult"];
+/**
+ * The answer of `commands.stopJobs`.
+ *
+ * @example
+ * const { results } = await si.commands.stopJobs({ jobs: [{ svm: "build-1", job: 1 }] });
+ * console.log(results[0]?.stopped);
+ */
+type CommandStopJobsResults = components["schemas"]["CommandStopJobsResults"];
+/**
+ * The start of one file of an SVM.
+ *
+ * @example
+ * const file = await si.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" });
+ * console.log(file.content);
+ */
+type CommandReadFileResult = components["schemas"]["CommandReadFileResult"];
+/**
+ * One file written in one SVM.
+ *
+ * @example
+ * const { results } = await si.commands.writeFiles({
+ *   svms: ["build-1"],
+ *   path: "/home/user/notes.txt",
+ *   content: "hello",
+ * });
+ * console.log(results[0]?.size);
+ */
+type CommandWriteFileResult = components["schemas"]["CommandWriteFileResult"];
+/**
+ * The answer of `commands.writeFiles`.
+ *
+ * @example
+ * const { results } = await si.commands.writeFiles({
+ *   svms: ["build-1"],
+ *   path: "/home/user/notes.txt",
+ *   content: "hello",
+ * });
+ * console.log(results[0]?.size);
+ */
+type CommandWriteFilesResults = components["schemas"]["CommandWriteFilesResults"];
 /**
  * The connections of the organization, such as GitHub.
  *
@@ -1167,6 +1523,84 @@ type SvmWhoami = Extract<WhoamiSchema, {
  * if ("org" in whoami) console.log(whoami.org);
  */
 type Whoami = WhoamiSchema;
+/**
+ * The MCP connections of the signed-in person.
+ *
+ * @example
+ * const connections = await si.mcpConnections.list();
+ * console.log(connections[0]?.client_name);
+ */
+declare class McpConnections {
+  #private;
+  /**
+   * @internal
+   */
+  constructor(client: HttpClient);
+  /**
+   * Return the MCP connections of the signed-in person, newest first.
+   *
+   * @example
+   * const connections = await si.mcpConnections.list();
+   * console.log(connections[0]?.id);
+   */
+  list(options?: {
+    signal?: AbortSignal;
+  }): Promise<McpConnection[]>;
+  /**
+   * Create or update the person's connection to a discovered OAuth client.
+   *
+   * @example
+   * const connection = await si.mcpConnections.save({
+   *   client_id: "https://claude.ai/oauth/claude-code-client-metadata",
+   *   access: "read",
+   *   projects: ["proj_6f1c0f0e8a"],
+   * });
+   * console.log(connection.id);
+   */
+  save(options: McpConnectionSaveOptions): Promise<McpConnection>;
+  /**
+   * Delete one of the person's MCP connections.
+   *
+   * @example
+   * await si.mcpConnections.delete("mcp_6f1c0f0e8a");
+   */
+  delete(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
+}
+/**
+ * One MCP connection of the person to a discovered OAuth client.
+ *
+ * @example
+ * const connections = await si.mcpConnections.list();
+ * console.log(connections[0]?.client_name);
+ */
+type McpConnection = components["schemas"]["McpConnection"];
+/**
+ * The settings of `mcpConnections.save`.
+ *
+ * @example
+ * await si.mcpConnections.save({
+ *   client_id: "https://claude.ai/oauth/claude-code-client-metadata",
+ *   access: "read",
+ *   projects: ["proj_6f1c0f0e8a"],
+ * });
+ */
+type McpConnectionSave = components["schemas"]["McpConnectionSave"];
+/**
+ * The options of `mcpConnections.save`.
+ *
+ * @example
+ * await si.mcpConnections.save({
+ *   client_id: "https://claude.ai/oauth/claude-code-client-metadata",
+ *   access: "read",
+ *   projects: ["proj_6f1c0f0e8a"],
+ * });
+ */
+interface McpConnectionSaveOptions extends McpConnectionSave {
+  /** Cancels the request. */
+  signal?: AbortSignal;
+}
 /**
  * The inbox messages of the calling SVM, addressed by its own key.
  *
@@ -3635,12 +4069,16 @@ export declare class Slashinfra {
   readonly agentSessions: AgentSessions;
   /** The audit log of the organization. */
   readonly audit: Audit;
+  /** Commands, jobs and files across SVMs. */
+  readonly commands: Commands;
   /** The connections of the organization. */
   readonly connections: Connections;
   /** The databases of the client's project. */
   readonly databases: Databases;
   /** The API key of this client. */
   readonly keys: Keys;
+  /** The MCP connections of the signed-in person. */
+  readonly mcpConnections: McpConnections;
   /** The toolset catalog. */
   readonly toolsets: Toolsets;
   /** The calling SVM itself, for a key that belongs to an SVM. */
@@ -3824,6 +4262,8 @@ export declare class ProjectClient {
   readonly agentSessions: ProjectAgentSessions;
   /** The access rules of the project. */
   readonly accessRules: BoundAccessRules;
+  /** Commands, jobs and files across SVMs of the project. */
+  readonly commands: ProjectCommands;
   /**
    * @internal
    */
@@ -4066,4 +4506,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditEntry, AuditPage, BrowserConnectOptions, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };

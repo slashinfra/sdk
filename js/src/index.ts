@@ -59,6 +59,11 @@ export type {
   DatabasePassword,
 } from "./api/databases.js";
 export type { KeyWhoami, PersonWhoami, SvmWhoami, Whoami } from "./api/keys.js";
+export type {
+  McpConnection,
+  McpConnectionSave,
+  McpConnectionSaveOptions,
+} from "./api/mcp-connections.js";
 export { PERMISSIONS, type Permission } from "./permissions.js";
 export type {
   Message,

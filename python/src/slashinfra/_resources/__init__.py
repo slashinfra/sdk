@@ -15,6 +15,7 @@ from ._databases import (
     DatabasesBranches,
 )
 from ._keys import AsyncKeys, Keys
+from ._mcp_connections import AsyncMcpConnections, McpConnections
 from ._profiles import AsyncProfiles, Profiles
 from ._projects import AsyncProjects, AsyncProjectsAccessRules, Projects, ProjectsAccessRules
 from ._secrets import AsyncSecrets, AsyncSecretsPresets, Secrets, SecretsPresets
@@ -35,6 +36,7 @@ __all__ = [
     "AsyncDatabasesBackups",
     "AsyncDatabasesBranches",
     "AsyncKeys",
+    "AsyncMcpConnections",
     "AsyncProfiles",
     "AsyncProjects",
     "AsyncProjectsAccessRules",
@@ -54,6 +56,7 @@ __all__ = [
     "DatabasesBackups",
     "DatabasesBranches",
     "Keys",
+    "McpConnections",
     "Profiles",
     "Projects",
     "ProjectsAccessRules",

@@ -402,3 +402,68 @@ def test_audit_actors(mode: str) -> None:
         ("operator", "system", "SlashInfra"),
     ]
     assert [(request.method, request.url.path) for request in requests] == [("GET", "/audit/actors")]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_mcp_connections(mode: str) -> None:
+    requests: list[httpx.Request] = []
+    connection = {
+        "id": "mcp_6f1c0f0e8a",
+        "client_id": "https://claude.ai/oauth/claude-code-client-metadata",
+        "client_name": "Claude Code",
+        "client_host": "claude.ai",
+        "access": "full",
+        "projects": ["proj_6f1c0f0e8a"],
+        "created_ms": 1767225600000,
+        "last_used_ms": None,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        if request.method == "PUT":
+            return httpx.Response(200, json=connection)
+        return httpx.Response(200, json=[connection])
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            listed = si.mcp_connections.list()
+            saved = si.mcp_connections.save(
+                "https://claude.ai/oauth/claude-code-client-metadata",
+                access="full",
+                projects=["proj_6f1c0f0e8a"],
+            )
+            si.mcp_connections.delete("mcp_6f1c0f0e8a")
+            return listed, saved
+
+        async def go() -> object:
+            listed = await si.mcp_connections.list()
+            saved = await si.mcp_connections.save(
+                "https://claude.ai/oauth/claude-code-client-metadata",
+                access="full",
+                projects=["proj_6f1c0f0e8a"],
+            )
+            await si.mcp_connections.delete("mcp_6f1c0f0e8a")
+            return listed, saved
+
+        return go()
+
+    listed, saved = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert [item.id for item in listed] == ["mcp_6f1c0f0e8a"]
+    assert (saved.client_name, saved.access, saved.model_dump(mode="json")["projects"]) == (
+        "Claude Code",
+        "full",
+        ["proj_6f1c0f0e8a"],
+    )
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/mcp-connections"),
+        ("PUT", "/mcp-connections"),
+        ("DELETE", "/mcp-connections/mcp_6f1c0f0e8a"),
+    ]
+    assert json.loads(requests[1].content) == {
+        "client_id": "https://claude.ai/oauth/claude-code-client-metadata",
+        "access": "full",
+        "projects": ["proj_6f1c0f0e8a"],
+    }

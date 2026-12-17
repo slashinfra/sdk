@@ -165,3 +165,45 @@ describe("audit actors", () => {
     expect(requests.map(shape)).toEqual(["GET /audit/actors"]);
   });
 });
+
+describe("MCP connections", () => {
+  it("lists, saves and deletes the person's connections", async () => {
+    const connection = {
+      id: "mcp_6f1c0f0e8a",
+      client_id: "https://claude.ai/oauth/claude-code-client-metadata",
+      client_name: "Claude Code",
+      client_host: "claude.ai",
+      access: "full",
+      projects: ["proj_6f1c0f0e8a"],
+      created_ms: 1767225600000,
+      last_used_ms: null,
+    };
+    const { si, requests } = client((request) => {
+      if (request.method === "DELETE") {
+        return empty(204);
+      }
+      return request.method === "PUT" ? json(connection) : json([connection]);
+    });
+
+    const listed = await si.mcpConnections.list();
+    const saved = await si.mcpConnections.save({
+      client_id: "https://claude.ai/oauth/claude-code-client-metadata",
+      access: "full",
+      projects: ["proj_6f1c0f0e8a"],
+    });
+    await si.mcpConnections.delete("mcp_6f1c0f0e8a");
+
+    expect(listed).toEqual([connection]);
+    expect(saved).toEqual(connection);
+    expect(requests.map(shape)).toEqual([
+      "GET /mcp-connections",
+      "PUT /mcp-connections",
+      "DELETE /mcp-connections/mcp_6f1c0f0e8a",
+    ]);
+    expect(await requests[1]?.json()).toEqual({
+      client_id: "https://claude.ai/oauth/claude-code-client-metadata",
+      access: "full",
+      projects: ["proj_6f1c0f0e8a"],
+    });
+  });
+});

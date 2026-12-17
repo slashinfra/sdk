@@ -20,6 +20,7 @@ import {
   type DatabasePassword,
 } from "./databases.js";
 import { Keys, type Whoami } from "./keys.js";
+import { McpConnections } from "./mcp-connections.js";
 import { SelfResource } from "./self.js";
 import { Toolsets } from "./toolsets.js";
 import { UsageResource, type Usage } from "./usage.js";
@@ -105,6 +106,9 @@ export class Slashinfra {
   /** The API key of this client. */
   readonly keys: Keys;
 
+  /** The MCP connections of the signed-in person. */
+  readonly mcpConnections: McpConnections;
+
   /** The toolset catalog. */
   readonly toolsets: Toolsets;
 
@@ -158,6 +162,7 @@ export class Slashinfra {
     this.connections = new Connections(this.#client);
     this.databases = new Databases(this.#client);
     this.keys = new Keys(this.#client);
+    this.mcpConnections = new McpConnections(this.#client);
     this.toolsets = new Toolsets(this.#client);
     this.self = new SelfResource(this.#client);
   }
