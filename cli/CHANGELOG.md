@@ -1,5 +1,19 @@
 # CLI changelog
 
+## [0.7.0](https://github.com/slashinfra/sdk/compare/cli-v0.6.0...cli-v0.7.0) (2026-12-17)
+
+
+### Features
+
+* **cli:** a shorter message when the SVM goes to sleep ([f593fd0](https://github.com/slashinfra/sdk/commit/f593fd094cb9c83046b7f4802e11909155014152))
+* **cli:** si port open prints the link ([4ca121f](https://github.com/slashinfra/sdk/commit/4ca121fe2849ebf25d65108f4285d1fed4519879))
+* **cli:** SVM host names in commands and their output ([83689b3](https://github.com/slashinfra/sdk/commit/83689b32a5c86bdb2c5f9183fdb711820db9adb5))
+
+
+### Bug Fixes
+
+* **cli:** link the CLI reference when no command matches ([c09aaac](https://github.com/slashinfra/sdk/commit/c09aaac6d79a51e03523c3b9a1d001db578cd7ba))
+
 ## [0.6.0](https://github.com/slashinfra/sdk/compare/cli-v0.5.0...cli-v0.6.0) (2026-12-16)
 
 
