@@ -2,6 +2,17 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.3.0](https://github.com/slashinfra/sdk/compare/js-v0.2.0...js-v0.3.0) (2026-12-17)
+
+
+### Features
+
+* add audit actors to both SDKs ([0f280ab](https://github.com/slashinfra/sdk/commit/0f280ab0b0af44d3ec979cfed318ac0305b2dc86))
+* add MCP connection methods to both SDKs ([02759ac](https://github.com/slashinfra/sdk/commit/02759acc6274ffa59bf134e415f0f31656619c16))
+* add the audit resource filter to both SDKs ([7e07039](https://github.com/slashinfra/sdk/commit/7e070397ef7fec8e7c9ccacf030cb513230c3dfc))
+* add the commands resource to both SDKs ([a64d250](https://github.com/slashinfra/sdk/commit/a64d2503e78b10d6a1369a2365ac1a92a82d9c69))
+* **js:** expose the SVM host name ([34111ad](https://github.com/slashinfra/sdk/commit/34111adb542900531390ebf95335e8150c4d38d2))
+
 ## [0.2.0](https://github.com/slashinfra/sdk/compare/js-v0.1.1...js-v0.2.0) (2026-12-16)
 
 
