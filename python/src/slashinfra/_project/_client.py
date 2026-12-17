@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from slashinfra._resources._agent_sessions import AgentSessions, AsyncAgentSessions
+from slashinfra._resources._commands import AsyncCommands, Commands
 from slashinfra._resources._databases import AsyncDatabases, Databases
 from slashinfra._resources._profiles import AsyncProfiles, Profiles
 from slashinfra._resources._secrets import AsyncSecrets, Secrets
@@ -15,6 +16,7 @@ from slashinfra._resources._usage import AsyncUsageResource, UsageResource
 from ._access_rules import AsyncProjectAccessRules, ProjectAccessRules
 from ._agent_sessions import AsyncProjectAgentSessions, ProjectAgentSessions
 from ._bound import _AsyncBound, _Bound
+from ._commands import AsyncProjectCommands, ProjectCommands
 from ._databases import AsyncProjectDatabases, ProjectDatabases
 from ._profiles import AsyncProjectProfiles, ProjectProfiles
 from ._secrets import AsyncProjectSecrets, ProjectSecrets
@@ -50,6 +52,7 @@ class ProjectClient:
         self.usage = ProjectUsage(UsageResource(bound))
         self.agent_sessions = ProjectAgentSessions(AgentSessions(bound))
         self.access_rules = ProjectAccessRules(client, project)
+        self.commands = ProjectCommands(Commands(bound))
 
 
 class AsyncProjectClient:
@@ -76,3 +79,4 @@ class AsyncProjectClient:
         self.usage = AsyncProjectUsage(AsyncUsageResource(bound))
         self.agent_sessions = AsyncProjectAgentSessions(AsyncAgentSessions(bound))
         self.access_rules = AsyncProjectAccessRules(client, project)
+        self.commands = AsyncProjectCommands(AsyncCommands(bound))

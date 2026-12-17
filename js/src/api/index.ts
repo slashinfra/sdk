@@ -5,6 +5,7 @@ import { BoundSecrets, Secrets } from "./secrets.js";
 import { SshKeys } from "./ssh-keys.js";
 import { AgentSessions, type AgentSessionList } from "./agent-sessions.js";
 import { Audit } from "./audit.js";
+import { Commands, ProjectCommands } from "./commands.js";
 import { Connections } from "./connections.js";
 import {
   Databases,
@@ -92,6 +93,9 @@ export class Slashinfra {
   /** The audit log of the organization. */
   readonly audit: Audit;
 
+  /** Commands, jobs and files across SVMs. */
+  readonly commands: Commands;
+
   /** The connections of the organization. */
   readonly connections: Connections;
 
@@ -150,6 +154,7 @@ export class Slashinfra {
     this.usage = new UsageResource(this.#client);
     this.agentSessions = new AgentSessions(this.#client);
     this.audit = new Audit(this.#client);
+    this.commands = new Commands(this.#client);
     this.connections = new Connections(this.#client);
     this.databases = new Databases(this.#client);
     this.keys = new Keys(this.#client);
@@ -346,6 +351,9 @@ export class ProjectClient {
   /** The access rules of the project. */
   readonly accessRules: BoundAccessRules;
 
+  /** Commands, jobs and files across SVMs of the project. */
+  readonly commands: ProjectCommands;
+
   /**
    * @internal
    */
@@ -358,6 +366,7 @@ export class ProjectClient {
     this.usage = new UsageResource(client, project);
     this.agentSessions = new AgentSessions(client, project);
     this.accessRules = new BoundAccessRules(client, project);
+    this.commands = new ProjectCommands(client, project);
   }
 }
 

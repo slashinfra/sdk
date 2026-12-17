@@ -20,6 +20,12 @@ SPEC_PATH = Path(__file__).resolve().parents[2] / "spec" / "api.openapi.json"
 # operationId -> attribute segments from the view
 MAPPING: dict[str, tuple[str, ...]] = {
     "agentSessions.list": ("agent_sessions", "list"),
+    "commands.exec": ("commands", "exec"),
+    "commands.readFile": ("commands", "read_file"),
+    "commands.startJobs": ("commands", "start_jobs"),
+    "commands.stopJobs": ("commands", "stop_jobs"),
+    "commands.waitJobs": ("commands", "wait_jobs"),
+    "commands.writeFiles": ("commands", "write_files"),
     "databases.backups.create": ("databases", "backups", "create"),
     "databases.backups.list": ("databases", "backups", "list"),
     "databases.branches.create": ("databases", "branches", "create"),
@@ -54,6 +60,12 @@ MAPPING: dict[str, tuple[str, ...]] = {
 
 CALLS: dict[str, Callable[[Any], object]] = {
     "agentSessions.list": lambda view: view.agent_sessions.list(),
+    "commands.exec": lambda view: view.commands.exec(["build-1"], "true"),
+    "commands.readFile": lambda view: view.commands.read_file("build-1", "/home/user/notes.txt"),
+    "commands.startJobs": lambda view: view.commands.start_jobs(["build-1"], "true"),
+    "commands.stopJobs": lambda view: view.commands.stop_jobs([{"svm": "build-1", "job": 1}]),
+    "commands.waitJobs": lambda view: view.commands.wait_jobs([{"svm": "build-1", "job": 1}]),
+    "commands.writeFiles": lambda view: view.commands.write_files(["build-1"], "/home/user/notes.txt", "hello"),
     "databases.backups.create": lambda view: view.databases.backups.create("app", cron="0 3 * * *", keep=7),
     "databases.backups.list": lambda view: view.databases.backups.list("app"),
     "databases.branches.create": lambda view: view.databases.branches.create("app", name="dev"),

@@ -9,7 +9,14 @@ import { createVm, empty, json, recordingFetch, text } from "./helpers.js";
 const MAPPING: Record<string, [string, string[]]> = {
   "agentSessions.delete": ["client", ["agentSessions", "delete"]],
   "agentSessions.list": ["client", ["agentSessions", "list"]],
+  "audit.actors": ["client", ["audit", "actors"]],
   "audit.list": ["client", ["audit", "list"]],
+  "commands.exec": ["client", ["commands", "exec"]],
+  "commands.readFile": ["client", ["commands", "readFile"]],
+  "commands.startJobs": ["client", ["commands", "startJobs"]],
+  "commands.stopJobs": ["client", ["commands", "stopJobs"]],
+  "commands.waitJobs": ["client", ["commands", "waitJobs"]],
+  "commands.writeFiles": ["client", ["commands", "writeFiles"]],
   "connections.create": ["client", ["connections", "create"]],
   "connections.delete": ["client", ["connections", "delete"]],
   "connections.get": ["client", ["connections", "get"]],
@@ -24,6 +31,9 @@ const MAPPING: Record<string, [string, string[]]> = {
   "databases.get": ["client", ["databases", "get"]],
   "databases.list": ["client", ["databases", "list"]],
   "keys.whoami": ["client", ["keys", "whoami"]],
+  "mcpConnections.delete": ["client", ["mcpConnections", "delete"]],
+  "mcpConnections.list": ["client", ["mcpConnections", "list"]],
+  "mcpConnections.save": ["client", ["mcpConnections", "save"]],
   "profiles.create": ["client", ["profiles", "create"]],
   "profiles.delete": ["client", ["profiles", "delete"]],
   "profiles.get": ["client", ["profiles", "get"]],
@@ -109,7 +119,8 @@ function specOperationIds(): Set<string> {
         isRecord(operation) &&
         typeof operation.operationId === "string" &&
         operation.operationId !== "svms.grants.rotate" &&
-        operation.operationId !== "auth.protectedResource"
+        operation.operationId !== "auth.protectedResource" &&
+        operation.operationId !== "auth.protectedResourceMcp"
       ) {
         ids.add(operation.operationId);
       }

@@ -23,6 +23,26 @@ export type { Usage } from "./api/usage.js";
 export type { AgentSession, AgentSessionList } from "./api/agent-sessions.js";
 export type { AuditEntry, AuditPage } from "./api/audit.js";
 export type {
+  CommandExecOptions,
+  CommandExecResult,
+  CommandExecResults,
+  CommandFailure,
+  CommandReadFileOptions,
+  CommandReadFileResult,
+  CommandStartJobResult,
+  CommandStartJobsOptions,
+  CommandStartJobsResults,
+  CommandStopJobResult,
+  CommandStopJobsOptions,
+  CommandStopJobsResults,
+  CommandWaitJobResult,
+  CommandWaitJobsOptions,
+  CommandWaitJobsResults,
+  CommandWriteFileResult,
+  CommandWriteFilesOptions,
+  CommandWriteFilesResults,
+} from "./api/commands.js";
+export type {
   Connection,
   ConnectionAuthorization,
   ConnectionCreate,

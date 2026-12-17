@@ -14,7 +14,14 @@ SPEC_PATH = Path(__file__).resolve().parents[2] / "spec" / "api.openapi.json"
 MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "agentSessions.delete": ("client", ("agent_sessions", "delete")),
     "agentSessions.list": ("client", ("agent_sessions", "list")),
+    "audit.actors": ("client", ("audit", "actors")),
     "audit.list": ("client", ("audit", "list")),
+    "commands.exec": ("client", ("commands", "exec")),
+    "commands.readFile": ("client", ("commands", "read_file")),
+    "commands.startJobs": ("client", ("commands", "start_jobs")),
+    "commands.stopJobs": ("client", ("commands", "stop_jobs")),
+    "commands.waitJobs": ("client", ("commands", "wait_jobs")),
+    "commands.writeFiles": ("client", ("commands", "write_files")),
     "connections.create": ("client", ("connections", "create")),
     "connections.delete": ("client", ("connections", "delete")),
     "connections.get": ("client", ("connections", "get")),
@@ -29,6 +36,9 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "databases.get": ("client", ("databases", "get")),
     "databases.list": ("client", ("databases", "list")),
     "keys.whoami": ("client", ("keys", "whoami")),
+    "mcpConnections.delete": ("client", ("mcp_connections", "delete")),
+    "mcpConnections.list": ("client", ("mcp_connections", "list")),
+    "mcpConnections.save": ("client", ("mcp_connections", "save")),
     "profiles.create": ("client", ("profiles", "create")),
     "profiles.delete": ("client", ("profiles", "delete")),
     "profiles.get": ("client", ("profiles", "get")),
@@ -106,6 +116,7 @@ def _spec_operation_ids() -> set[str]:
                 and "operationId" in operation
                 and operation["operationId"] != "svms.grants.rotate"
                 and operation["operationId"] != "auth.protectedResource"
+                and operation["operationId"] != "auth.protectedResourceMcp"
             ):
                 ids.add(operation["operationId"])
     return ids

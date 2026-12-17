@@ -23,6 +23,7 @@ from ._resources import (
     AgentSessions,
     AsyncAgentSessions,
     AsyncAudit,
+    AsyncCommands,
     AsyncConnections,
     AsyncDatabases,
     AsyncKeys,
@@ -36,6 +37,7 @@ from ._resources import (
     AsyncToolsets,
     AsyncUsageResource,
     Audit,
+    Commands,
     Connections,
     Databases,
     Keys,
@@ -100,6 +102,7 @@ class Slashinfra:
         self.usage = UsageResource(self)
         self.agent_sessions = AgentSessions(self)
         self.audit = Audit(self)
+        self.commands = Commands(self)
         self.connections = Connections(self)
         self.databases = Databases(self)
         self.keys = Keys(self)
@@ -266,6 +269,7 @@ class AsyncSlashinfra:
         self.usage = AsyncUsageResource(self)
         self.agent_sessions = AsyncAgentSessions(self)
         self.audit = AsyncAudit(self)
+        self.commands = AsyncCommands(self)
         self.connections = AsyncConnections(self)
         self.databases = AsyncDatabases(self)
         self.keys = AsyncKeys(self)

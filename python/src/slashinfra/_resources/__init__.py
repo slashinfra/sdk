@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ._agent_sessions import AgentSessions, AsyncAgentSessions
 from ._audit import AsyncAudit, Audit
+from ._commands import AsyncCommands, Commands
 from ._connections import AsyncConnections, Connections
 from ._databases import (
     AsyncDatabases,
@@ -28,6 +29,7 @@ __all__ = [
     "AgentSessions",
     "AsyncAgentSessions",
     "AsyncAudit",
+    "AsyncCommands",
     "AsyncConnections",
     "AsyncDatabases",
     "AsyncDatabasesBackups",
@@ -46,6 +48,7 @@ __all__ = [
     "AsyncToolsets",
     "AsyncUsageResource",
     "Audit",
+    "Commands",
     "Connections",
     "Databases",
     "DatabasesBackups",

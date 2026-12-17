@@ -98,6 +98,14 @@ function handleOperation(operation: SpecOperation): boolean {
 
 const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "agentSessions.list": (view) => view.agentSessions.list(),
+  "commands.exec": (view) => view.commands.exec({ svms: ["build-1"], script: "true" }),
+  "commands.readFile": (view) =>
+    view.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" }),
+  "commands.startJobs": (view) => view.commands.startJobs({ svms: ["build-1"], script: "true" }),
+  "commands.stopJobs": (view) => view.commands.stopJobs({ jobs: [{ svm: "build-1", job: 1 }] }),
+  "commands.waitJobs": (view) => view.commands.waitJobs({ jobs: [{ svm: "build-1", job: 1 }] }),
+  "commands.writeFiles": (view) =>
+    view.commands.writeFiles({ svms: ["build-1"], path: "/home/user/notes.txt", content: "hello" }),
   "databases.backups.create": (view) =>
     view.databases.backups.create("app", { cron: "0 3 * * *", keep: 7 }),
   "databases.backups.list": (view) => view.databases.backups.list("app"),
