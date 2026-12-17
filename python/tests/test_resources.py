@@ -368,3 +368,37 @@ def _usage_payload() -> dict[str, object]:
             "storage_byte_s": 0,
         },
     }
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_audit_actors(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "actors": [
+                    {"actor": "user:8Xk2mQ4pLd", "kind": "person", "name": "Ada Byron"},
+                    {"actor": "operator", "kind": "system", "name": "SlashInfra"},
+                ]
+            },
+        )
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.audit.actors()
+
+        async def go() -> object:
+            return await si.audit.actors()
+
+        return go()
+
+    actors = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert [(actor.actor, actor.kind, actor.name) for actor in actors.actors] == [
+        ("user:8Xk2mQ4pLd", "person", "Ada Byron"),
+        ("operator", "system", "SlashInfra"),
+    ]
+    assert [(request.method, request.url.path) for request in requests] == [("GET", "/audit/actors")]

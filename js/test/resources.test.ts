@@ -144,3 +144,24 @@ describe("ssh keys and usage", () => {
     expect(url.searchParams.get("label.tier")).toBe("api");
   });
 });
+
+describe("audit actors", () => {
+  it("lists the actors of the audit log", async () => {
+    const { si, requests } = client(() =>
+      json({
+        actors: [
+          { actor: "user:8Xk2mQ4pLd", kind: "person", name: "Ada Byron" },
+          { actor: "operator", kind: "system", name: "SlashInfra" },
+        ],
+      }),
+    );
+
+    const { actors } = await si.audit.actors();
+
+    expect(actors).toEqual([
+      { actor: "user:8Xk2mQ4pLd", kind: "person", name: "Ada Byron" },
+      { actor: "operator", kind: "system", name: "SlashInfra" },
+    ]);
+    expect(requests.map(shape)).toEqual(["GET /audit/actors"]);
+  });
+});

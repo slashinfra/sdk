@@ -53,6 +53,18 @@ class Audit:
         spec = _list_spec(self._client._config, limit, cursor, action, actor, from_, to)
         return _parse_audit_page(self._client._send(spec))
 
+    def actors(self) -> _models.AuditActors:
+        """Return every actor of the organization's audit rows.
+
+        Returns:
+            The actors with their kind and display name, sorted by kind and then by name.
+
+        Example:
+            >>> si.audit.actors().actors[0].name
+            'Ada Byron'
+        """
+        return _parse_audit_actors(self._client._send(_actors_spec(self._client._config)))
+
 
 class AsyncAudit:
     """The audit log of the organization, for AsyncSlashinfra.
@@ -95,6 +107,18 @@ class AsyncAudit:
         spec = _list_spec(self._client._config, limit, cursor, action, actor, from_, to)
         return _parse_audit_page(await self._client._send(spec))
 
+    async def actors(self) -> _models.AuditActors:
+        """Return every actor of the organization's audit rows.
+
+        Returns:
+            The actors with their kind and display name, sorted by kind and then by name.
+
+        Example:
+            >>> (await si.audit.actors()).actors[0].name
+            'Ada Byron'
+        """
+        return _parse_audit_actors(await self._client._send(_actors_spec(self._client._config)))
+
 
 def _list_spec(  # noqa: PLR0913, PLR0917 - one argument per query field
     config: _core.Config,
@@ -121,5 +145,13 @@ def _list_spec(  # noqa: PLR0913, PLR0917 - one argument per query field
     return _core.api_spec(config, "GET", "/audit", query=query)
 
 
+def _actors_spec(config: _core.Config) -> _core.RequestSpec:
+    return _core.api_spec(config, "GET", "/audit/actors")
+
+
 def _parse_audit_page(response: httpx.Response) -> _models.AuditPage:
     return _core.api_model(response, _models.AuditPage)
+
+
+def _parse_audit_actors(response: httpx.Response) -> _models.AuditActors:
+    return _core.api_model(response, _models.AuditActors)

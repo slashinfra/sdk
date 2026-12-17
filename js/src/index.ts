@@ -21,7 +21,7 @@ export type {
 export type { SshKey, SshKeyCreate } from "./api/ssh-keys.js";
 export type { Usage } from "./api/usage.js";
 export type { AgentSession, AgentSessionList } from "./api/agent-sessions.js";
-export type { AuditEntry, AuditPage } from "./api/audit.js";
+export type { AuditActor, AuditActors, AuditEntry, AuditPage } from "./api/audit.js";
 export type {
   CommandExecOptions,
   CommandExecResult,

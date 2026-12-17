@@ -59,7 +59,38 @@ export class Audit {
       ...withSignal(options?.signal),
     });
   }
+
+  /**
+   * Return every actor of the organization's audit rows.
+   *
+   * @example
+   * const { actors } = await si.audit.actors();
+   * console.log(actors[0]?.name);
+   */
+  actors(options?: { signal?: AbortSignal }): Promise<AuditActors> {
+    return this.#client.call<AuditActors>("GET", "/audit/actors", {
+      ...withSignal(options?.signal),
+    });
+  }
 }
+
+/**
+ * One actor of the audit log, with its kind and display name.
+ *
+ * @example
+ * const { actors } = await si.audit.actors();
+ * console.log(actors[0]?.actor);
+ */
+export type AuditActor = components["schemas"]["AuditActor"];
+
+/**
+ * The actors of the audit log of the organization.
+ *
+ * @example
+ * const { actors } = await si.audit.actors();
+ * console.log(actors.length);
+ */
+export type AuditActors = components["schemas"]["AuditActors"];
 
 /**
  * One entry of the audit log.
