@@ -74,10 +74,10 @@ class ProjectSvms:
         return self._inner.get_or_create(name=name, ttl=ttl, profile=profile, **fields)  # ty: ignore[parameter-already-assigned]
 
     def get(self, ref: str) -> Svm:
-        """Return one SVM of the view's project by id or name.
+        """Return one SVM of the view's project by id, name or host.
 
         Args:
-            ref: The SVM id, or its name in the organization.
+            ref: The SVM id, its name in the project, or its host name.
 
         Returns:
             A handle whose data is the full SVM model.
@@ -182,10 +182,10 @@ class AsyncProjectSvms:
         return await self._inner.get_or_create(name=name, ttl=ttl, profile=profile, **fields)  # ty: ignore[parameter-already-assigned]
 
     async def get(self, ref: str) -> AsyncSvm:
-        """Return one SVM of the view's project by id or name.
+        """Return one SVM of the view's project by id, name or host.
 
         Args:
-            ref: The SVM id, or its name in the organization.
+            ref: The SVM id, its name in the project, or its host name.
 
         Returns:
             A handle whose data is the full SVM model.

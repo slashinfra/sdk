@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -30,6 +31,19 @@ class _SvmBase:
             'https://6f1c0f0e8a.slashinfra.dev'
         """
         return self._origin
+
+    @property
+    def host(self) -> str:
+        """The host name of the SVM, such as `6f1c0f0e8a.slashinfra.dev`.
+
+        Example:
+            >>> vm.host
+            '6f1c0f0e8a.slashinfra.dev'
+        """
+        host = urlsplit(self._origin).hostname
+        if host is None:
+            raise ValueError("the SVM URL has no host name")  # noqa: TRY003 - public error copy
+        return host
 
     def _spec(  # noqa: PLR0913 - one argument per request field
         self,
@@ -131,6 +145,19 @@ class _AsyncSvmBase:
             'https://6f1c0f0e8a.slashinfra.dev'
         """
         return self._origin
+
+    @property
+    def host(self) -> str:
+        """The host name of the SVM, such as `6f1c0f0e8a.slashinfra.dev`.
+
+        Example:
+            >>> vm.host
+            '6f1c0f0e8a.slashinfra.dev'
+        """
+        host = urlsplit(self._origin).hostname
+        if host is None:
+            raise ValueError("the SVM URL has no host name")  # noqa: TRY003 - public error copy
+        return host
 
     def _spec(  # noqa: PLR0913 - one argument per request field
         self,

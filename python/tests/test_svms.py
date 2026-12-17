@@ -483,3 +483,30 @@ def test_lifecycle_actions_and_update(mode: str) -> None:
     ]
     assert json.loads(requests[-1].content) == {"labels": {"team": "a"}}
     assert requests[-1].url.params["project"] == "staging"
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_host_is_the_host_name_of_url_for_an_old_and_a_new_svm(mode: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/new"):
+            return httpx.Response(
+                200,
+                json=svm_payload(
+                    host="quiet-otter-k4m2.slashinfra.dev",
+                    url="https://quiet-otter-k4m2.slashinfra.dev/bin/bash",
+                ),
+            )
+        return httpx.Response(200, json=svm_payload())
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.svms.get("old").host, si.svms.get("new").host
+
+        async def go() -> object:
+            return (await si.svms.get("old")).host, (await si.svms.get("new")).host
+
+        return go()
+
+    old, new = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    assert old == "6f1c0f0e8a.slashinfra.dev"
+    assert new == "quiet-otter-k4m2.slashinfra.dev"

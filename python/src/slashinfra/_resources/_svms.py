@@ -96,10 +96,10 @@ class Svms:
         return Svm(self._client, _created_svm(self._client, response, project))
 
     def get(self, ref: str, *, project: str | None = None) -> Svm:
-        """Return one SVM by id or name.
+        """Return one SVM by id, name or host.
 
         Args:
-            ref: The SVM id, or its name in the organization.
+            ref: The SVM id, its name in the project, or its host name.
             project: The project id or name; the client's project when omitted.
 
         Returns:
@@ -244,10 +244,10 @@ class AsyncSvms:
         return AsyncSvm(self._client, await _acreated_svm(self._client, response, project))
 
     async def get(self, ref: str, *, project: str | None = None) -> AsyncSvm:
-        """Return one SVM by id or name.
+        """Return one SVM by id, name or host.
 
         Args:
-            ref: The SVM id, or its name in the organization.
+            ref: The SVM id, its name in the project, or its host name.
             project: The project id or name; the client's project when omitted.
 
         Returns:
