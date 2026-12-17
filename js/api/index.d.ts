@@ -643,6 +643,7 @@ declare class Audit {
     limit?: number;
     cursor?: string;
     action?: string;
+    resource?: string;
     actor?: string;
     from?: number;
     to?: number;
