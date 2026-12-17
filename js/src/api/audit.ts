@@ -30,6 +30,7 @@ export class Audit {
     limit?: number;
     cursor?: string;
     action?: string;
+    resource?: string;
     actor?: string;
     from?: number;
     to?: number;
@@ -44,6 +45,9 @@ export class Audit {
     }
     if (options?.action !== undefined) {
       query.action = options.action;
+    }
+    if (options?.resource !== undefined) {
+      query.resource = options.resource;
     }
     if (options?.actor !== undefined) {
       query.actor = options.actor;

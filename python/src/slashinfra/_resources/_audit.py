@@ -29,6 +29,7 @@ class Audit:
         limit: int | None = None,
         cursor: str | None = None,
         action: str | None = None,
+        resource: str | None = None,
         actor: str | None = None,
         from_: int | None = None,
         to: int | None = None,
@@ -39,6 +40,7 @@ class Audit:
             limit: The most rows to return, 1 to 200.
             cursor: The `next_cursor` of the previous page.
             action: Only the rows of this action, such as `project.create`.
+            resource: Only the rows of this resource, such as "svm" or "project".
             actor: Only the rows of this actor, exactly.
             from_: Only the rows at or after this Unix epoch millisecond.
             to: Only the rows before this Unix epoch millisecond.
@@ -50,7 +52,7 @@ class Audit:
             >>> si.audit.list(limit=50).entries[0].action
             'svm.create'
         """
-        spec = _list_spec(self._client._config, limit, cursor, action, actor, from_, to)
+        spec = _list_spec(self._client._config, limit, cursor, action, resource, actor, from_, to)
         return _parse_audit_page(self._client._send(spec))
 
     def actors(self) -> _models.AuditActors:
@@ -83,6 +85,7 @@ class AsyncAudit:
         limit: int | None = None,
         cursor: str | None = None,
         action: str | None = None,
+        resource: str | None = None,
         actor: str | None = None,
         from_: int | None = None,
         to: int | None = None,
@@ -93,6 +96,7 @@ class AsyncAudit:
             limit: The most rows to return, 1 to 200.
             cursor: The `next_cursor` of the previous page.
             action: Only the rows of this action, such as `project.create`.
+            resource: Only the rows of this resource, such as "svm" or "project".
             actor: Only the rows of this actor, exactly.
             from_: Only the rows at or after this Unix epoch millisecond.
             to: Only the rows before this Unix epoch millisecond.
@@ -104,7 +108,7 @@ class AsyncAudit:
             >>> (await si.audit.list(limit=50)).entries[0].action
             'svm.create'
         """
-        spec = _list_spec(self._client._config, limit, cursor, action, actor, from_, to)
+        spec = _list_spec(self._client._config, limit, cursor, action, resource, actor, from_, to)
         return _parse_audit_page(await self._client._send(spec))
 
     async def actors(self) -> _models.AuditActors:
@@ -125,6 +129,7 @@ def _list_spec(  # noqa: PLR0913, PLR0917 - one argument per query field
     limit: int | None,
     cursor: str | None,
     action: str | None,
+    resource: str | None,
     actor: str | None,
     from_: int | None,
     to: int | None,
@@ -136,6 +141,8 @@ def _list_spec(  # noqa: PLR0913, PLR0917 - one argument per query field
         query.append(("cursor", cursor))
     if action is not None:
         query.append(("action", action))
+    if resource is not None:
+        query.append(("resource", resource))
     if actor is not None:
         query.append(("actor", actor))
     if from_ is not None:
