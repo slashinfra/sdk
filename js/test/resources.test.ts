@@ -166,6 +166,19 @@ describe("audit actors", () => {
   });
 });
 
+describe("audit list", () => {
+  it("passes the resource filter only when given", async () => {
+    const { si, requests } = client(() => json({ entries: [], next_cursor: null }));
+
+    await si.audit.list({ resource: "svm" });
+    await si.audit.list();
+
+    expect(requests.map(shape)).toEqual(["GET /audit", "GET /audit"]);
+    expect(new URL(requests[0]?.url ?? "").searchParams.get("resource")).toBe("svm");
+    expect(new URL(requests[1]?.url ?? "").searchParams.has("resource")).toBe(false);
+  });
+});
+
 describe("MCP connections", () => {
   it("lists, saves and deletes the person's connections", async () => {
     const connection = {

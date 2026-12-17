@@ -405,6 +405,31 @@ def test_audit_actors(mode: str) -> None:
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
+def test_audit_list_resource(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"entries": [], "next_cursor": None})
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.audit.list(resource="svm"), si.audit.list()
+
+        async def go() -> object:
+            return await si.audit.list(resource="svm"), await si.audit.list()
+
+        return go()
+
+    Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert [request.method for request in requests] == ["GET", "GET"]
+    assert [request.url.path for request in requests] == ["/audit", "/audit"]
+    assert requests[0].url.params["resource"] == "svm"
+    assert "resource" not in requests[1].url.params
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
 def test_mcp_connections(mode: str) -> None:
     requests: list[httpx.Request] = []
     connection = {
