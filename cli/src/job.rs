@@ -161,6 +161,8 @@ fn wait_job(connection: &Connection, number: u64, timeout: Option<u64>) -> Resul
                 ),
                 code: 124,
                 error_code: None,
+                fix: String::new(),
+                next: None,
             }));
         }
         let step = timeout.map_or(25, |seconds| {

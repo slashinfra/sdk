@@ -319,12 +319,21 @@ fn run() -> u8 {
                 .map(String::from)
                 .or_else(|| failure.and_then(|failure| failure.error_code.clone()));
             if arguments.json {
-                match api {
-                    Some(api) => eprintln!("{}", api.body()),
-                    None => eprintln!(
+                match (api, failure) {
+                    (Some(api), _) => eprintln!("{}", api.body()),
+                    (None, Some(failure)) if !failure.fix.is_empty() => eprintln!(
+                        "{}",
+                        json!({"error": failure.message, "code": error_code, "fix": failure.fix, "next": failure.next})
+                    ),
+                    _ => eprintln!(
                         "{}",
                         json!({"error": error.to_string(), "code": error_code, "fix": null})
                     ),
+                }
+            } else if let Some(failure) = failure.filter(|failure| !failure.fix.is_empty()) {
+                eprintln!("error: {error}\n  fix: {}", failure.fix);
+                if let Some(next) = &failure.next {
+                    eprintln!("  next: {next}");
                 }
             } else if api.is_some() || error.is::<copy::LocalError>() {
                 eprintln!("error: {error}");
@@ -389,6 +398,8 @@ struct Failure {
     message: String,
     code: u8,
     error_code: Option<String>,
+    fix: String,
+    next: Option<String>,
 }
 impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -409,6 +420,25 @@ fn failure(
         message: message.into(),
         code,
         error_code: error_code.map(String::from),
+        fix: String::new(),
+        next: None,
+    })
+}
+
+/// A refusal of the CLI itself: a usage error (exit 2) with its catalog code, the fix and, when known, the corrected command.
+#[allow(dead_code, reason = "W1 and W3 build their usage errors with it")]
+pub(crate) fn refusal(
+    code: &str,
+    error: impl Into<String>,
+    fix: impl Into<String>,
+    next: Option<String>,
+) -> Box<dyn std::error::Error> {
+    Box::new(Failure {
+        message: error.into(),
+        code: 2,
+        error_code: Some(code.to_owned()),
+        fix: fix.into(),
+        next,
     })
 }
 
