@@ -2016,6 +2016,7 @@
           "project_limit",
           "project_not_empty",
           "project_not_found",
+          "project_required",
           "provider_unavailable",
           "public_ports_not_allowed",
           "push_failed",
@@ -7421,16 +7422,16 @@
     },
     "/agent-sessions": {
       "get": {
-        "description": "Returns the agent sessions of the organization, newest change first, at most 200; a `working` or `blocked` session of an SVM that is not running reads `paused`. Without the `project` query, the call returns every project that the key reads.",
+        "description": "Returns the agent sessions of the project that the call names, or the key's one project or `default`, newest change first, at most 200; a `working` or `blocked` session of an SVM that is not running reads `paused`.",
         "operationId": "agentSessions.list",
         "parameters": [
           {
-            "description": "The project id or name to list; without it the call lists every project that the key reads. An unknown project answers 404 `project_not_found`.",
+            "description": "The project id or name to list; without it the call names the key's one project or `default`. An unknown project answers 404 `project_not_found`, a several-project key without `default` answers `project_required`.",
             "in": "query",
             "name": "project",
             "required": false,
             "schema": {
-              "description": "The project id or name to list; without it the call lists every project that the key reads. An unknown project answers 404 `project_not_found`.",
+              "description": "The project id or name to list; without it the call names the key's one project or `default`. An unknown project answers 404 `project_not_found`, a several-project key without `default` answers `project_required`.",
               "examples": [
                 "default"
               ],
@@ -7492,11 +7493,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist."
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
                 }
               }
             },
-            "description": "`project_not_found`: This project does not exist."
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
           }
         },
         "security": [

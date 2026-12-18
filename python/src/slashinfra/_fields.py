@@ -411,6 +411,7 @@ ErrorCode: TypeAlias = Literal[
     "project_limit",
     "project_not_empty",
     "project_not_found",
+    "project_required",
     "provider_unavailable",
     "public_ports_not_allowed",
     "push_failed",

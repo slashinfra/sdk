@@ -53,7 +53,7 @@ export interface paths {
     };
     /**
      * List agent sessions
-     * @description Returns the agent sessions of the organization, newest change first, at most 200; a `working` or `blocked` session of an SVM that is not running reads `paused`. Without the `project` query, the call returns every project that the key reads.
+     * @description Returns the agent sessions of the project that the call names, or the key's one project or `default`, newest change first, at most 200; a `working` or `blocked` session of an SVM that is not running reads `paused`.
      */
     get: operations["agentSessions.list"];
     put?: never;
@@ -2552,6 +2552,7 @@ export interface components {
       | "project_limit"
       | "project_not_empty"
       | "project_not_found"
+      | "project_required"
       | "provider_unavailable"
       | "public_ports_not_allowed"
       | "push_failed"
@@ -5370,7 +5371,7 @@ export interface operations {
   "agentSessions.list": {
     parameters: {
       query?: {
-        /** @description The project id or name to list; without it the call lists every project that the key reads. An unknown project answers 404 `project_not_found`. */
+        /** @description The project id or name to list; without it the call names the key's one project or `default`. An unknown project answers 404 `project_not_found`, a several-project key without `default` answers `project_required`. */
         project?: string;
         /** @description The endpoint of this browser's push subscription, which marks only that subscription as seen so the person's other browsers still get the push; without it nothing is marked. */
         seen?: string;
@@ -5411,7 +5412,10 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `project_not_found`: This project does not exist. */
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       */
       404: {
         headers: {
           [name: string]: unknown;

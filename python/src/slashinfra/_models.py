@@ -808,6 +808,7 @@ class ErrorCode(StrEnum):
     project_limit = "project_limit"
     project_not_empty = "project_not_empty"
     project_not_found = "project_not_found"
+    project_required = "project_required"
     provider_unavailable = "provider_unavailable"
     public_ports_not_allowed = "public_ports_not_allowed"
     push_failed = "push_failed"
