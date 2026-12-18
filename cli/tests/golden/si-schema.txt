@@ -42,6 +42,7 @@ ssh-setup  The result of setting up SSH access on this computer.
 started-job  The job that a background command started.
 svm  One SVM of the organization.
 svm-action-result  SvmActionResult
+svm-detail  One SVM with its inbox, ports and the permissions of its own identity.
 telegram-connected  The connected bot and the pairing code that a user sends to it.
 telegram-pair-code  A new pairing code and its expiry.
 telegram-status  The Telegram bot of an SVM; its token lives in the vault and is never part of an answer.

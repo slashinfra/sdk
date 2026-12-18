@@ -21,6 +21,7 @@ pub struct Environment {
     pub si_test_login_poll_ms: Option<u64>,
     pub si_test_login_window_ms: Option<u64>,
     pub si_test_svm_identity_path: Option<PathBuf>,
+    pub si_test_now_ms: Option<u64>,
     pub si_test_reconnect_give_up_s: Option<u64>,
     pub si_test_liveness_s: Option<u64>,
     pub si_test_presence_s: Option<u64>,
@@ -72,6 +73,7 @@ impl Environment {
             )?,
             si_test_svm_identity_path: std::env::var_os("SI_TEST_SVM_IDENTITY_PATH")
                 .map(PathBuf::from),
+            si_test_now_ms: integer("SI_TEST_NOW_MS", std::env::var_os("SI_TEST_NOW_MS"))?,
             si_test_reconnect_give_up_s: integer(
                 "SI_TEST_RECONNECT_GIVE_UP_S",
                 std::env::var_os("SI_TEST_RECONNECT_GIVE_UP_S"),

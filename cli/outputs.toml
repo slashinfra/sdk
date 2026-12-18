@@ -6,6 +6,10 @@ json = "CreatedSvm"
 text = "a table: name, state, compute mode, size, cpu, created, address"
 json = "[Svm]"
 
+["svm get"]
+text = "the facts of the SVM, one per line"
+json = "SvmDetail"
+
 ["svm default"]
 text = "the default SVM name"
 json = "Default"

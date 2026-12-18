@@ -8,11 +8,12 @@ use crate::{
     },
     commands::{SvmCommand, confirm_delete, delete_json},
     config::{clear_default_svm, set_default_svm},
-    json::{amount, field, table, text, timestamp, write_json},
+    json::{amount, field, now_ms, rfc3339_ms, table, text, timestamp, write_json},
     ports::duration_seconds,
-    resources, usage,
+    resources, state, usage,
 };
 use reqwest::Method;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, IsTerminal};
 
@@ -169,6 +170,7 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
             )
         }
         SvmCommand::Ls { .. }
+        | SvmCommand::Get { .. }
         | SvmCommand::Default { .. }
         | SvmCommand::Shell { .. }
         | SvmCommand::Exec(_)
@@ -519,6 +521,7 @@ pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>
         SvmCommand::Create { .. } | SvmCommand::Ls { .. } | SvmCommand::Rm { .. } => {
             svms(command, json_output, project)
         }
+        SvmCommand::Get { svm } => get_svm(svm.as_deref(), json_output, project),
         SvmCommand::Default { svm, clear } => {
             default_svm(svm.as_deref(), *clear, json_output, project)
         }
@@ -789,5 +792,398 @@ fn duration_text(seconds: u64) -> String {
         format!("{}m", seconds / 60)
     } else {
         format!("{seconds}s")
+    }
+}
+
+#[derive(Deserialize)]
+struct SelfCache {
+    checked_ms: u64,
+    record: Value,
+}
+
+enum FetchedDetail {
+    Live(Value),
+    Cached(SelfCache, String),
+}
+
+/// `si svm get`: the facts of one SVM, with an hour-old fallback of this SVM when the API is unreachable.
+fn get_svm(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Result<u8> {
+    let connection = Connection::api(project)?;
+    let reference = connection.target_reference(svm)?;
+    let is_self = reference == "self";
+    let inside = connection.inside_svm()?;
+    let path = connection.svm_endpoint(&reference, "");
+    let fetched = match connection.send(Method::GET, &path, vec![]) {
+        Ok(response) if response.status().is_server_error() => {
+            let reason = format!("HTTP {}", response.status().as_u16());
+            if is_self && let Some(cache) = fresh_self_cache() {
+                FetchedDetail::Cached(cache, reason)
+            } else {
+                let response = connection.checked_response(response, "run si svm ls")?;
+                FetchedDetail::Live(response.body_json()?)
+            }
+        }
+        Ok(response) => {
+            let response = connection.checked_response(response, "run si svm ls")?;
+            FetchedDetail::Live(response.body_json()?)
+        }
+        Err(error) => {
+            if is_self && let Some(cache) = fresh_self_cache() {
+                FetchedDetail::Cached(cache, one_line_reason(&error.to_string()))
+            } else {
+                return Err(error);
+            }
+        }
+    };
+    match fetched {
+        FetchedDetail::Live(record) => {
+            let checked_ms = now_ms();
+            if is_self {
+                save_self_cache(checked_ms, &record)?;
+            }
+            if json_output {
+                write_json(&record)?;
+            } else {
+                let checked = format!("{} (live)", rfc3339_ms(millis_to_i64(checked_ms)));
+                print_detail(&connection, &record, &checked, inside, svm.is_some(), true)?;
+            }
+        }
+        FetchedDetail::Cached(cache, reason) => {
+            let time = rfc3339_ms(millis_to_i64(cache.checked_ms));
+            if json_output {
+                write_json(&cache.record)?;
+                eprintln!("warning: cached at {time}; API unreachable: {reason}");
+            } else {
+                let checked = format!("{time} (cached, API unreachable: {reason})");
+                print_detail(
+                    &connection,
+                    &cache.record,
+                    &checked,
+                    inside,
+                    svm.is_some(),
+                    false,
+                )?;
+            }
+        }
+    }
+    Ok(0)
+}
+
+fn millis_to_i64(milliseconds: u64) -> i64 {
+    i64::try_from(milliseconds).unwrap_or(i64::MAX)
+}
+
+fn self_cache_path() -> Result<std::path::PathBuf> {
+    Ok(state::config_directory()?.join("svm-self.json"))
+}
+
+fn load_self_cache() -> Option<SelfCache> {
+    let path = self_cache_path().ok()?;
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn fresh_self_cache() -> Option<SelfCache> {
+    let cache = load_self_cache()?;
+    (now_ms().saturating_sub(cache.checked_ms) < 3_600_000).then_some(cache)
+}
+
+fn save_self_cache(checked_ms: u64, record: &Value) -> Result<()> {
+    let body = json!({ "checked_ms": checked_ms, "record": record });
+    state::write_private_json(&self_cache_path()?, &body)
+}
+
+fn one_line_reason(reason: &str) -> String {
+    let words = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.is_empty() {
+        "unreachable".into()
+    } else {
+        words
+    }
+}
+
+fn print_detail(
+    connection: &Connection,
+    record: &Value,
+    checked: &str,
+    inside: bool,
+    name_supplied: bool,
+    online: bool,
+) -> Result<()> {
+    let id = text(record, "id");
+    let name_reference = record
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .or_else(|| record.get("id").and_then(Value::as_str))
+        .unwrap_or("self");
+    let empty = Value::Null;
+    let inbox = record.get("inbox").unwrap_or(&empty);
+    let enabled = inbox.get("enabled").and_then(Value::as_bool) == Some(true);
+    let email = if enabled {
+        let new = inbox
+            .get("new")
+            .and_then(Value::as_u64)
+            .map_or_else(|| "-".into(), |count| count.to_string());
+        format!(
+            "{} (on, senders: {}, {new} new)",
+            text(inbox, "address"),
+            detail_senders_text(inbox)
+        )
+    } else {
+        let enable = if inside && !name_supplied {
+            "si svm inbox enable".to_owned()
+        } else {
+            format!("si svm inbox enable {name_reference}")
+        };
+        format!("{} (off; turn it on: {enable})", text(inbox, "address"))
+    };
+    let memory = record
+        .get("memory_mib")
+        .and_then(Value::as_u64)
+        .map_or_else(|| "-".into(), resources::memory_text);
+    let disk = record
+        .get("disk_mib")
+        .and_then(Value::as_u64)
+        .map_or_else(|| "-".into(), resources::memory_text);
+    let vcpus = record
+        .get("guest_vcpus")
+        .and_then(Value::as_u64)
+        .map_or_else(|| "-".into(), |count| format!("{count} vCPU"));
+    let size = format!(
+        "{memory} RAM, {vcpus}, {disk} disk, {}",
+        text(record, "compute_mode")
+    );
+    let ports = detail_ports(record, name_reference);
+    let permissions = detail_permissions(record);
+    let sleep = policy_text(
+        record
+            .get("sleep")
+            .ok_or("the API did not return a sleep policy; run si svm ls")?,
+    )?;
+    let toolsets = list_text(
+        record
+            .get("toolsets")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice),
+    );
+    let github = detail_github(connection, record, online)?;
+    let labels = record
+        .get("labels")
+        .and_then(Value::as_object)
+        .map(|labels| {
+            labels
+                .iter()
+                .map(|(key, value)| {
+                    format!(
+                        "{key}={}",
+                        value
+                            .as_str()
+                            .map_or_else(|| value.to_string(), str::to_owned)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "none".into());
+    let expires = match record.get("expires_at") {
+        Some(Value::Number(number)) => number.as_i64().map_or_else(|| "-".into(), rfc3339_ms),
+        _ => "never".into(),
+    };
+    let lines: [(&str, Vec<String>); 18] = [
+        ("name", vec![text(record, "name")]),
+        ("id", vec![id]),
+        ("state", vec![text(record, "state")]),
+        ("host", vec![text(record, "host")]),
+        ("url", vec![text(record, "url")]),
+        ("project", vec![text(record, "project")]),
+        ("region", vec![text(record, "region")]),
+        ("size", vec![size]),
+        ("email", vec![email]),
+        ("telegram", vec![detail_telegram_text(inbox).to_owned()]),
+        ("ports", ports),
+        ("permissions", permissions),
+        ("sleep", vec![sleep]),
+        ("toolsets", vec![toolsets]),
+        ("github", vec![github]),
+        ("labels", vec![labels]),
+        ("expires", vec![expires]),
+        ("checked", vec![checked.to_owned()]),
+    ];
+    for (label, values) in lines {
+        match values.split_first() {
+            Some((first, rest)) => {
+                println!("{label:<13}{first}");
+                for value in rest {
+                    println!("{}{value}", " ".repeat(13));
+                }
+            }
+            None => println!("{label:<13}none"),
+        }
+    }
+    Ok(())
+}
+
+struct DetailPort {
+    port: String,
+    access: String,
+    address: String,
+    link: String,
+}
+
+fn detail_ports(record: &Value, svm: &str) -> Vec<String> {
+    let Some(ports) = record.get("ports").and_then(Value::as_array) else {
+        return vec!["none".into()];
+    };
+    if ports.is_empty() {
+        return vec!["none".into()];
+    }
+    let rows = ports
+        .iter()
+        .map(|port| {
+            let number = port
+                .get("port")
+                .and_then(Value::as_u64)
+                .map_or_else(|| "-".into(), |port| port.to_string());
+            let access = text(port, "access");
+            let link = if access == "authenticated" {
+                format!(" (link: si svm port url {svm} {number})")
+            } else {
+                String::new()
+            };
+            DetailPort {
+                port: number,
+                access,
+                address: text(port, "address"),
+                link,
+            }
+        })
+        .collect::<Vec<_>>();
+    let port_width = rows
+        .iter()
+        .map(|row| row.port.chars().count())
+        .max()
+        .unwrap_or(0);
+    let access_width = rows
+        .iter()
+        .map(|row| row.access.chars().count())
+        .max()
+        .unwrap_or(0);
+    let address_width = rows
+        .iter()
+        .map(|row| row.address.chars().count())
+        .max()
+        .unwrap_or(0);
+    rows.iter()
+        .map(|row| {
+            let line = format!(
+                "{}{}  {}{}  {}{}{}",
+                row.port,
+                " ".repeat(port_width.saturating_sub(row.port.chars().count())),
+                row.access,
+                " ".repeat(access_width.saturating_sub(row.access.chars().count())),
+                row.address,
+                " ".repeat(address_width.saturating_sub(row.address.chars().count())),
+                row.link
+            );
+            line.trim_end().to_owned()
+        })
+        .collect()
+}
+
+fn detail_permissions(record: &Value) -> Vec<String> {
+    let Some(rules) = record.get("permissions").and_then(Value::as_array) else {
+        return vec!["none".into()];
+    };
+    if rules.is_empty() {
+        return vec!["none".into()];
+    }
+    rules
+        .iter()
+        .map(|rule| {
+            let permissions = list_text(
+                rule.get("permissions")
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice),
+            );
+            let to = rule.get("to").and_then(Value::as_object).map_or_else(
+                || "any SVM".to_owned(),
+                |selector| {
+                    if selector.is_empty() {
+                        "any SVM".to_owned()
+                    } else {
+                        selector
+                            .iter()
+                            .map(|(key, value)| {
+                                format!(
+                                    "{key}={}",
+                                    value
+                                        .as_str()
+                                        .map_or_else(|| value.to_string(), str::to_owned)
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                },
+            );
+            format!("{permissions} → {to}")
+        })
+        .collect()
+}
+
+fn list_text(values: Option<&[Value]>) -> String {
+    let values = values.map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    if values.is_empty() {
+        "none".into()
+    } else {
+        values
+    }
+}
+
+fn detail_github(connection: &Connection, record: &Value, online: bool) -> Result<String> {
+    let Some(id) = record
+        .get("github")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+    else {
+        return Ok("none".into());
+    };
+    if !online {
+        return Ok(format!("github {id}"));
+    }
+    let account = crate::connections::github_account(connection, id)?;
+    Ok(format!("github {account} ({id})"))
+}
+
+fn detail_senders_text(inbox: &Value) -> String {
+    match inbox.get("allowed_senders") {
+        Some(Value::Array(senders)) if senders.is_empty() => "none".into(),
+        Some(Value::Array(senders)) => senders
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => "any".into(),
+    }
+}
+
+fn detail_telegram_text(inbox: &Value) -> &'static str {
+    if inbox
+        .get("telegram")
+        .and_then(|telegram| telegram.get("connected"))
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        "connected"
+    } else {
+        "not connected"
     }
 }

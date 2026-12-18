@@ -1,5 +1,6 @@
 from .cli_surface import CliSurfaceMixin
 from .svm_lifecycle import SvmLifecycleMixin
+from .svm_get import SvmGetMixin
 from .ports_forward import PortsForwardMixin
 from .snapshots import SnapshotsMixin
 from .schedules import SchedulesMixin
@@ -21,6 +22,7 @@ from .fixture import RuntimeFixture
 class Runtime(
     CliSurfaceMixin,
     SvmLifecycleMixin,
+    SvmGetMixin,
     PortsForwardMixin,
     SnapshotsMixin,
     SchedulesMixin,

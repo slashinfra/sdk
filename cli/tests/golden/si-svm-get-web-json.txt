@@ -1,0 +1,5 @@
+$ SI_TEST_NOW_MS=1797609731000 si svm get web --json
+exit 0
+--- stdout
+{"compute_mode":"shared","concurrency":64,"cpu_millis":2000,"created_ms":0,"disk_mib":51200,"egress":{"allowed_domains":[],"filtering":false},"env":{},"expires_at":1797760800000,"generation":1,"github":null,"guest_vcpus":2,"host":"web-rg3x.slashinfra.dev","id":"0123456789","image":"default","inbox":{"address":"web-rg3x@slashinfra.dev","allowed_senders":null,"enabled":true,"new":2,"telegram":{"allowed_users":[],"bot_username":null,"connected":false,"pair_code":null,"pair_expires_ms":null},"wake":true,"webhook_url":null},"labels":{"app":"web","tier":"api"},"memory_mib":4096,"name":"web","permissions":[{"permissions":["svms:read","svms:exec"],"to":{"role":"worker"}}],"ports":[{"access":"public","address":"https://3000-web-rg3x.slashinfra.dev","port":3000},{"access":"authenticated","address":"https://8080-web-rg3x.slashinfra.dev","port":8080}],"project":"proj_8m2k4q7x1z","readiness":null,"region":"eu","secret_injections":[],"sleep":{"after_s":3600,"mode":"timer"},"state":"running","state_changed_ms":0,"toolsets":["node","python"],"url":"https://web-rg3x.slashinfra.dev/bin/bash"}
+--- stderr

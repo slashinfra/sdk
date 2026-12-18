@@ -892,6 +892,15 @@ fn workload_credential(api_base: &str) -> Result<String> {
 
 /// The cache credential of this process without making an auth request, or None when there is no credential.
 pub(super) fn credential_for(api_base: &str) -> Result<Option<String>> {
+    Ok(credential_source_for(api_base)?.map(|(credential, _)| credential))
+}
+
+/// Whether this process would authenticate as the SVM's workload identity.
+pub(super) fn inside_svm(api_base: &str) -> Result<bool> {
+    Ok(credential_source_for(api_base)?.is_some_and(|(_, workload)| workload))
+}
+
+fn credential_source_for(api_base: &str) -> Result<Option<(String, bool)>> {
     let environment = environment()?;
     if let Some(key) = environment
         .si_api_key
@@ -899,16 +908,16 @@ pub(super) fn credential_for(api_base: &str) -> Result<Option<String>> {
         .filter(|value| !value.is_empty())
     {
         let (client_id, _) = parse_key(key)?;
-        return Ok(Some(format!("key:{}", key_cache_key(&client_id))));
+        return Ok(Some((format!("key:{}", key_cache_key(&client_id)), false)));
     }
     if let Some(credentials) = read_credentials()?
         && let Some(login_id) = login_id_for(&credentials, api_base)
     {
-        return Ok(Some(format!("login:{login_id}")));
+        return Ok(Some((format!("login:{login_id}"), false)));
     }
     let identity_path = identity_program_path()?;
     if identity_path.exists() {
-        return Ok(Some(workload_credential(api_base)?));
+        return Ok(Some((workload_credential(api_base)?, true)));
     }
     Ok(None)
 }

@@ -3,7 +3,7 @@ import os
 import pathlib
 import shlex
 
-from .fixture import svm_rows
+from .fixture import svm_detail, svm_rows
 
 GOLDEN_DIR = pathlib.Path(__file__).resolve().parents[1] / 'golden'
 
@@ -30,9 +30,22 @@ class GoldenMixin:
         update = os.environ.get('SI_GOLDEN_UPDATE') == '1'
         files = sorted(GOLDEN_DIR.glob('*.txt'))
         self.assertTrue(files, 'no golden files')
+        identity = pathlib.Path(self.home.name) / 'si-identity'
+        identity.write_text('#!/bin/sh\n[ "$1" = "--audience" ] || exit 1\necho fixture-assertion\n')
+        identity.chmod(0o755)
+        self.golden_case = None
         def route(method, path, body):
             if path.startswith('/svms?'):
                 return 200, {}, {'svms': svm_rows(), 'next_cursor': None}
+            if method == 'GET' and path in ('/svms/web', '/svms/self'):
+                if self.golden_case == 'email-off':
+                    detail = svm_detail()
+                    detail['inbox'] = {**detail['inbox'], 'enabled': False}
+                    return 200, {}, detail
+                if self.golden_case == 'empty':
+                    return 200, {}, svm_detail(name=None, region=None, ports=[], permissions=[],
+                                               toolsets=[], labels={}, github=None)
+                return 200, {}, svm_detail()
             if method == 'PUT' and path.startswith('/svms/'):
                 return 200, {}, {'id': '0123456789', 'name': 'web', 'state': 'running', 'created_ms': 0}
             if method == 'GET' and path.startswith('/svms/'):
@@ -46,7 +59,8 @@ class GoldenMixin:
                 overrides = {}
                 while words and '=' in words[0] and words[0].split('=', 1)[0].replace('_', '').isalnum() and words[0][0].isupper():
                     key, value = words.pop(0).split('=', 1)
-                    overrides[key] = value
+                    overrides[key] = value.replace('@HOME@', self.home.name)
+                self.golden_case = overrides.get('SI_TEST_GOLDEN_CASE')
                 self.assertEqual(words.pop(0), 'si')
                 if update:
                     result = self.run_cli(*words, code=None, piped=True, environment=overrides)

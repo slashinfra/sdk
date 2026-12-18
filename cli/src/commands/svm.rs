@@ -87,6 +87,15 @@ pub(crate) enum SvmCommand {
         #[arg(long, value_name = "KEY=VALUE")]
         label: Vec<String>,
     },
+    /// Print everything about one SVM: address, state, email, ports and permissions (inside an SVM: this SVM)
+    #[command(
+        after_help = "Examples:\n  si svm get web\n  si svm get            # inside an SVM: this SVM\n  si svm get web --json | jq -r .inbox.address"
+    )]
+    Get {
+        /// The SVM to show; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+    },
     /// Set, print or clear the SVM that si svm commands use when they name none
     Default {
         /// The SVM to make the default; without it, the current default or a picker.

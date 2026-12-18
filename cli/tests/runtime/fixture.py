@@ -44,6 +44,38 @@ def svm_rows():
          'state': 'stopped', 'created_ms': 0},
     ]
 
+def svm_detail(**overrides):
+    record = {
+        'id': ID, 'name': 'web', 'state': 'running',
+        'host': 'web-rg3x.slashinfra.dev',
+        'url': 'https://web-rg3x.slashinfra.dev/bin/bash',
+        'project': 'proj_8m2k4q7x1z', 'region': 'eu',
+        'compute_mode': 'shared', 'memory_mib': 4096, 'cpu_millis': 2000,
+        'guest_vcpus': 2, 'disk_mib': 51200,
+        'created_ms': 0, 'state_changed_ms': 0, 'generation': 1,
+        'image': 'default', 'expires_at': 1797760800000,
+        'env': {}, 'egress': {'filtering': False, 'allowed_domains': []},
+        'secret_injections': [], 'readiness': None, 'concurrency': 64,
+        'inbox': {
+            'address': 'web-rg3x@slashinfra.dev', 'enabled': True,
+            'allowed_senders': None, 'wake': True, 'webhook_url': None,
+            'telegram': {'connected': False, 'bot_username': None, 'allowed_users': [],
+                         'pair_code': None, 'pair_expires_ms': None},
+            'new': 2,
+        },
+        'ports': [
+            {'port': 3000, 'access': 'public', 'address': 'https://3000-web-rg3x.slashinfra.dev'},
+            {'port': 8080, 'access': 'authenticated', 'address': 'https://8080-web-rg3x.slashinfra.dev'},
+        ],
+        'permissions': [{'permissions': ['svms:read', 'svms:exec'], 'to': {'role': 'worker'}}],
+        'sleep': {'mode': 'timer', 'after_s': 3600},
+        'toolsets': ['node', 'python'],
+        'github': None,
+        'labels': {'app': 'web', 'tier': 'api'},
+    }
+    record.update(overrides)
+    return record
+
 # The messages of the codes that these fixtures answer: the CLI prints the catalog message and the code.
 ERROR_MESSAGES = {
     'cli_outdated': 'si 0.1.0 is older than the minimum 0.9.0; run si update',

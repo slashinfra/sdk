@@ -1,0 +1,23 @@
+$ SI_TEST_NOW_MS=1797609731000 si svm get web
+exit 0
+--- stdout
+name         web
+id           0123456789
+state        running
+host         web-rg3x.slashinfra.dev
+url          https://web-rg3x.slashinfra.dev/bin/bash
+project      proj_8m2k4q7x1z
+region       eu
+size         4 GiB RAM, 2 vCPU, 50 GiB disk, shared
+email        web-rg3x@slashinfra.dev (on, senders: any, 2 new)
+telegram     not connected
+ports        3000  public         https://3000-web-rg3x.slashinfra.dev
+             8080  authenticated  https://8080-web-rg3x.slashinfra.dev (link: si svm port url web 8080)
+permissions  svms:read, svms:exec → role=worker
+sleep        timer 1h
+toolsets     node, python
+github       none
+labels       app=web, tier=api
+expires      2026-12-20T10:00:00Z
+checked      2026-12-18T16:02:11Z (live)
+--- stderr

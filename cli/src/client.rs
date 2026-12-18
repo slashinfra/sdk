@@ -201,6 +201,39 @@ impl Connection {
         }
     }
 
+    /// The SVM reference of an inbox or detail command: the named SVM, the saved default, or this SVM inside one.
+    pub(super) fn target_reference(&self, svm: Option<&str>) -> Result<String> {
+        if let Some(svm) = svm {
+            check_svm_reference(svm)?;
+            crate::set_svm_reference(svm);
+            return Ok(svm.into());
+        }
+        if !self.default_svm.is_empty() {
+            check_svm_reference(&self.default_svm)?;
+            crate::set_svm_reference(&self.default_svm);
+            return Ok(self.default_svm.clone());
+        }
+        if self.inside_svm()? {
+            crate::set_svm_reference("self");
+            return Ok("self".into());
+        }
+        self.reference(None)
+    }
+
+    /// Whether the credential of this process is an SVM's workload identity.
+    pub(super) fn inside_svm(&self) -> Result<bool> {
+        crate::oauth::inside_svm(&self.api_base)
+    }
+
+    /// An SVM API path; `self` has no `project` query.
+    pub(super) fn svm_endpoint(&self, reference: &str, suffix: &str) -> String {
+        if reference == "self" {
+            format!("/svms/self{suffix}")
+        } else {
+            self.scoped(&format!("/svms/{}{suffix}", encode(reference)))
+        }
+    }
+
     pub(super) fn resolve(&self, svm: &str) -> Result<ResolvedSvm> {
         check_svm_reference(svm)?;
         crate::set_svm_reference(svm);

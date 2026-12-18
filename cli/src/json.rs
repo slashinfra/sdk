@@ -1,6 +1,6 @@
 //! `serde_json::Value` helpers: the fields of an API answer, the fields of a request body, and the result on standard output.
 
-use crate::Result;
+use crate::{Result, environment::environment};
 use serde_json::Value;
 use std::io::{self, Write};
 
@@ -35,11 +35,25 @@ pub(super) fn timestamp(milliseconds: i64) -> String {
 
 /// The current time in milliseconds since the Unix epoch.
 pub(super) fn now_ms() -> u64 {
+    if cfg!(debug_assertions)
+        && let Ok(environment) = environment()
+        && let Some(now) = environment.si_test_now_ms
+    {
+        return now;
+    }
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| {
             u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+/// A time in milliseconds as RFC 3339 UTC with whole seconds; `-` when the value is absent.
+pub(super) fn rfc3339_ms(milliseconds: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(milliseconds).map_or_else(
+        || "-".into(),
+        |date| date.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    )
 }
 
 /// The age of a time in milliseconds: whole minutes below an hour (at least one), else whole hours.
