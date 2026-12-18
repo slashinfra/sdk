@@ -70,12 +70,14 @@ class ErrorsMixin:
         refusal = b'This SVM does not exist. (svm_not_found)\n'
         self.server.route = lambda *args: (404, {'x-si-error': 'svm_not_found'}, refusal)
         refused = self.run_cli('exec', ID, '--', 'true', code=4)
-        self.assertIn(b'SVM ' + ID.encode() + b' not found; run si ls', refused.stderr)
+        self.assertIn(b'error: This SVM does not exist. (svm_not_found)\n'
+                      b'  fix: No SVM has the id "' + ID.encode() + b'" in this project.\n'
+                      b'  next: si ls\n', refused.stderr)
         failed = self.run_cli('--json', 'exec', ID, '--', 'true', code=4)
         self.assertEqual(json.loads(failed.stderr),
-                         {'error': 'SVM ' + ID + ' not found; run si ls', 'code': 'cli_error',
-                          'fix': 'retry; if it repeats, run si feedback "SVM ' + ID + ' not found; run si ls"',
-                          'docs': ERRORS_PAGE + 'cli_error'})
+                         {'error': 'This SVM does not exist.', 'code': 'svm_not_found',
+                          'fix': 'No SVM has the id "' + ID + '" in this project.', 'next': 'si ls',
+                          'docs': ERRORS_PAGE + 'svm_not_found'})
         # A path's 404 keeps the host's own code: only svm_not_found names the SVM.
         path_refusal = b'Nothing exists at this address. (not_found)\n'
         self.server.route = lambda *args: (404, {'x-si-error': 'not_found'}, path_refusal)
@@ -220,6 +222,78 @@ class ErrorsMixin:
                          r'  fix: retry in a few seconds\n'
                          r'  docs: https://slashinfra\.com/docs/reference/errors#upstream_error\n$')
 
+
+    def test_error_fixes_match_the_action(self):
+        # A missing project names the ref that was passed, or asks for --project when none was named.
+        self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
+        with self.subTest(project='named'):
+            body = json.loads(self.run_cli('--json', '--project', 'missing', 'ls', code=4).stderr)
+            self.assertEqual(body, {
+                'error': 'This project does not exist.', 'code': 'project_not_found',
+                'fix': 'The project "missing" is not in your organization.', 'next': 'si org project ls',
+                'docs': ERRORS_PAGE + 'project_not_found'})
+        with self.subTest(project='unnamed'):
+            body = json.loads(self.run_cli('--json', 'ls', code=4).stderr)
+            self.assertEqual(body['fix'], 'Name a project with --project.')
+            self.assertEqual(body['next'], 'si org project ls')
+        self.assertEqual(
+            self.run_cli('--project', 'missing', 'ls', code=4).stderr.decode(),
+            'error: This project does not exist. (project_not_found)\n'
+            '  fix: The project "missing" is not in your organization.\n'
+            '  next: si org project ls\n'
+            '  docs: https://slashinfra.com/docs/reference/errors#project_not_found\n')
+        # project_required keeps the API's fix, which names the projects, and adds the command that lists them.
+        self.server.route = lambda *args: (404, {}, {
+            'error': 'The key does not cover the default project.',
+            'code': 'project_required',
+            'fix': 'Name one of the projects of this key: alpha, beta.'})
+        body = json.loads(self.run_cli('--json', 'ls', code=4).stderr)
+        self.assertEqual(body, {
+            'error': 'The key does not cover the default project.', 'code': 'project_required',
+            'fix': 'Name one of the projects of this key: alpha, beta.', 'next': 'si org project ls',
+            'docs': ERRORS_PAGE + 'project_required'})
+        # svm_not_found names the reference, the project when named, and the list command.
+        self.server.route = lambda *args: (404, {}, error_body('svm_not_found'))
+        with self.subTest(svm='name-unnamed-project'):
+            self.server.requests.clear()
+            body = json.loads(self.run_cli('--json', 'exec', 'missing', '--', 'true', code=4).stderr)
+            self.assertEqual(body, {
+                'error': 'This SVM does not exist.', 'code': 'svm_not_found',
+                'fix': 'No SVM named "missing" in this project.', 'next': 'si ls',
+                'docs': ERRORS_PAGE + 'svm_not_found'})
+            self.assertTrue(self.server.requests)
+        with self.subTest(svm='name-named-project'):
+            body = json.loads(self.run_cli('--json', '--project', 'staging', 'exec', 'missing', '--', 'true', code=4).stderr)
+            self.assertEqual(body['fix'], 'No SVM named "missing" in project staging.')
+        with self.subTest(svm='host'):
+            body = json.loads(self.run_cli('--json', 'exec', 'devbox.slashinfra.dev', '--', 'true', code=4).stderr)
+            self.assertEqual(body['fix'], 'devbox.slashinfra.dev is not an SVM address; addresses are <name>-<tail>.slashinfra.dev.')
+            self.assertEqual(body['next'], 'si ls')
+        # A JSON blob or a value with whitespace is refused before any request, in reference and resolve.
+        for command in [('exec', '{"name":"web"}', '--', 'true'), ('use', '{"name":"web"}')]:
+            with self.subTest(json_ref=command):
+                self.server.requests.clear()
+                body = json.loads(self.run_cli('--json', *command, code=2).stderr)
+                self.assertEqual(body, {
+                    'error': 'This is not an SVM name, id or address.', 'code': 'invalid_svm_reference',
+                    'fix': 'This is JSON, not an SVM name; pass the name field.',
+                    'next': 'si create … --json | jq -r .name',
+                    'docs': ERRORS_PAGE + 'invalid_svm_reference'})
+                self.assertEqual(self.server.requests, [])
+        for command in [('exec', 'web ', '--', 'true'), ('use', 'web ')]:
+            with self.subTest(space_ref=command):
+                self.server.requests.clear()
+                body = json.loads(self.run_cli('--json', *command, code=2).stderr)
+                self.assertEqual(body['code'], 'invalid_svm_reference')
+                self.assertEqual(body['fix'], 'An SVM name has no spaces; pass the name, id or address.')
+                self.assertEqual(body['next'], 'si ls')
+                self.assertEqual(self.server.requests, [])
+        self.assertEqual(
+            self.run_cli('exec', '{"name":"web"}', '--', 'true', code=2).stderr.decode(),
+            'error: This is not an SVM name, id or address. (invalid_svm_reference)\n'
+            '  fix: This is JSON, not an SVM name; pass the name field.\n'
+            '  next: si create … --json | jq -r .name\n'
+            '  docs: https://slashinfra.com/docs/reference/errors#invalid_svm_reference\n')
 
     def test_rate_limit_and_unavailable_retries(self):
         posts = []

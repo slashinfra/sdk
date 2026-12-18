@@ -680,8 +680,13 @@ impl ApiError {
             if code == "cli_outdated" {
                 return Some("run `si update`".into());
             }
-            if (code.ends_with("_not_found") || limit_hint(code).is_some()) && !self.hint.is_empty()
+            if code.ends_with("_not_found")
+                && !matches!(code, "project_not_found" | "svm_not_found")
+                && !self.hint.is_empty()
             {
+                return Some(self.hint.clone());
+            }
+            if limit_hint(code).is_some() && !self.hint.is_empty() {
                 return Some(self.hint.clone());
             }
         }
@@ -949,11 +954,11 @@ pub(super) fn naming_svm(
     error
 }
 
-/// A 404 of an SVM host names the SVM that the connection resolved, not the internal body of the host.
-pub(super) fn svm_not_found(reference: &str) -> Box<dyn std::error::Error> {
+/// A 404 of an SVM host is the catalog refusal of the SVM that the connection resolved.
+pub(super) fn svm_not_found() -> Box<dyn std::error::Error> {
     Box::new(ApiError {
-        message: format!("SVM {reference} not found; run si ls"),
-        code: None,
+        message: "This SVM does not exist.".to_owned(),
+        code: Some("svm_not_found".to_owned()),
         field: None,
         toolset: None,
         svm: None,

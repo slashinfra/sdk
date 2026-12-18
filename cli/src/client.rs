@@ -56,6 +56,30 @@ pub(super) fn api_base() -> Result<String> {
     Ok(api_base_from(&config, environment))
 }
 
+fn check_svm_reference(reference: &str) -> Result<()> {
+    let json_like = reference.starts_with(['{', '[']);
+    if !json_like && !reference.chars().any(char::is_whitespace) {
+        return Ok(());
+    }
+    let (fix, next) = if json_like {
+        (
+            "This is JSON, not an SVM name; pass the name field.",
+            "si create … --json | jq -r .name",
+        )
+    } else {
+        (
+            "An SVM name has no spaces; pass the name, id or address.",
+            "si ls",
+        )
+    };
+    Err(crate::refusal(
+        "invalid_svm_reference",
+        "This is not an SVM name, id or address.",
+        fix,
+        Some(next.to_owned()),
+    ))
+}
+
 impl Connection {
     pub(super) fn api(project: Option<&str>) -> Result<Self> {
         let config = read_config()?;
@@ -136,20 +160,28 @@ impl Connection {
     /// The SVM reference the user named, the saved default, or the only SVM of the project.
     pub(super) fn reference(&self, svm: Option<&str>) -> Result<String> {
         if let Some(svm) = svm {
+            check_svm_reference(svm)?;
+            crate::set_svm_reference(svm);
             return Ok(svm.into());
         }
         if !self.default_svm.is_empty() {
+            check_svm_reference(&self.default_svm)?;
+            crate::set_svm_reference(&self.default_svm);
             return Ok(self.default_svm.clone());
         }
         let rows = svm_rows(self, &[])?;
-        match rows.as_slice() {
-            [] => Err(usage_with_fix("no SVM yet; run si create", "run si create")),
-            [row] => svm_id(row),
-            _ => Err(usage_with_fix(
-                "several SVMs; name one or run si use",
-                "run si use <svm>",
-            )),
-        }
+        let reference = match rows.as_slice() {
+            [] => return Err(usage_with_fix("no SVM yet; run si create", "run si create")),
+            [row] => svm_id(row)?,
+            _ => {
+                return Err(usage_with_fix(
+                    "several SVMs; name one or run si use",
+                    "run si use <svm>",
+                ));
+            }
+        };
+        crate::set_svm_reference(&reference);
+        Ok(reference)
     }
 
     /// An API path with the project of the command as its `project` query, when one is set.
@@ -165,6 +197,8 @@ impl Connection {
     }
 
     pub(super) fn resolve(&self, svm: &str) -> Result<ResolvedSvm> {
+        check_svm_reference(svm)?;
+        crate::set_svm_reference(svm);
         let started = timing::started();
         let result = self.resolve_id(svm);
         let (resolved, looked_up) = match result {
@@ -315,10 +349,16 @@ impl Connection {
 
     fn saved_host_template(&self) -> Result<Option<String>> {
         let credential = crate::oauth::credential_for(&self.api_base)?;
-        match credential.as_deref() {
-            Some(credential) => crate::state::host_template(&self.api_base, credential),
-            None => Ok(None),
+        let template = match credential.as_deref() {
+            Some(credential) => crate::state::host_template(&self.api_base, credential)?,
+            None => None,
+        };
+        if let Some(template) = &template
+            && let Some((_, suffix)) = template.split_once("{id}")
+        {
+            crate::set_host_suffix(suffix);
         }
+        Ok(template)
     }
 
     fn typed_host_match(&self, host: &str) -> Result<Option<(String, String)>> {
@@ -495,7 +535,7 @@ impl Connection {
             return Ok(response);
         }
         if !retryable {
-            return Err(crate::auth::svm_not_found(&self.svm));
+            return Err(crate::auth::svm_not_found());
         }
         let credential = crate::oauth::credential_for(&self.api_base)?;
         if let Some(credential) = credential.as_deref() {
@@ -510,7 +550,7 @@ impl Connection {
         self.target.replace(Some(fresh.clone()));
         let response = self.send_request(&fresh, &method, path, &body, accept_json)?;
         if is_svm_not_found(&response) {
-            return Err(crate::auth::svm_not_found(&self.svm));
+            return Err(crate::auth::svm_not_found());
         }
         Ok(response)
     }
@@ -612,7 +652,7 @@ impl Connection {
     /// A response of the SVM host: the gate's `svm_not_found` names the SVM that the connection resolved; every other 404 is the path's.
     pub(super) fn checked_response(&self, response: Response, hint: &str) -> Result<Response> {
         if !self.svm.is_empty() && is_svm_not_found(&response) {
-            return Err(crate::auth::svm_not_found(&self.svm));
+            return Err(crate::auth::svm_not_found());
         }
         crate::auth::checked(response, hint)
             .map_err(|error| crate::auth::naming_svm(error, self.named_svm.as_deref()))
@@ -798,7 +838,7 @@ fn svm_id_of_host(svm: &str) -> Option<&str> {
     (is_svm_id(id) && (rest.is_empty() || rest.starts_with('-'))).then_some(id)
 }
 
-fn is_svm_id(value: &str) -> bool {
+pub(super) fn is_svm_id(value: &str) -> bool {
     value.len() == 10
         && value
             .bytes()

@@ -308,7 +308,10 @@ class ExecFilesMixin:
                 return 200,{'X-Timeout':'1'},b''
             return 404, {'x-si-error': 'svm_not_found'}, b'This SVM does not exist. (svm_not_found)\n'
         self.server.route=route
-        self.assertIn(b'error: SVM ' + ID.encode() + b' not found; run si ls', self.run_cli('job','logs',ID,'12','--follow',code=4).stderr)
+        self.assertIn(b'error: This SVM does not exist. (svm_not_found)\n'
+                      b'  fix: No SVM has the id "' + ID.encode() + b'" in this project.\n'
+                      b'  next: si ls\n',
+                      self.run_cli('job','logs',ID,'12','--follow',code=4).stderr)
 
     def test_followed_log_flushes_partial_output_before_job_end(self):
         output_seen=threading.Event()

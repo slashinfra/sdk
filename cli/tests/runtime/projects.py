@@ -3,6 +3,7 @@ import pathlib
 import urllib
 
 from .fixture import (
+    ERRORS_PAGE,
     ID,
     api_error,
     error_body,
@@ -129,7 +130,11 @@ class ProjectsMixin:
         # An unknown project is the API's 404 with its code.
         self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
         error = self.run_cli('--project', 'missing', 'ls', code=4).stderr
-        self.assertEqual(error, api_error('project_not_found', fix='run si login'))
+        self.assertEqual(error,
+                         b'error: This project does not exist. (project_not_found)\n'
+                         b'  fix: The project "missing" is not in your organization.\n'
+                         b'  next: si org project ls\n'
+                         b'  docs: ' + (ERRORS_PAGE + 'project_not_found').encode() + b'\n')
 
     def test_project_rules(self):
         rules = [{'from': {'role': 'orchestrator'}, 'to': {'role': 'worker'}, 'role': 'member'}]

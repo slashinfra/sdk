@@ -2,6 +2,7 @@ import json
 import urllib
 
 from .fixture import (
+    ERRORS_PAGE,
     ID,
     WSPROXY_PORT,
     api_error,
@@ -234,7 +235,10 @@ class ResourcesMixin:
         self.assertIn(b'error: Nothing exists at this address. (not_found)', self.run_cli('org', 'db', 'get', 'missing', code=4).stderr)
         self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
         self.assertEqual(self.run_cli('--project', 'missing', 'org', 'db', 'ls', code=4).stderr,
-                         api_error('project_not_found', fix='run si login'))
+                         b'error: This project does not exist. (project_not_found)\n'
+                         b'  fix: The project "missing" is not in your organization.\n'
+                         b'  next: si org project ls\n'
+                         b'  docs: ' + (ERRORS_PAGE + 'project_not_found').encode() + b'\n')
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
         self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'db', 'create', 'app', code=3).stderr)

@@ -58,6 +58,9 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 thread_local! {
     static COMMAND_PATH: RefCell<String> = const { RefCell::new(String::new()) };
+    static PROJECT_REF: RefCell<String> = const { RefCell::new(String::new()) };
+    static SVM_REFERENCE: RefCell<String> = const { RefCell::new(String::new()) };
+    static HOST_SUFFIX: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 fn set_command_path(path: &str) {
@@ -66,6 +69,57 @@ fn set_command_path(path: &str) {
 
 fn current_command_path() -> String {
     COMMAND_PATH.with(|slot| slot.borrow().clone())
+}
+
+fn set_project_reference(project: Option<&str>) {
+    PROJECT_REF.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        slot.clear();
+        if let Some(project) = project {
+            slot.push_str(project);
+        }
+    });
+}
+
+fn set_svm_reference(reference: &str) {
+    SVM_REFERENCE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        slot.clear();
+        slot.push_str(reference);
+    });
+}
+
+fn set_host_suffix(suffix: &str) {
+    HOST_SUFFIX.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        slot.clear();
+        slot.push_str(suffix);
+    });
+}
+
+fn current_project_reference() -> Option<String> {
+    PROJECT_REF.with(|slot| {
+        let value = slot.borrow();
+        (!value.is_empty()).then(|| value.clone())
+    })
+}
+
+fn current_svm_reference() -> Option<String> {
+    SVM_REFERENCE.with(|slot| {
+        let value = slot.borrow();
+        (!value.is_empty()).then(|| value.clone())
+    })
+}
+
+fn current_host_suffix() -> String {
+    HOST_SUFFIX.with(|slot| {
+        let value = slot.borrow();
+        if value.is_empty() {
+            format!(".{}", guest::HOST_ZONE)
+        } else {
+            value.clone()
+        }
+    })
 }
 
 /// Commands whose standard output is a program, a log or an attached terminal, never a result.
@@ -309,6 +363,32 @@ fn command_docs() -> String {
     }
 }
 
+fn project_not_found_fix() -> String {
+    match current_project_reference() {
+        Some(project) => format!("The project \"{project}\" is not in your organization."),
+        None => "Name a project with --project.".to_owned(),
+    }
+}
+
+fn svm_not_found_fix(api: &auth::ApiError) -> String {
+    let Some(reference) = current_svm_reference() else {
+        return api.report_fix();
+    };
+    if reference.contains('.') {
+        let suffix = current_host_suffix();
+        return format!("{reference} is not an SVM address; addresses are <name>-<tail>{suffix}.");
+    }
+    let project = match current_project_reference() {
+        Some(project) => format!("in project {project}"),
+        None => "in this project".to_owned(),
+    };
+    if client::is_svm_id(&reference) {
+        format!("No SVM has the id \"{reference}\" {project}.")
+    } else {
+        format!("No SVM named \"{reference}\" {project}.")
+    }
+}
+
 fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
     if let Some(api) = error.downcast_ref::<auth::ApiError>() {
         if api.code().is_none()
@@ -318,12 +398,21 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
             return upstream_report(status.as_u16());
         }
         if let Some(code) = api.code() {
+            let (fix, next) = match code {
+                "project_not_found" => (
+                    project_not_found_fix(),
+                    Some("si org project ls".to_owned()),
+                ),
+                "svm_not_found" => (svm_not_found_fix(api), Some("si ls".to_owned())),
+                "project_required" => (api.report_fix(), Some("si org project ls".to_owned())),
+                _ => (api.report_fix(), None),
+            };
             return Report {
                 error: api.message().to_owned(),
                 code: code.to_owned(),
-                fix: api.report_fix(),
+                fix,
                 docs: api.report_docs(),
-                next: None,
+                next,
                 field: api.field().map(str::to_owned),
                 usage: None,
             };
@@ -486,6 +575,7 @@ fn run() -> u8 {
     };
     let command = command_path(&matches);
     set_command_path(&command);
+    set_project_reference(arguments.project.as_deref());
     // A pipe is a program or a script: JSON is the stable answer there unless the command writes a stream. The auth commands print
     // their own text unless `--json` is given, so a captured `si login` stays in agent mode and prints the handoff to stderr.
     let explicit_text = matches!(

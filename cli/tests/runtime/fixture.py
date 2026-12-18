@@ -499,3 +499,6 @@ class RuntimeFixture(unittest.TestCase):
 
     def shell_terminal_args(self, server, command):
         return [args for _,_,args,_ in server.requests if args[:1] == [command]]
+
+# --- W2 ---
+ERROR_MESSAGES["svm_not_found"] = "This SVM does not exist."
