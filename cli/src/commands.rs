@@ -66,7 +66,7 @@ pub(crate) enum Command {
         )]
         project: Option<String>,
     },
-    #[command(about = "Create an SVM; print its name at a terminal, and its record when piped.")]
+    /// Create an SVM; print its name at a terminal, and its record when piped.
     Create {
         /// The SVM's name, unique in its project; its address is the name plus a random ending, such as web-k4m2.slashinfra.dev.
         #[arg(long)]
@@ -190,14 +190,12 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Agent,
     },
-    #[command(
-        about = "List, open, close and forward the ports of an SVM, and print links to them."
-    )]
+    /// List, open, close and forward the ports of an SVM, and print links to them.
     Port {
         #[command(subcommand)]
         command: Port,
     },
-    #[command(about = "Set up SSH access to SVMs.")]
+    /// Set up SSH access to SVMs.
     Ssh {
         #[command(subcommand)]
         command: SshCommand,

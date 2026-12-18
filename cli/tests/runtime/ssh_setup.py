@@ -7,6 +7,8 @@ from .fixture import BINARY
 
 class SshSetupMixin:
     def test_ssh_setup(self):
+        self.assertIn('Remove the block that si ssh setup added',
+                      self.run_cli('ssh', 'setup', '--help').stdout.decode())
         home = pathlib.Path(self.home.name)
         self.environment['HOME'] = str(home)
         ssh_dir = home/'.ssh'

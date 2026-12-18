@@ -156,7 +156,7 @@ class SvmLifecycleMixin:
         self.assertEqual(removed.stderr, b'deleted SVM "k4m2p9q4ra" and its disk\n')
 
     def test_create_help_and_rm_answer(self):
-        self.assertIn('Create an SVM; print its name at a terminal, and its record when piped.',
+        self.assertIn('Create an SVM; print its name at a terminal, and its record when piped\n',
                       self.run_cli('create', '--help').stdout.decode())
         record = {'id': ID, 'name': 'web', 'host': 'quiet-otter-k4m2.slashinfra.dev', 'state': 'running', 'created_ms': 0}
         self.server.route = lambda method, path, body: (200, {}, record) if method == 'GET' else (204, {}, b'')
