@@ -1,5 +1,12 @@
 # CLI changelog
 
+## [0.10.1](https://github.com/slashinfra/sdk/compare/cli-v0.10.0...cli-v0.10.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **cli:** keep the ssh ProxyCommand of si 0.9 working ([fae3121](https://github.com/slashinfra/sdk/commit/fae31212fb61896b11e19cfe46ae50228f0d71df))
+
 ## [0.10.0](https://github.com/slashinfra/sdk/compare/cli-v0.9.1...cli-v0.10.0) (2026-12-18)
 
 
