@@ -22,7 +22,7 @@
             "type": "object"
           },
           "permissions": {
-            "description": "The permissions that the rule grants, 1 to 24 from the list; stored deduplicated and in canonical order.",
+            "description": "The permissions that the rule grants, 1 to 26 from the list; stored deduplicated and in canonical order.",
             "examples": [
               [
                 "svms:read",
@@ -37,6 +37,8 @@
                 "svms:exec",
                 "svms:delete",
                 "messages:send",
+                "messages:read",
+                "messages:write",
                 "snapshots:read",
                 "snapshots:write",
                 "secrets:read",
@@ -62,7 +64,7 @@
               ],
               "type": "string"
             },
-            "maxItems": 24,
+            "maxItems": 26,
             "minItems": 1,
             "type": "array"
           },
@@ -2075,9 +2077,9 @@
       "Inbox": {
         "properties": {
           "address": {
-            "description": "The address of the inbox: `<SVM id>@<SVM domain>`; a `+tag` after the id is accepted and stored with the message.",
+            "description": "The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
             "examples": [
-              "6f1c0f0e8a@slashinfra.dev"
+              "web-k4m2@slashinfra.dev"
             ],
             "type": "string"
           },
@@ -2142,9 +2144,9 @@
       "InboxIssued": {
         "properties": {
           "address": {
-            "description": "The address of the inbox: `<SVM id>@<SVM domain>`; a `+tag` after the id is accepted and stored with the message.",
+            "description": "The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
             "examples": [
-              "6f1c0f0e8a@slashinfra.dev"
+              "web-k4m2@slashinfra.dev"
             ],
             "type": "string"
           },
@@ -5888,6 +5890,619 @@
         ],
         "type": "object"
       },
+      "SvmDetail": {
+        "properties": {
+          "compute_mode": {
+            "enum": [
+              "shared",
+              "dedicated"
+            ],
+            "type": "string"
+          },
+          "concurrency": {
+            "description": "The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
+            "examples": [
+              64
+            ],
+            "type": "number"
+          },
+          "cpu_millis": {
+            "description": "The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.",
+            "examples": [
+              1000
+            ],
+            "type": "integer"
+          },
+          "created_ms": {
+            "description": "The creation time in milliseconds since the Unix epoch.",
+            "examples": [
+              1767225600000
+            ],
+            "type": "integer"
+          },
+          "disk_mib": {
+            "description": "The sparse virtual disk of every SVM, in MiB: a capacity limit, not purchased storage.",
+            "examples": [
+              51200
+            ],
+            "type": "integer"
+          },
+          "egress": {
+            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations.",
+            "properties": {
+              "allowed_domains": {
+                "items": {
+                  "description": "An exact hostname, or `*.domain` for its subdomains only.",
+                  "examples": [
+                    "api.example.com"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "filtering": {
+                "description": "Whether domain filtering is on.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "filtering",
+              "allowed_domains"
+            ],
+            "type": "object"
+          },
+          "env": {
+            "description": "The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            "examples": [
+              {
+                "DEBUG": "1"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "The value of the variable, which may not hold a NUL byte.",
+                "examples": [
+                  "1"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expires_at": {
+            "description": "When the minute cron deletes the SVM, in milliseconds since the Unix epoch.",
+            "examples": [
+              1767484800000
+            ],
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "generation": {
+            "description": "The version of the intent of the SVM: each lifecycle or configuration change increments it, a node report such as falling asleep does not; send it as `If-Match` to make a change conditional.",
+            "examples": [
+              1
+            ],
+            "type": "integer"
+          },
+          "github": {
+            "description": "The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            "examples": [
+              "conn_6f1c0f0e8a"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guest_vcpus": {
+            "description": "The virtual CPUs that the guest boots with: `ceil(cpu_millis / 1000)`, which is the base CPU allocation of its size. It is topology, reserved because CPU count cannot change live.",
+            "examples": [
+              1
+            ],
+            "type": "integer"
+          },
+          "host": {
+            "description": "The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
+            "examples": [
+              "quiet-otter-k4m2.slashinfra.dev"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "description": "The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
+            "enum": [
+              "default",
+              "postgres"
+            ],
+            "examples": [
+              "default"
+            ],
+            "type": "string"
+          },
+          "inbox": {
+            "description": "The inbox of one SVM, with its count of new messages.",
+            "properties": {
+              "address": {
+                "description": "The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
+                "examples": [
+                  "web-k4m2@slashinfra.dev"
+                ],
+                "type": "string"
+              },
+              "allowed_senders": {
+                "description": "The sender rule: `null` accepts every sender, `[]` accepts none, and a list accepts exactly those SMTP envelope addresses, trimmed and lowercased, with no domain wildcards.",
+                "examples": [
+                  [
+                    "ada@example.com"
+                  ]
+                ],
+                "items": {
+                  "description": "One exact SMTP envelope sender address, lowercased on save.",
+                  "examples": [
+                    "ada@example.com"
+                  ],
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "enabled": {
+                "description": "Whether the inbox accepts mail; an inbox that is off rejects mail at SMTP and wakes nothing.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
+              "new": {
+                "description": "The count of messages that are not acknowledged.",
+                "examples": [
+                  2
+                ],
+                "type": "integer"
+              },
+              "telegram": {
+                "$ref": "#/components/schemas/TelegramStatus",
+                "description": "The Telegram bot of an SVM; its token lives in the vault and is never part of an answer."
+              },
+              "wake": {
+                "description": "Whether a new message wakes the SVM: on by default, and the message waits in the mailbox while it sleeps.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
+              "webhook_url": {
+                "description": "The HTTPS URL that receives a signed POST per message.",
+                "examples": [
+                  "https://example.com/slashinfra"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "wake",
+              "address",
+              "allowed_senders",
+              "webhook_url",
+              "telegram",
+              "new"
+            ],
+            "type": "object"
+          },
+          "labels": {
+            "description": "String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            "examples": [
+              {
+                "app": "web",
+                "tier": "api"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "A label value: any text of at most 128 UTF-8 bytes.",
+                "examples": [
+                  "web"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "memory_mib": {
+            "description": "The RAM of the SVM in MiB, fixed at creation: 2048, 4096, 8192 or 16384 (4096 or more in the dedicated compute mode), and the CPU follows at 1 vCPU per 2 GiB.",
+            "enum": [
+              512,
+              1024,
+              1536,
+              2048,
+              2560,
+              3072,
+              3584,
+              4096,
+              4608,
+              5120,
+              5632,
+              6144,
+              6656,
+              7168,
+              7680,
+              8192,
+              8704,
+              9216,
+              9728,
+              10240,
+              10752,
+              11264,
+              11776,
+              12288,
+              12800,
+              13312,
+              13824,
+              14336,
+              14848,
+              15360,
+              15872,
+              16384
+            ],
+            "examples": [
+              2048
+            ],
+            "type": "integer"
+          },
+          "name": {
+            "description": "The SVM's name, unique in its project; generated as two words when none is given.",
+            "examples": [
+              "build-1"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permissions": {
+            "description": "The access rules of the project that apply to this SVM's own identity: what it may call with its workload token, on the SVMs that `to` selects. Empty when no rule names it.",
+            "items": {
+              "properties": {
+                "permissions": {
+                  "description": "The permissions that the rule grants, in canonical order.",
+                  "items": {
+                    "description": "One named permission of the API.",
+                    "enum": [
+                      "svms:read",
+                      "svms:write",
+                      "svms:exec",
+                      "svms:delete",
+                      "messages:send",
+                      "messages:read",
+                      "messages:write",
+                      "snapshots:read",
+                      "snapshots:write",
+                      "secrets:read",
+                      "secrets:write",
+                      "profiles:read",
+                      "profiles:write",
+                      "schedules:read",
+                      "schedules:write",
+                      "databases:read",
+                      "databases:write",
+                      "projects:read",
+                      "projects:write",
+                      "access_rules:write",
+                      "keys:write",
+                      "ssh_keys:write",
+                      "connections:write",
+                      "usage:read",
+                      "audit:read",
+                      "infrastructure:write"
+                    ],
+                    "examples": [
+                      "svms:read"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 26,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "to": {
+                  "description": "A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.",
+                  "examples": [
+                    {
+                      "role": "worker"
+                    }
+                  ],
+                  "patternProperties": {
+                    "^.*$": {
+                      "description": "A label value: any text of at most 128 UTF-8 bytes.",
+                      "examples": [
+                        "worker"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "required": [
+                "to",
+                "permissions"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "description": "The open ports of the SVM, lowest first.",
+            "items": {
+              "description": "One open port of the SVM and its plain address.",
+              "properties": {
+                "access": {
+                  "description": "`authenticated` accepts members and holders of the link; `public` accepts anyone.",
+                  "enum": [
+                    "authenticated",
+                    "public"
+                  ],
+                  "examples": [
+                    "authenticated"
+                  ],
+                  "type": "string"
+                },
+                "address": {
+                  "description": "The plain address of the port: `https://<port>-<host>`; an authenticated port also needs a link from `POST /svms/:ref/ports/:port/url`.",
+                  "examples": [
+                    "https://3000-web-k4m2.slashinfra.dev"
+                  ],
+                  "type": "string"
+                },
+                "port": {
+                  "description": "The port of the SVM, from 1 to 65535.",
+                  "examples": [
+                    3000
+                  ],
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "port",
+                "access",
+                "address"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "project": {
+            "description": "The id of the project of the SVM; a project name can repeat across projects of one organization, the id cannot.",
+            "examples": [
+              "proj_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "readiness": {
+            "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
+            "examples": [
+              {
+                "port": 5432,
+                "timeout_s": 30
+              }
+            ],
+            "properties": {
+              "path": {
+                "description": "An absolute HTTP path to request on the port, such as `/healthz`; the service is ready when the answer is a status below 500, and without it a port that accepts a connection is ready.",
+                "examples": [
+                  "/healthz"
+                ],
+                "type": "string"
+              },
+              "port": {
+                "description": "The port of the declared service: a whole number from 1 to 65535, probed on the loopback of the SVM after a wake.",
+                "examples": [
+                  5432
+                ],
+                "type": "number"
+              },
+              "timeout_s": {
+                "description": "The seconds after a wake that the service has to answer, a whole number from 1 to 120; past it the request answers 503 `not_ready`.",
+                "examples": [
+                  30
+                ],
+                "type": "number"
+              }
+            },
+            "required": [
+              "port",
+              "timeout_s"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "region": {
+            "description": "The region of the SVM.",
+            "examples": [
+              "eu"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret_injections": {
+            "description": "The HTTPS secret injections of a workload, in order; no two rules share a domain and header or a domain and placeholder.",
+            "items": {
+              "description": "One HTTPS injection rule holding a secret or connection reference, never the value.",
+              "properties": {
+                "domain": {
+                  "description": "The exact HTTPS destination hostname.",
+                  "examples": [
+                    "api.openai.com"
+                  ],
+                  "type": "string"
+                },
+                "header": {
+                  "description": "The lowercased request header to replace.",
+                  "examples": [
+                    "authorization"
+                  ],
+                  "type": "string"
+                },
+                "placeholder": {
+                  "description": "The request-target token to replace; a rule has a header or a placeholder.",
+                  "examples": [
+                    "__TELEGRAM_BOT_TOKEN__"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The reference of the rule: an organization secret id (`sec_…`) or a connection (`connection:<id>`).",
+                  "examples": [
+                    "sec_6f1c0f0e8a",
+                    "connection:conn_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                },
+                "value_format": {
+                  "description": "`raw`, or `basic_x_access_token` for the Basic credential that git uses.",
+                  "enum": [
+                    "raw",
+                    "basic_x_access_token"
+                  ],
+                  "examples": [
+                    "raw"
+                  ],
+                  "type": "string"
+                },
+                "value_prefix": {
+                  "description": "The text before a raw value; empty when there is none.",
+                  "examples": [
+                    "Bearer "
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "domain",
+                "secret_id",
+                "value_prefix",
+                "value_format"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "sleep": {
+            "$ref": "#/components/schemas/Sleep",
+            "description": "The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes."
+          },
+          "state": {
+            "description": "The reported runtime state: running, paused, stopped, or unknown when unavailable.",
+            "enum": [
+              "running",
+              "paused",
+              "stopped",
+              "unknown"
+            ],
+            "examples": [
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "state_changed_ms": {
+            "description": "The time that the API first saw the current runtime state, in milliseconds since the Unix epoch, or `null` when the state is unknown or was never recorded; it can lag the node report that changed the state.",
+            "examples": [
+              1767225600000
+            ],
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "toolsets": {
+            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            "examples": [
+              [
+                "node",
+                "browser"
+              ]
+            ],
+            "items": {
+              "description": "One toolset name, as `GET /toolsets` lists it.",
+              "enum": [
+                "node",
+                "python",
+                "go",
+                "rust",
+                "java",
+                "docker",
+                "browser",
+                "desktop",
+                "editors",
+                "agents"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "description": "The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
+            "examples": [
+              "https://quiet-otter-k4m2.slashinfra.dev/bin/bash"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "host",
+          "project",
+          "name",
+          "state",
+          "state_changed_ms",
+          "generation",
+          "labels",
+          "image",
+          "toolsets",
+          "url",
+          "region",
+          "compute_mode",
+          "memory_mib",
+          "cpu_millis",
+          "guest_vcpus",
+          "disk_mib",
+          "created_ms",
+          "expires_at",
+          "env",
+          "inbox",
+          "egress",
+          "secret_injections",
+          "github",
+          "sleep",
+          "readiness",
+          "concurrency",
+          "ports",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "SvmPage": {
         "properties": {
           "next_cursor": {
@@ -7222,6 +7837,8 @@
                     "svms:exec",
                     "svms:delete",
                     "messages:send",
+                    "messages:read",
+                    "messages:write",
                     "snapshots:read",
                     "snapshots:write",
                     "secrets:read",
@@ -7247,7 +7864,7 @@
                   ],
                   "type": "string"
                 },
-                "maxItems": 24,
+                "maxItems": 26,
                 "minItems": 1,
                 "type": "array"
               }
@@ -11300,7 +11917,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 24 permissions from the list; any other shape answers 400 `invalid_access_rules`.",
+        "description": "Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 26 permissions from the list; any other shape answers 400 `invalid_access_rules`.",
         "operationId": "projects.accessRules.set",
         "parameters": [
           {
@@ -13199,6 +13816,62 @@
         ]
       }
     },
+    "/svms/self": {
+      "get": {
+        "description": "Returns the SvmDetail record of the SVM whose identity token calls it; any other credential answers 403 `forbidden_permission`.",
+        "operationId": "self.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvmDetail",
+                  "description": "One SVM with its inbox, ports and the permissions of its own identity."
+                }
+              }
+            },
+            "description": "One SVM with its inbox, ports and the permissions of its own identity."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`svm_not_found`: This SVM does not exist."
+                }
+              }
+            },
+            "description": "`svm_not_found`: This SVM does not exist."
+          }
+        },
+        "summary": "Read the calling SVM",
+        "tags": [
+          "SVMs"
+        ]
+      }
+    },
     "/svms/self/messages": {
       "get": {
         "description": "Returns the messages of the calling SVM, oldest first: `all=false` lists only new messages and `all=true` also lists acknowledged ones, and `limit` is 1 to 200. The API host identifies the SVM from the identity token that its proxy adds.",
@@ -13855,12 +14528,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Svm",
-                  "description": "One SVM of the organization."
+                  "$ref": "#/components/schemas/SvmDetail",
+                  "description": "One SVM with its inbox, ports and the permissions of its own identity."
                 }
               }
             },
-            "description": "One SVM of the organization."
+            "description": "One SVM with its inbox, ports and the permissions of its own identity."
           },
           "401": {
             "content": {
@@ -14946,6 +15619,129 @@
       }
     },
     "/svms/{ref}/messages": {
+      "get": {
+        "description": "Returns the messages of an SVM, oldest first: `all=false` lists only new messages and `all=true` also lists acknowledged ones, and `limit` is 1 to 200. The API host identifies the SVM from the identity token that its proxy adds. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.",
+        "operationId": "svms.messages.list",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`false` lists only the new messages; `true` also lists acknowledged ones. It is `false` by default.",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "`false` lists only the new messages; `true` also lists acknowledged ones. It is `false` by default.",
+                  "examples": [
+                    false
+                  ],
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "`false` lists only the new messages; `true` also lists acknowledged ones. It is `false` by default.",
+              "examples": [
+                false
+              ],
+              "~elyTyp": 3
+            }
+          },
+          {
+            "description": "The messages of this page, 1 to 200; 50 by default.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "The messages of this page, 1 to 200; 50 by default.",
+              "examples": [
+                50
+              ],
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageList",
+                  "description": "The messages of one mailbox, oldest first."
+                }
+              }
+            },
+            "description": "The messages of one mailbox, oldest first."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          }
+        },
+        "summary": "List the mailbox of an SVM",
+        "tags": [
+          "Inbox"
+        ]
+      },
       "post": {
         "description": "Writes one `svm`-channel message into the mailbox of an SVM and answers its id: an SVM sender needs a `member` access rule for the target, and a key or member needs the `member` role. A message does not need the inbox switch, which governs email and Telegram only; an SVM sends at most 60 messages per minute.",
         "operationId": "svms.messages.send",
@@ -15084,6 +15880,548 @@
             "lang": "bash",
             "source": "curl -sS -X POST \"https://api.slashinfra.com/svms/build-1/messages?project=staging\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"text\":\"The nightly build is green.\"}'"
           }
+        ]
+      }
+    },
+    "/svms/{ref}/messages/{id}": {
+      "get": {
+        "description": "Returns the envelope of one message with each attachment as `index`, name, type and size; the bytes come from the attachment route. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.",
+        "operationId": "svms.messages.get",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The message id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The message id.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message",
+                  "description": "One message with its attachments by index; the bytes come from the attachment route."
+                }
+              }
+            },
+            "description": "One message with its attachments by index; the bytes come from the attachment route."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          }
+        },
+        "summary": "Read one message of an SVM",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/svms/{ref}/messages/{id}/ack": {
+      "post": {
+        "description": "Marks one message of an SVM as acknowledged, so `ls` without `--all` no longer lists it. A second call changes nothing. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.",
+        "operationId": "svms.messages.ack",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The message id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The message id.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The message is acknowledged; an acknowledged message stays acknowledged.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The message is acknowledged; an acknowledged message stays acknowledged."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          }
+        },
+        "summary": "Acknowledge a message",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/svms/{ref}/messages/{id}/attachments/{index}": {
+      "get": {
+        "description": "Returns the bytes of the attachment at `index`, with the media type that the message stored and a `content-disposition` file name. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.",
+        "operationId": "svms.messages.attachment",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The message id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The message id.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The zero-based index of the attachment.",
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "description": "The zero-based index of the attachment.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The bytes of the attachment, with its media type and a `content-disposition` file name.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The bytes of the attachment, with its media type and a `content-disposition` file name."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`message_not_found`: This message does not exist.\n`not_found`: Nothing exists at this address.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`message_not_found`: This message does not exist.\n`not_found`: Nothing exists at this address.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          }
+        },
+        "summary": "Download one attachment of a message",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/svms/{ref}/messages/{id}/raw": {
+      "get": {
+        "description": "Returns the stored raw object with its media type: `message/rfc822` or `application/json`. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.",
+        "operationId": "svms.messages.raw",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The message id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The message id.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The stored raw object: `message/rfc822` for email, `application/json` for Telegram and SVM messages.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The stored raw object: `message/rfc822` for email, `application/json` for Telegram and SVM messages."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          }
+        },
+        "summary": "Download the raw message of an SVM",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/svms/{ref}/messages/{id}/reply": {
+      "post": {
+        "description": "Sends one `sendMessage` to the Telegram chat that the message came from, with the bot token that the API keeps in the vault. A message of any other channel answers 400 `reply_unsupported`. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.",
+        "operationId": "svms.messages.reply",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The message id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The message id.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageReply",
+                "description": "The answer to one Telegram message."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageReply",
+                "description": "The answer to one Telegram message."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageReply",
+                "description": "The answer to one Telegram message."
+              }
+            }
+          },
+          "description": "The answer to one Telegram message.",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The reply is sent.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The reply is sent."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`reply_unsupported`: Only a Telegram message can be answered."
+                }
+              }
+            },
+            "description": "`reply_unsupported`: Only a Telegram message can be answered."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`message_not_found`: This message does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_connected`: No bot is connected."
+                }
+              }
+            },
+            "description": "`not_connected`: No bot is connected."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`telegram_unavailable`: Telegram did not answer."
+                }
+              }
+            },
+            "description": "`telegram_unavailable`: Telegram did not answer."
+          }
+        },
+        "summary": "Reply to a Telegram message",
+        "tags": [
+          "Inbox"
         ]
       }
     },

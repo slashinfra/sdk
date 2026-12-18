@@ -15,6 +15,8 @@ class Permission(StrEnum):
     svms_exec = "svms:exec"
     svms_delete = "svms:delete"
     messages_send = "messages:send"
+    messages_read = "messages:read"
+    messages_write = "messages:write"
     snapshots_read = "snapshots:read"
     snapshots_write = "snapshots:write"
     secrets_read = "secrets:read"
@@ -48,9 +50,9 @@ class AccessRule(BaseModel):
     permissions: Annotated[
         list[Permission],
         Field(
-            description="The permissions that the rule grants, 1 to 24 from the list; stored deduplicated and in canonical order.",
+            description="The permissions that the rule grants, 1 to 26 from the list; stored deduplicated and in canonical order.",
             examples=[["svms:read", "svms:write"]],
-            max_length=24,
+            max_length=26,
             min_length=1,
         ),
     ]
@@ -2332,6 +2334,106 @@ class SvmCreated(BaseModel):
     ]
 
 
+class Egress5(BaseModel):
+    allowed_domains: list[str]
+    filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
+
+
+class MemoryMib2(IntEnum):
+    integer_512 = 512
+    integer_1024 = 1024
+    integer_1536 = 1536
+    integer_2048 = 2048
+    integer_2560 = 2560
+    integer_3072 = 3072
+    integer_3584 = 3584
+    integer_4096 = 4096
+    integer_4608 = 4608
+    integer_5120 = 5120
+    integer_5632 = 5632
+    integer_6144 = 6144
+    integer_6656 = 6656
+    integer_7168 = 7168
+    integer_7680 = 7680
+    integer_8192 = 8192
+    integer_8704 = 8704
+    integer_9216 = 9216
+    integer_9728 = 9728
+    integer_10240 = 10240
+    integer_10752 = 10752
+    integer_11264 = 11264
+    integer_11776 = 11776
+    integer_12288 = 12288
+    integer_12800 = 12800
+    integer_13312 = 13312
+    integer_13824 = 13824
+    integer_14336 = 14336
+    integer_14848 = 14848
+    integer_15360 = 15360
+    integer_15872 = 15872
+    integer_16384 = 16384
+
+
+class Permission1(BaseModel):
+    permissions: Annotated[
+        list[Permission],
+        Field(description="The permissions that the rule grants, in canonical order.", max_length=26, min_length=1),
+    ]
+    to: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(
+            description="A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.",
+            examples=[{"role": "worker"}],
+        ),
+    ]
+
+
+class Port1(BaseModel):
+    access: Annotated[
+        Access2,
+        Field(
+            description="`authenticated` accepts members and holders of the link; `public` accepts anyone.",
+            examples=["authenticated"],
+        ),
+    ]
+    address: Annotated[
+        str,
+        Field(
+            description="The plain address of the port: `https://<port>-<host>`; an authenticated port also needs a link from `POST /svms/:ref/ports/:port/url`.",
+            examples=["https://3000-web-k4m2.slashinfra.dev"],
+        ),
+    ]
+    port: Annotated[int, Field(description="The port of the SVM, from 1 to 65535.", examples=[3000])]
+
+
+class SecretInjection6(BaseModel):
+    domain: Annotated[str, Field(description="The exact HTTPS destination hostname.", examples=["api.openai.com"])]
+    header: Annotated[
+        str | None, Field(description="The lowercased request header to replace.", examples=["authorization"])
+    ] = None
+    placeholder: Annotated[
+        str | None,
+        Field(
+            description="The request-target token to replace; a rule has a header or a placeholder.",
+            examples=["__TELEGRAM_BOT_TOKEN__"],
+        ),
+    ] = None
+    secret_id: Annotated[
+        str,
+        Field(
+            description="The reference of the rule: an organization secret id (`sec_…`) or a connection (`connection:<id>`).",
+            examples=["sec_6f1c0f0e8a", "connection:conn_6f1c0f0e8a"],
+        ),
+    ]
+    value_format: Annotated[
+        ValueFormat,
+        Field(description="`raw`, or `basic_x_access_token` for the Basic credential that git uses.", examples=["raw"]),
+    ]
+    value_prefix: Annotated[
+        str, Field(description="The text before a raw value; empty when there is none.", examples=["Bearer "])
+    ]
+
+
 class SvmPage(BaseModel):
     next_cursor: Annotated[
         str | None,
@@ -2349,7 +2451,14 @@ class SvmRef(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
-class SecretInjection6(BaseModel):
+class Egress6(BaseModel):
+    allowed_domains: list[str] | None = None
+    filtering: Annotated[
+        bool | None, Field(description="Whether domain filtering is on; it is off by default.", examples=[True])
+    ] = None
+
+
+class SecretInjection7(BaseModel):
     domain: Annotated[
         str,
         Field(description="The exact HTTPS destination hostname; a wildcard is refused.", examples=["api.openai.com"]),
@@ -2400,7 +2509,7 @@ class SvmUpdate(BaseModel):
         ),
     ] = None
     egress: Annotated[
-        Egress4 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
+        Egress6 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
     ] = None
     env: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
@@ -2433,7 +2542,7 @@ class SvmUpdate(BaseModel):
         ),
     ] = None
     secret_injections: Annotated[
-        list[SecretInjection6] | None,
+        list[SecretInjection7] | None,
         Field(
             description="The HTTPS secret injections of the SVM, replacing the stored list whole; every rule must name a secret or connection of this organization."
         ),
@@ -2451,12 +2560,12 @@ class AppliesAt(StrEnum):
     next_boot = "next_boot"
 
 
-class Egress6(BaseModel):
+class Egress7(BaseModel):
     allowed_domains: list[str]
     filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
 
 
-class Inbox6(BaseModel):
+class Inbox7(BaseModel):
     allowed_senders: Annotated[
         list[str] | None,
         Field(
@@ -2473,42 +2582,7 @@ class Inbox6(BaseModel):
     ]
 
 
-class MemoryMib2(IntEnum):
-    integer_512 = 512
-    integer_1024 = 1024
-    integer_1536 = 1536
-    integer_2048 = 2048
-    integer_2560 = 2560
-    integer_3072 = 3072
-    integer_3584 = 3584
-    integer_4096 = 4096
-    integer_4608 = 4608
-    integer_5120 = 5120
-    integer_5632 = 5632
-    integer_6144 = 6144
-    integer_6656 = 6656
-    integer_7168 = 7168
-    integer_7680 = 7680
-    integer_8192 = 8192
-    integer_8704 = 8704
-    integer_9216 = 9216
-    integer_9728 = 9728
-    integer_10240 = 10240
-    integer_10752 = 10752
-    integer_11264 = 11264
-    integer_11776 = 11776
-    integer_12288 = 12288
-    integer_12800 = 12800
-    integer_13312 = 13312
-    integer_13824 = 13824
-    integer_14336 = 14336
-    integer_14848 = 14848
-    integer_15360 = 15360
-    integer_15872 = 15872
-    integer_16384 = 16384
-
-
-class SecretInjection7(BaseModel):
+class SecretInjection8(BaseModel):
     domain: Annotated[str, Field(description="The exact HTTPS destination hostname.", examples=["api.openai.com"])]
     header: Annotated[
         str | None, Field(description="The lowercased request header to replace.", examples=["authorization"])
@@ -2570,7 +2644,7 @@ class SvmUpdated(BaseModel):
         ),
     ]
     egress: Annotated[
-        Egress6,
+        Egress7,
         Field(
             description="The domain filter of a workload; with filtering on, it permits only the listed destinations."
         ),
@@ -2631,7 +2705,7 @@ class SvmUpdated(BaseModel):
             examples=["default"],
         ),
     ]
-    inbox: Annotated[Inbox6, Field(description="The inbox of a workload: whether it accepts mail and its sender rule.")]
+    inbox: Annotated[Inbox7, Field(description="The inbox of a workload: whether it accepts mail and its sender rule.")]
     labels: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
         Field(
@@ -2669,7 +2743,7 @@ class SvmUpdated(BaseModel):
     ]
     region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu"])]
     secret_injections: Annotated[
-        list[SecretInjection7],
+        list[SecretInjection8],
         Field(
             description="The HTTPS secret injections of a workload, in order; no two rules share a domain and header or a domain and placeholder."
         ),
@@ -2789,7 +2863,7 @@ class Require(StrEnum):
     agents = "agents"
 
 
-class Toolset8(BaseModel):
+class Toolset9(BaseModel):
     description: Annotated[
         str, Field(description="What the toolset holds.", examples=["Chromium with the Playwright CLI and MCP"])
     ]
@@ -2812,7 +2886,7 @@ class Toolset8(BaseModel):
 
 
 class ToolsetList(BaseModel):
-    items: Annotated[list[Toolset8], Field(description="Every toolset, in catalog order.")]
+    items: Annotated[list[Toolset9], Field(description="Every toolset, in catalog order.")]
 
 
 class Plan(BaseModel):
@@ -2982,12 +3056,41 @@ class Key(BaseModel):
     name: Annotated[str, Field(description="The name of the key.", examples=["build-agent"])]
 
 
+class Permission3(StrEnum):
+    svms_read = "svms:read"
+    svms_write = "svms:write"
+    svms_exec = "svms:exec"
+    svms_delete = "svms:delete"
+    messages_send = "messages:send"
+    messages_read = "messages:read"
+    messages_write = "messages:write"
+    snapshots_read = "snapshots:read"
+    snapshots_write = "snapshots:write"
+    secrets_read = "secrets:read"
+    secrets_write = "secrets:write"
+    profiles_read = "profiles:read"
+    profiles_write = "profiles:write"
+    schedules_read = "schedules:read"
+    schedules_write = "schedules:write"
+    databases_read = "databases:read"
+    databases_write = "databases:write"
+    projects_read = "projects:read"
+    projects_write = "projects:write"
+    access_rules_write = "access_rules:write"
+    keys_write = "keys:write"
+    ssh_keys_write = "ssh_keys:write"
+    connections_write = "connections:write"
+    usage_read = "usage:read"
+    audit_read = "audit:read"
+    infrastructure_write = "infrastructure:write"
+
+
 class Whoami1(BaseModel):
     key: Key
     org: Annotated[str, Field(description="The id of the organization of the key.", examples=["org_2fH7kLmN9pQrSt"])]
     permissions: Annotated[
-        list[Permission],
-        Field(description="What the key may do.", examples=[["svms:read"]], max_length=24, min_length=1),
+        list[Permission3],
+        Field(description="What the key may do.", examples=[["svms:read"]], max_length=26, min_length=1),
     ]
 
 
@@ -3271,8 +3374,8 @@ class Inbox(BaseModel):
     address: Annotated[
         str,
         Field(
-            description="The address of the inbox: `<SVM id>@<SVM domain>`; a `+tag` after the id is accepted and stored with the message.",
-            examples=["6f1c0f0e8a@slashinfra.dev"],
+            description="The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
+            examples=["web-k4m2@slashinfra.dev"],
         ),
     ]
     allowed_senders: Annotated[
@@ -3313,8 +3416,8 @@ class InboxIssued(BaseModel):
     address: Annotated[
         str,
         Field(
-            description="The address of the inbox: `<SVM id>@<SVM domain>`; a `+tag` after the id is accepted and stored with the message.",
-            examples=["6f1c0f0e8a@slashinfra.dev"],
+            description="The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
+            examples=["web-k4m2@slashinfra.dev"],
         ),
     ]
     allowed_senders: Annotated[
@@ -3763,6 +3866,223 @@ class SvmCreate(BaseModel):
             examples=[259200],
         ),
     ] = None
+
+
+class Inbox6(BaseModel):
+    address: Annotated[
+        str,
+        Field(
+            description="The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
+            examples=["web-k4m2@slashinfra.dev"],
+        ),
+    ]
+    allowed_senders: Annotated[
+        list[str] | None,
+        Field(
+            description="The sender rule: `null` accepts every sender, `[]` accepts none, and a list accepts exactly those SMTP envelope addresses, trimmed and lowercased, with no domain wildcards.",
+            examples=[["ada@example.com"]],
+        ),
+    ]
+    enabled: Annotated[
+        bool,
+        Field(
+            description="Whether the inbox accepts mail; an inbox that is off rejects mail at SMTP and wakes nothing.",
+            examples=[True],
+        ),
+    ]
+    new: Annotated[int, Field(description="The count of messages that are not acknowledged.", examples=[2])]
+    telegram: Annotated[
+        TelegramStatus,
+        Field(description="The Telegram bot of an SVM; its token lives in the vault and is never part of an answer."),
+    ]
+    wake: Annotated[
+        bool,
+        Field(
+            description="Whether a new message wakes the SVM: on by default, and the message waits in the mailbox while it sleeps.",
+            examples=[True],
+        ),
+    ]
+    webhook_url: Annotated[
+        str | None,
+        Field(
+            description="The HTTPS URL that receives a signed POST per message.",
+            examples=["https://example.com/slashinfra"],
+        ),
+    ]
+
+
+class SvmDetail(BaseModel):
+    compute_mode: ComputeMode
+    concurrency: Annotated[
+        float,
+        Field(
+            description="The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
+            examples=[64],
+        ),
+    ]
+    cpu_millis: Annotated[
+        int,
+        Field(
+            description="The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.",
+            examples=[1000],
+        ),
+    ]
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
+    ]
+    disk_mib: Annotated[
+        int,
+        Field(
+            description="The sparse virtual disk of every SVM, in MiB: a capacity limit, not purchased storage.",
+            examples=[51200],
+        ),
+    ]
+    egress: Annotated[
+        Egress5,
+        Field(
+            description="The domain filter of a workload; with filtering on, it permits only the listed destinations."
+        ),
+    ]
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(
+            description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            examples=[{"DEBUG": "1"}],
+        ),
+    ]
+    expires_at: Annotated[
+        int | None,
+        Field(
+            description="When the minute cron deletes the SVM, in milliseconds since the Unix epoch.",
+            examples=[1767484800000],
+        ),
+    ]
+    generation: Annotated[
+        int,
+        Field(
+            description="The version of the intent of the SVM: each lifecycle or configuration change increments it, a node report such as falling asleep does not; send it as `If-Match` to make a change conditional.",
+            examples=[1],
+        ),
+    ]
+    github: Annotated[
+        str | None,
+        Field(
+            description="The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    guest_vcpus: Annotated[
+        int,
+        Field(
+            description="The virtual CPUs that the guest boots with: `ceil(cpu_millis / 1000)`, which is the base CPU allocation of its size. It is topology, reserved because CPU count cannot change live.",
+            examples=[1],
+        ),
+    ]
+    host: Annotated[
+        str,
+        Field(
+            description="The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
+            examples=["quiet-otter-k4m2.slashinfra.dev"],
+        ),
+    ]
+    id: Annotated[
+        str,
+        Field(
+            description="The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.",
+            examples=["6f1c0f0e8a"],
+        ),
+    ]
+    image: Annotated[
+        Image,
+        Field(
+            description="The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
+            examples=["default"],
+        ),
+    ]
+    inbox: Annotated[Inbox6, Field(description="The inbox of one SVM, with its count of new messages.")]
+    labels: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(
+            description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            examples=[{"app": "web", "tier": "api"}],
+        ),
+    ]
+    memory_mib: Annotated[
+        MemoryMib2,
+        Field(
+            description="The RAM of the SVM in MiB, fixed at creation: 2048, 4096, 8192 or 16384 (4096 or more in the dedicated compute mode), and the CPU follows at 1 vCPU per 2 GiB.",
+            examples=[2048],
+        ),
+    ]
+    name: Annotated[
+        str | None,
+        Field(
+            description="The SVM's name, unique in its project; generated as two words when none is given.",
+            examples=["build-1"],
+        ),
+    ]
+    permissions: Annotated[
+        list[Permission1],
+        Field(
+            description="The access rules of the project that apply to this SVM's own identity: what it may call with its workload token, on the SVMs that `to` selects. Empty when no rule names it."
+        ),
+    ]
+    ports: Annotated[list[Port1], Field(description="The open ports of the SVM, lowest first.")]
+    project: Annotated[
+        str,
+        Field(
+            description="The id of the project of the SVM; a project name can repeat across projects of one organization, the id cannot.",
+            examples=["proj_6f1c0f0e8a"],
+        ),
+    ]
+    readiness: Annotated[
+        Readiness | None,
+        Field(
+            description="The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
+            examples=[{"port": 5432, "timeout_s": 30}],
+        ),
+    ]
+    region: Annotated[str | None, Field(description="The region of the SVM.", examples=["eu"])]
+    secret_injections: Annotated[
+        list[SecretInjection6],
+        Field(
+            description="The HTTPS secret injections of a workload, in order; no two rules share a domain and header or a domain and placeholder."
+        ),
+    ]
+    sleep: Annotated[
+        Sleep,
+        Field(
+            description="The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes."
+        ),
+    ]
+    state: Annotated[
+        State3,
+        Field(
+            description="The reported runtime state: running, paused, stopped, or unknown when unavailable.",
+            examples=["stopped"],
+        ),
+    ]
+    state_changed_ms: Annotated[
+        int | None,
+        Field(
+            description="The time that the API first saw the current runtime state, in milliseconds since the Unix epoch, or `null` when the state is unknown or was never recorded; it can lag the node report that changed the state.",
+            examples=[1767225600000],
+        ),
+    ]
+    toolsets: Annotated[
+        list[Toolset],
+        Field(
+            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            examples=[["node", "browser"]],
+        ),
+    ]
+    url: Annotated[
+        str,
+        Field(
+            description="The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.",
+            examples=["https://quiet-otter-k4m2.slashinfra.dev/bin/bash"],
+        ),
+    ]
 
 
 class Usage(BaseModel):

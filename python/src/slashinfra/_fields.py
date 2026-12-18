@@ -18,6 +18,8 @@ AccessRule = TypedDict(
                 "svms:exec",
                 "svms:delete",
                 "messages:send",
+                "messages:read",
+                "messages:write",
                 "snapshots:read",
                 "snapshots:write",
                 "secrets:read",
@@ -921,6 +923,60 @@ class SvmCreated(TypedDict):
     url: str
 
 
+class Egress5(TypedDict):
+    allowed_domains: list[str]
+    filtering: bool
+
+
+class Permission(TypedDict):
+    permissions: list[
+        Literal[
+            "svms:read",
+            "svms:write",
+            "svms:exec",
+            "svms:delete",
+            "messages:send",
+            "messages:read",
+            "messages:write",
+            "snapshots:read",
+            "snapshots:write",
+            "secrets:read",
+            "secrets:write",
+            "profiles:read",
+            "profiles:write",
+            "schedules:read",
+            "schedules:write",
+            "databases:read",
+            "databases:write",
+            "projects:read",
+            "projects:write",
+            "access_rules:write",
+            "keys:write",
+            "ssh_keys:write",
+            "connections:write",
+            "usage:read",
+            "audit:read",
+            "infrastructure:write",
+        ]
+    ]
+    to: dict[str, str]
+
+
+class Port1(TypedDict):
+    access: Literal["authenticated", "public"]
+    address: str
+    port: int
+
+
+class SecretInjection6(TypedDict):
+    domain: str
+    header: NotRequired[str]
+    placeholder: NotRequired[str]
+    secret_id: str
+    value_format: Literal["raw", "basic_x_access_token"]
+    value_prefix: str
+
+
 class SvmPage(TypedDict):
     next_cursor: str | None
     svms: list[Svm]
@@ -929,15 +985,29 @@ class SvmPage(TypedDict):
 SvmRef: TypeAlias = str
 
 
+class Egress6(TypedDict):
+    allowed_domains: NotRequired[list[str]]
+    filtering: NotRequired[bool]
+
+
+class SecretInjection7(TypedDict):
+    domain: str
+    header: NotRequired[str]
+    placeholder: NotRequired[str]
+    secret_id: str
+    value_format: NotRequired[Literal["raw", "basic_x_access_token"]]
+    value_prefix: NotRequired[str]
+
+
 class SvmUpdate(TypedDict):
     concurrency: NotRequired[float]
-    egress: NotRequired[Egress4]
+    egress: NotRequired[Egress6]
     env: NotRequired[dict[str, str]]
     github: NotRequired[str | None]
     labels: NotRequired[dict[str, str]]
     name: NotRequired[str | None]
     readiness: NotRequired[Readiness | None]
-    secret_injections: NotRequired[list[SecretInjection5]]
+    secret_injections: NotRequired[list[SecretInjection7]]
     toolsets: NotRequired[
         list[Literal["node", "python", "go", "rust", "java", "docker", "browser", "desktop", "editors", "agents"]]
         | Literal["full"]
@@ -945,17 +1015,17 @@ class SvmUpdate(TypedDict):
     ]
 
 
-class Egress6(TypedDict):
+class Egress7(TypedDict):
     allowed_domains: list[str]
     filtering: bool
 
 
-class Inbox6(TypedDict):
+class Inbox7(TypedDict):
     allowed_senders: list[str] | None
     enabled: bool
 
 
-class SecretInjection7(TypedDict):
+class SecretInjection8(TypedDict):
     domain: str
     header: NotRequired[str]
     placeholder: NotRequired[str]
@@ -971,7 +1041,7 @@ class SvmUpdated(TypedDict):
     cpu_millis: int
     created_ms: int
     disk_mib: int
-    egress: Egress6
+    egress: Egress7
     env: dict[str, str]
     expires_at: int | None
     generation: int
@@ -980,7 +1050,7 @@ class SvmUpdated(TypedDict):
     host: str
     id: str
     image: Literal["default", "postgres"]
-    inbox: Inbox6
+    inbox: Inbox7
     labels: dict[str, str]
     memory_mib: Literal[
         512,
@@ -1020,7 +1090,7 @@ class SvmUpdated(TypedDict):
     project: str
     readiness: Readiness | None
     region: str | None
-    secret_injections: list[SecretInjection7]
+    secret_injections: list[SecretInjection8]
     sleep: Sleep
     state: Literal["running", "paused", "stopped", "unknown"]
     state_changed_ms: int | None
@@ -1124,6 +1194,8 @@ class Whoami1(TypedDict):
             "svms:exec",
             "svms:delete",
             "messages:send",
+            "messages:read",
+            "messages:write",
             "snapshots:read",
             "snapshots:write",
             "secrets:read",
@@ -1384,6 +1456,81 @@ class SvmCreate(TypedDict, closed=True):
         | Literal["minimal"]
     ]
     ttl_s: NotRequired[float]
+
+
+class Inbox6(TypedDict):
+    address: str
+    allowed_senders: list[str] | None
+    enabled: bool
+    new: int
+    telegram: TelegramStatus
+    wake: bool
+    webhook_url: str | None
+
+
+class SvmDetail(TypedDict):
+    compute_mode: Literal["shared", "dedicated"]
+    concurrency: float
+    cpu_millis: int
+    created_ms: int
+    disk_mib: int
+    egress: Egress5
+    env: dict[str, str]
+    expires_at: int | None
+    generation: int
+    github: str | None
+    guest_vcpus: int
+    host: str
+    id: str
+    image: Literal["default", "postgres"]
+    inbox: Inbox6
+    labels: dict[str, str]
+    memory_mib: Literal[
+        512,
+        1024,
+        1536,
+        2048,
+        2560,
+        3072,
+        3584,
+        4096,
+        4608,
+        5120,
+        5632,
+        6144,
+        6656,
+        7168,
+        7680,
+        8192,
+        8704,
+        9216,
+        9728,
+        10240,
+        10752,
+        11264,
+        11776,
+        12288,
+        12800,
+        13312,
+        13824,
+        14336,
+        14848,
+        15360,
+        15872,
+        16384,
+    ]
+    name: str | None
+    permissions: list[Permission]
+    ports: list[Port1]
+    project: str
+    readiness: Readiness | None
+    region: str | None
+    secret_injections: list[SecretInjection6]
+    sleep: Sleep
+    state: Literal["running", "paused", "stopped", "unknown"]
+    state_changed_ms: int | None
+    toolsets: list[Literal["node", "python", "go", "rust", "java", "docker", "browser", "desktop", "editors", "agents"]]
+    url: str
 
 
 class Usage(TypedDict):

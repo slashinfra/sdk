@@ -586,7 +586,7 @@ export interface paths {
     get: operations["projects.accessRules.get"];
     /**
      * Replace the access rules of a project
-     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 24 permissions from the list; any other shape answers 400 `invalid_access_rules`.
+     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 26 permissions from the list; any other shape answers 400 `invalid_access_rules`.
      */
     put: operations["projects.accessRules.set"];
     post?: never;
@@ -818,6 +818,26 @@ export interface paths {
      * @description Creates an SVM in its project and starts it on its first request. Its profile, snapshot, fork source and secret injections must belong to the same project, and a dedicated create with no free whole core answers 409 `dedicated_capacity`; sizes and limits are in [limits](/docs/reference/limits).
      */
     post: operations["svms.create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/svms/self": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the calling SVM
+     * @description Returns the SvmDetail record of the SVM whose identity token calls it; any other credential answers 403 `forbidden_permission`.
+     */
+    get: operations["self.get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1103,13 +1123,117 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /**
+     * List the mailbox of an SVM
+     * @description Returns the messages of an SVM, oldest first: `all=false` lists only new messages and `all=true` also lists acknowledged ones, and `limit` is 1 to 200. The API host identifies the SVM from the identity token that its proxy adds. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.
+     */
+    get: operations["svms.messages.list"];
     put?: never;
     /**
      * Send a message to an SVM
      * @description Writes one `svm`-channel message into the mailbox of an SVM and answers its id: an SVM sender needs a `member` access rule for the target, and a key or member needs the `member` role. A message does not need the inbox switch, which governs email and Telegram only; an SVM sends at most 60 messages per minute.
      */
     post: operations["svms.messages.send"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/svms/{ref}/messages/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read one message of an SVM
+     * @description Returns the envelope of one message with each attachment as `index`, name, type and size; the bytes come from the attachment route. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.
+     */
+    get: operations["svms.messages.get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/svms/{ref}/messages/{id}/ack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Acknowledge a message
+     * @description Marks one message of an SVM as acknowledged, so `ls` without `--all` no longer lists it. A second call changes nothing. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.
+     */
+    post: operations["svms.messages.ack"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/svms/{ref}/messages/{id}/attachments/{index}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download one attachment of a message
+     * @description Returns the bytes of the attachment at `index`, with the media type that the message stored and a `content-disposition` file name. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.
+     */
+    get: operations["svms.messages.attachment"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/svms/{ref}/messages/{id}/raw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download the raw message of an SVM
+     * @description Returns the stored raw object with its media type: `message/rfc822` or `application/json`. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.
+     */
+    get: operations["svms.messages.raw"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/svms/{ref}/messages/{id}/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reply to a Telegram message
+     * @description Sends one `sendMessage` to the Telegram chat that the message came from, with the bot token that the API keeps in the vault. A message of any other channel answers 400 `reply_unsupported`. An SVM may read its own mailbox; another SVM needs an access rule that grants the permission for this SVM.
+     */
+    post: operations["svms.messages.reply"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1487,7 +1611,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description The permissions that the rule grants, 1 to 24 from the list; stored deduplicated and in canonical order.
+       * @description The permissions that the rule grants, 1 to 26 from the list; stored deduplicated and in canonical order.
        * @example [
        *       "svms:read",
        *       "svms:write"
@@ -1499,6 +1623,8 @@ export interface components {
         | "svms:exec"
         | "svms:delete"
         | "messages:send"
+        | "messages:read"
+        | "messages:write"
         | "snapshots:read"
         | "snapshots:write"
         | "secrets:read"
@@ -2607,8 +2733,8 @@ export interface components {
       | "wrong_host";
     Inbox: {
       /**
-       * @description The address of the inbox: `<SVM id>@<SVM domain>`; a `+tag` after the id is accepted and stored with the message.
-       * @example 6f1c0f0e8a@slashinfra.dev
+       * @description The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.
+       * @example web-k4m2@slashinfra.dev
        */
       address: string;
       /**
@@ -2638,8 +2764,8 @@ export interface components {
     };
     InboxIssued: {
       /**
-       * @description The address of the inbox: `<SVM id>@<SVM domain>`; a `+tag` after the id is accepted and stored with the message.
-       * @example 6f1c0f0e8a@slashinfra.dev
+       * @description The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.
+       * @example web-k4m2@slashinfra.dev
        */
       address: string;
       /**
@@ -4539,6 +4665,340 @@ export interface components {
        */
       url: string;
     };
+    SvmDetail: {
+      /** @enum {string} */
+      compute_mode: "shared" | "dedicated";
+      /**
+       * @description The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.
+       * @example 64
+       */
+      concurrency: number;
+      /**
+       * @description The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.
+       * @example 1000
+       */
+      cpu_millis: number;
+      /**
+       * @description The creation time in milliseconds since the Unix epoch.
+       * @example 1767225600000
+       */
+      created_ms: number;
+      /**
+       * @description The sparse virtual disk of every SVM, in MiB: a capacity limit, not purchased storage.
+       * @example 51200
+       */
+      disk_mib: number;
+      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations. */
+      egress: {
+        allowed_domains: string[];
+        /**
+         * @description Whether domain filtering is on.
+         * @example true
+         */
+        filtering: boolean;
+      };
+      /**
+       * @description The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.
+       * @example {
+       *       "DEBUG": "1"
+       *     }
+       */
+      env: {
+        [key: string]: string;
+      };
+      /**
+       * @description When the minute cron deletes the SVM, in milliseconds since the Unix epoch.
+       * @example 1767484800000
+       */
+      expires_at: number | null;
+      /**
+       * @description The version of the intent of the SVM: each lifecycle or configuration change increments it, a node report such as falling asleep does not; send it as `If-Match` to make a change conditional.
+       * @example 1
+       */
+      generation: number;
+      /**
+       * @description The GitHub connection whose rules cover every GitHub host of the workload, or `null`.
+       * @example conn_6f1c0f0e8a
+       */
+      github: string | null;
+      /**
+       * @description The virtual CPUs that the guest boots with: `ceil(cpu_millis / 1000)`, which is the base CPU allocation of its size. It is topology, reserved because CPU count cannot change live.
+       * @example 1
+       */
+      guest_vcpus: number;
+      /**
+       * @description The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.
+       * @example quiet-otter-k4m2.slashinfra.dev
+       */
+      host: string;
+      /**
+       * @description The SVM id: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz`; a reference that does not match it is a name.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.
+       * @example default
+       * @enum {string}
+       */
+      image: "default" | "postgres";
+      /** @description The inbox of one SVM, with its count of new messages. */
+      inbox: {
+        /**
+         * @description The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.
+         * @example web-k4m2@slashinfra.dev
+         */
+        address: string;
+        /**
+         * @description The sender rule: `null` accepts every sender, `[]` accepts none, and a list accepts exactly those SMTP envelope addresses, trimmed and lowercased, with no domain wildcards.
+         * @example [
+         *       "ada@example.com"
+         *     ]
+         */
+        allowed_senders: string[] | null;
+        /**
+         * @description Whether the inbox accepts mail; an inbox that is off rejects mail at SMTP and wakes nothing.
+         * @example true
+         */
+        enabled: boolean;
+        /**
+         * @description The count of messages that are not acknowledged.
+         * @example 2
+         */
+        new: number;
+        /** @description The Telegram bot of an SVM; its token lives in the vault and is never part of an answer. */
+        telegram: components["schemas"]["TelegramStatus"];
+        /**
+         * @description Whether a new message wakes the SVM: on by default, and the message waits in the mailbox while it sleeps.
+         * @example true
+         */
+        wake: boolean;
+        /**
+         * @description The HTTPS URL that receives a signed POST per message.
+         * @example https://example.com/slashinfra
+         */
+        webhook_url: string | null;
+      };
+      /**
+       * @description String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.
+       * @example {
+       *       "app": "web",
+       *       "tier": "api"
+       *     }
+       */
+      labels: {
+        [key: string]: string;
+      };
+      /**
+       * @description The RAM of the SVM in MiB, fixed at creation: 2048, 4096, 8192 or 16384 (4096 or more in the dedicated compute mode), and the CPU follows at 1 vCPU per 2 GiB.
+       * @example 2048
+       * @enum {integer}
+       */
+      memory_mib:
+        | 512
+        | 1024
+        | 1536
+        | 2048
+        | 2560
+        | 3072
+        | 3584
+        | 4096
+        | 4608
+        | 5120
+        | 5632
+        | 6144
+        | 6656
+        | 7168
+        | 7680
+        | 8192
+        | 8704
+        | 9216
+        | 9728
+        | 10240
+        | 10752
+        | 11264
+        | 11776
+        | 12288
+        | 12800
+        | 13312
+        | 13824
+        | 14336
+        | 14848
+        | 15360
+        | 15872
+        | 16384;
+      /**
+       * @description The SVM's name, unique in its project; generated as two words when none is given.
+       * @example build-1
+       */
+      name: string | null;
+      /** @description The access rules of the project that apply to this SVM's own identity: what it may call with its workload token, on the SVMs that `to` selects. Empty when no rule names it. */
+      permissions: {
+        /** @description The permissions that the rule grants, in canonical order. */
+        permissions: (
+          | "svms:read"
+          | "svms:write"
+          | "svms:exec"
+          | "svms:delete"
+          | "messages:send"
+          | "messages:read"
+          | "messages:write"
+          | "snapshots:read"
+          | "snapshots:write"
+          | "secrets:read"
+          | "secrets:write"
+          | "profiles:read"
+          | "profiles:write"
+          | "schedules:read"
+          | "schedules:write"
+          | "databases:read"
+          | "databases:write"
+          | "projects:read"
+          | "projects:write"
+          | "access_rules:write"
+          | "keys:write"
+          | "ssh_keys:write"
+          | "connections:write"
+          | "usage:read"
+          | "audit:read"
+          | "infrastructure:write"
+        )[];
+        /**
+         * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
+         * @example {
+         *       "role": "worker"
+         *     }
+         */
+        to: {
+          [key: string]: string;
+        };
+      }[];
+      /** @description The open ports of the SVM, lowest first. */
+      ports: {
+        /**
+         * @description `authenticated` accepts members and holders of the link; `public` accepts anyone.
+         * @example authenticated
+         * @enum {string}
+         */
+        access: "authenticated" | "public";
+        /**
+         * @description The plain address of the port: `https://<port>-<host>`; an authenticated port also needs a link from `POST /svms/:ref/ports/:port/url`.
+         * @example https://3000-web-k4m2.slashinfra.dev
+         */
+        address: string;
+        /**
+         * @description The port of the SVM, from 1 to 65535.
+         * @example 3000
+         */
+        port: number;
+      }[];
+      /**
+       * @description The id of the project of the SVM; a project name can repeat across projects of one organization, the id cannot.
+       * @example proj_6f1c0f0e8a
+       */
+      project: string;
+      /**
+       * @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready.
+       * @example {
+       *       "port": 5432,
+       *       "timeout_s": 30
+       *     }
+       */
+      readiness: {
+        /**
+         * @description An absolute HTTP path to request on the port, such as `/healthz`; the service is ready when the answer is a status below 500, and without it a port that accepts a connection is ready.
+         * @example /healthz
+         */
+        path?: string;
+        /**
+         * @description The port of the declared service: a whole number from 1 to 65535, probed on the loopback of the SVM after a wake.
+         * @example 5432
+         */
+        port: number;
+        /**
+         * @description The seconds after a wake that the service has to answer, a whole number from 1 to 120; past it the request answers 503 `not_ready`.
+         * @example 30
+         */
+        timeout_s: number;
+      } | null;
+      /**
+       * @description The region of the SVM.
+       * @example eu
+       */
+      region: string | null;
+      /** @description The HTTPS secret injections of a workload, in order; no two rules share a domain and header or a domain and placeholder. */
+      secret_injections: {
+        /**
+         * @description The exact HTTPS destination hostname.
+         * @example api.openai.com
+         */
+        domain: string;
+        /**
+         * @description The lowercased request header to replace.
+         * @example authorization
+         */
+        header?: string;
+        /**
+         * @description The request-target token to replace; a rule has a header or a placeholder.
+         * @example __TELEGRAM_BOT_TOKEN__
+         */
+        placeholder?: string;
+        /**
+         * @description The reference of the rule: an organization secret id (`sec_…`) or a connection (`connection:<id>`).
+         * @example sec_6f1c0f0e8a
+         * @example connection:conn_6f1c0f0e8a
+         */
+        secret_id: string;
+        /**
+         * @description `raw`, or `basic_x_access_token` for the Basic credential that git uses.
+         * @example raw
+         * @enum {string}
+         */
+        value_format: "raw" | "basic_x_access_token";
+        /**
+         * @description The text before a raw value; empty when there is none.
+         * @example Bearer
+         */
+        value_prefix: string;
+      }[];
+      /** @description The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes. */
+      sleep: components["schemas"]["Sleep"];
+      /**
+       * @description The reported runtime state: running, paused, stopped, or unknown when unavailable.
+       * @example stopped
+       * @enum {string}
+       */
+      state: "running" | "paused" | "stopped" | "unknown";
+      /**
+       * @description The time that the API first saw the current runtime state, in milliseconds since the Unix epoch, or `null` when the state is unknown or was never recorded; it can lag the node report that changed the state.
+       * @example 1767225600000
+       */
+      state_changed_ms: number | null;
+      /**
+       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.
+       * @example [
+       *       "node",
+       *       "browser"
+       *     ]
+       */
+      toolsets: (
+        | "node"
+        | "python"
+        | "go"
+        | "rust"
+        | "java"
+        | "docker"
+        | "browser"
+        | "desktop"
+        | "editors"
+        | "agents"
+      )[];
+      /**
+       * @description The terminal URL of the SVM: `https://<host>/bin/bash`; opening it starts the SVM and a login shell in `/home/user`.
+       * @example https://quiet-otter-k4m2.slashinfra.dev/bin/bash
+       */
+      url: string;
+    };
     SvmPage: {
       /**
        * @description Send it as `cursor` to read the next page; it carries the creation time and id of the last SVM of this page.
@@ -5251,6 +5711,8 @@ export interface components {
             | "svms:exec"
             | "svms:delete"
             | "messages:send"
+            | "messages:read"
+            | "messages:write"
             | "snapshots:read"
             | "snapshots:write"
             | "secrets:read"
@@ -9120,6 +9582,56 @@ export interface operations {
       };
     };
   };
+  "self.get": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One SVM with its inbox, ports and the permissions of its own identity. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SvmDetail"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `svm_not_found`: This SVM does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
   "self.messages.list": {
     parameters: {
       query?: {
@@ -9559,13 +10071,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description One SVM of the organization. */
+      /** @description One SVM with its inbox, ports and the permissions of its own identity. */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Svm"];
+          "application/json": components["schemas"]["SvmDetail"];
         };
       };
       /** @description `unauthorized`: Sign in or send a valid API key. */
@@ -10263,6 +10775,69 @@ export interface operations {
       };
     };
   };
+  "svms.messages.list": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+        /** @description `false` lists only the new messages; `true` also lists acknowledged ones. It is `false` by default. */
+        all?: boolean | string;
+        /** @description The messages of this page, 1 to 200; 50 by default. */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The messages of one mailbox, oldest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MessageList"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
   "svms.messages.send": {
     parameters: {
       query?: {
@@ -10339,6 +10914,353 @@ export interface operations {
       };
       /** @description `too_many_requests`: Too many requests. Try again soon. */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.messages.get": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        /** @description The message id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One message with its attachments by index; the bytes come from the attachment route. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Message"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `message_not_found`: This message does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.messages.ack": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        /** @description The message id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The message is acknowledged; an acknowledged message stays acknowledged. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `message_not_found`: This message does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.messages.attachment": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        /** @description The message id. */
+        id: string;
+        /** @description The zero-based index of the attachment. */
+        index: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bytes of the attachment, with its media type and a `content-disposition` file name. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `message_not_found`: This message does not exist.
+       *     `not_found`: Nothing exists at this address.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.messages.raw": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        /** @description The message id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The stored raw object: `message/rfc822` for email, `application/json` for Telegram and SVM messages. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `message_not_found`: This message does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.messages.reply": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        /** @description The message id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    /** @description The answer to one Telegram message. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MessageReply"];
+        "application/x-www-form-urlencoded": components["schemas"]["MessageReply"];
+        "multipart/form-data": components["schemas"]["MessageReply"];
+      };
+    };
+    responses: {
+      /** @description The reply is sent. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `reply_unsupported`: Only a Telegram message can be answered. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `message_not_found`: This message does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `not_connected`: No bot is connected. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `telegram_unavailable`: Telegram did not answer. */
+      502: {
         headers: {
           [name: string]: unknown;
         };
