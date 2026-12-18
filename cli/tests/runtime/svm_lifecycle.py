@@ -99,7 +99,7 @@ class SvmLifecycleMixin:
         self.assertEqual(exported.stderr, b'')
         created = self.run_cli('create', '--default')
         self.assertEqual(created.stdout, b'build\n')
-        self.assertEqual(created.stderr, b'next: si use build makes it the default for later commands\nbuild is the default SVM\n')
+        self.assertEqual(created.stderr, b'build is the default SVM\n')
         self.assertEqual(json.loads(config.read_text())['default_svm'], record['id'])
 
         rows = [record,
