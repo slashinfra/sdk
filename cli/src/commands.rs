@@ -112,6 +112,9 @@ pub(crate) enum Command {
         project: Option<String>,
     },
     /// Create an SVM; print its name at a terminal, and its record when piped.
+    #[command(
+        after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si create --name web\n  si exec web -- uname -a\n  NAME=$(si create --json | jq -r .name)\n  si use web            # later commands may omit the SVM"
+    )]
     Create {
         /// The SVM's name, unique in its project; its address is the name plus a random ending, such as web-k4m2.slashinfra.dev.
         #[arg(long)]

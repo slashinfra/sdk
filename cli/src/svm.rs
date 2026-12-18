@@ -232,6 +232,9 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     } else if let Command::Create { make_default, .. } = &arguments.command {
         let label = svm_label(&body);
         println!("{label}");
+        if !arguments.json && io::stdout().is_terminal() {
+            eprintln!("next: si use {label} makes it the default for later commands");
+        }
         if *make_default {
             eprintln!("{label} is the default SVM");
         }

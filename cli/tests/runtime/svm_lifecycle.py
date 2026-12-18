@@ -93,10 +93,13 @@ class SvmLifecycleMixin:
         self.server.route = lambda *args: (201, {}, record)
         created = self.run_cli('create')
         self.assertEqual(created.stdout, b'build\n')
-        self.assertEqual(json.loads(self.run_cli('create', '--json').stdout), record)
+        self.assertEqual(created.stderr, b'next: si use build makes it the default for later commands\n')
+        exported = self.run_cli('create', '--json')
+        self.assertEqual(json.loads(exported.stdout), record)
+        self.assertEqual(exported.stderr, b'')
         created = self.run_cli('create', '--default')
         self.assertEqual(created.stdout, b'build\n')
-        self.assertEqual(created.stderr, b'build is the default SVM\n')
+        self.assertEqual(created.stderr, b'next: si use build makes it the default for later commands\nbuild is the default SVM\n')
         self.assertEqual(json.loads(config.read_text())['default_svm'], record['id'])
 
         rows = [record,
@@ -159,8 +162,17 @@ class SvmLifecycleMixin:
         self.assertEqual(removed.stderr, b'deleted SVM "k4m2p9q4ra" and its disk\n')
 
     def test_create_help_and_rm_answer(self):
-        self.assertIn('Create an SVM; print its name at a terminal, and its record when piped\n',
-                      self.run_cli('create', '--help').stdout.decode())
+        help = self.run_cli('create', '--help').stdout.decode()
+        self.assertIn('Create an SVM; print its name at a terminal, and its record when piped\n', help)
+        self.assertIn("""At a terminal it prints the name; piped or with --json it prints the record.
+Other commands take the name (or the id); host is the address, url opens the browser terminal.
+
+Examples:
+  si create --name web
+  si exec web -- uname -a
+  NAME=$(si create --json | jq -r .name)
+  si use web            # later commands may omit the SVM
+""", help)
         record = {'id': ID, 'name': 'web', 'host': 'quiet-otter-k4m2.slashinfra.dev', 'state': 'running', 'created_ms': 0}
         self.server.route = lambda method, path, body: (200, {}, record) if method == 'GET' else (204, {}, b'')
         self.run_cli('use', 'web')
