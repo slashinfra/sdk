@@ -104,7 +104,7 @@ paths:
       summary: Read a path
       description: >
         Returns a file or a directory listing, and wakes the SVM if it sleeps.
-        A file above the [file listing limit](/docs/reference/limits#files) gets `413` when the API reads it as a listing; read a part with `Range`, or copy it with `si cp`.
+        A file above the [file listing limit](/docs/reference/limits#files) gets `413` when the API reads it as a listing; read a part with `Range`, or copy it with `si svm cp`.
       tags:
         - Files
       parameters:
@@ -289,7 +289,7 @@ paths:
             being deleted, or it belongs to another organization. The response is the
             same in each case. `svm: /path: No such file or directory` means that the
             path does not exist, or a file in the path is used as a directory (`Not a
-            directory`). Check the path with `si exec <svm> -- ls -la <dir>`.
+            directory`). Check the path with `si svm exec <svm> -- ls -la <dir>`.
           content:
             text/plain:
               schema:
@@ -313,7 +313,7 @@ paths:
             more than the [file listing limit](/docs/reference/limits#files) as a listing. Read a part with
             `Range`, or copy the file
 
-            with `si cp <svm>:<path> -`.
+            with `si svm cp <svm>:<path> -`.
           content:
             text/plain:
               schema:
@@ -350,7 +350,7 @@ paths:
       x-codeSamples:
         - lang: bash
           label: si
-          source: si cp :/var/log/jobs/3.log -
+          source: si svm cp :/var/log/jobs/3.log -
         - lang: bash
           label: curl
           source: 'curl -sS "https://quiet-otter-k4m2.slashinfra.dev/var/log/jobs/3.log" -H "Authorization: Bearer
@@ -418,7 +418,7 @@ paths:
         '403':
           description: |
             The body is empty. `user` may not write the file or the directory, or the
-            path leaves the grant's scope. Change the mode or the owner with `si exec
+            path leaves the grant's scope. Change the mode or the owner with `si svm exec
             <svm> -- chmod`, or write to `/home/user`.
         '404':
           description: |
@@ -462,11 +462,11 @@ paths:
         '503':
           $ref: '#/components/responses/Unreachable'
         '507':
-          description: The body is empty. The disk is full. Remove files with `si exec <svm> -- rm`.
+          description: The body is empty. The disk is full. Remove files with `si svm exec <svm> -- rm`.
       x-codeSamples:
         - lang: bash
           label: si
-          source: si cp notes.txt :notes.txt
+          source: si svm cp notes.txt :notes.txt
         - lang: bash
           label: curl
           source: 'curl -sS -T notes.txt "https://quiet-otter-k4m2.slashinfra.dev/home/user/notes.txt" -H
@@ -702,7 +702,7 @@ paths:
         '403':
           description: |
             `svm: /path: Permission denied`: the file is not executable, or `user`
-            may not enter the directory. Set the executable bit with `si exec <svm>
+            may not enter the directory. Set the executable bit with `si svm exec <svm>
             -- chmod +x <path>`.
           content:
             text/plain:
@@ -711,7 +711,7 @@ paths:
         '404':
           description: |
             `svm: /path: No such file or directory`: the file or the working
-            directory is missing. Check it with `si exec <svm> -- ls -la`.
+            directory is missing. Check it with `si svm exec <svm> -- ls -la`.
           content:
             text/plain:
               schema:
@@ -761,7 +761,7 @@ paths:
       x-codeSamples:
         - lang: bash
           label: si
-          source: si exec -- ls -la /tmp
+          source: si svm exec -- ls -la /tmp
         - lang: bash
           label: curl
           source: 'curl -sS -X POST "https://quiet-otter-k4m2.slashinfra.dev/usr/bin/env?arg=ls&arg=-la&arg=/tmp" -H
@@ -885,7 +885,7 @@ paths:
       x-codeSamples:
         - lang: bash
           label: si
-          source: si shell --program tmux
+          source: si svm shell --program tmux
 components:
   securitySchemes:
     apiKey:
@@ -921,7 +921,7 @@ components:
       description: |
         `not_found`: the host label is not an SVM id, no such SVM, an SVM that
         is being deleted, or an SVM of another organization. The body is the same
-        for all of them. Run `si ls` to see the SVMs of the key.
+        for all of them. Run `si svm ls` to see the SVMs of the key.
       content:
         text/plain:
           schema:
