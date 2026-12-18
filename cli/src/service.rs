@@ -242,9 +242,24 @@ pub(super) fn place<'a>(
                 "The SVM is named twice: \"{leading}\" before the verb and \"{inline}\" after it."
             ),
             "Name the SVM once, after the verb.",
-            Some(format!("si svm {command} <verb> <SVM> ...")),
+            Some(without_leading_svm(command, leading)),
         )),
         (Some(svm), None) | (None, Some(svm)) => Ok(Some(svm)),
         (None, None) => Ok(None),
     }
+}
+
+/// The command line as typed, without the SVM that stood before the verb.
+fn without_leading_svm(command: &str, leading: &str) -> String {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let position = words
+        .windows(2)
+        .position(|pair| matches!(pair, [first, second] if first == command && second == leading));
+    let kept = words
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| position.is_none_or(|position| *index != position + 1))
+        .map(|(_, word)| word.as_str())
+        .collect::<Vec<_>>();
+    format!("si {}", kept.join(" "))
 }
