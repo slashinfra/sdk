@@ -156,3 +156,5 @@ process_test!(test_github);
 process_test!(test_service_grammar);
 process_test!(test_terminal_grammar);
 process_test!(test_help_usage_shows_service_and_svm);
+process_test!(test_service_json_rows_and_table);
+process_test!(test_service_mutations_and_rm_json);

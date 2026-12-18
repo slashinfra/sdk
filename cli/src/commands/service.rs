@@ -37,6 +37,14 @@ pub(crate) enum Service {
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
+    /// Print one service: its definition and state.
+    Get {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The service name.
+        name: Option<String>,
+    },
     /// Start a service now and after every wake.
     Start {
         /// The SVM to use; defaults to the one set with si use.
