@@ -42,6 +42,7 @@ mod resources;
 mod schedule;
 mod secrets;
 mod snapshots;
+mod ssh;
 mod ssh_keys;
 mod state;
 mod storage;
@@ -72,6 +73,7 @@ fn streams_output(command: &Command) -> bool {
         | Command::Create { .. }
         | Command::Ls { .. }
         | Command::Use { .. }
+        | Command::Ssh { .. }
         | Command::Rm { .. }
         | Command::Svm { .. }
         | Command::Snapshot { .. }
@@ -248,6 +250,7 @@ fn run() -> u8 {
         }
         Command::Update { .. } => update::run(arguments.json),
         Command::Create { .. } | Command::Ls { .. } | Command::Rm { .. } => svm::svms(&arguments),
+        Command::Ssh { command } => ssh::run(command, arguments.json),
         Command::Use { svm } => {
             svm::use_svm(svm.as_deref(), arguments.json, arguments.project.as_deref())
         }

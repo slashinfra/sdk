@@ -32,6 +32,7 @@ pub(super) fn run(arguments: &Arguments) -> Result<u8> {
         | Command::Job { .. }
         | Command::Agent { .. }
         | Command::Port { .. }
+        | Command::Ssh { .. }
         | Command::Rm { .. }
         | Command::Svm { .. }
         | Command::Snapshot { .. }

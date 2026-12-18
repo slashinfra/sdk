@@ -174,6 +174,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         | Command::Job { .. }
         | Command::Agent { .. }
         | Command::Port { .. }
+        | Command::Ssh { .. }
         | Command::Svm { .. }
         | Command::Snapshot { .. }
         | Command::Toolsets { .. }

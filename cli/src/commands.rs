@@ -12,6 +12,7 @@ mod port;
 mod schedule;
 mod service;
 mod snapshot;
+mod ssh;
 mod svm;
 mod telemetry;
 mod terminal;
@@ -28,6 +29,7 @@ pub(crate) use port::Port;
 pub(crate) use schedule::Schedule;
 pub(crate) use service::Service;
 pub(crate) use snapshot::Snapshot;
+pub(crate) use ssh::SshCommand;
 pub(crate) use svm::SvmCommand;
 pub(crate) use telemetry::TelemetryCommand;
 pub(crate) use terminal::TerminalCommand;
@@ -194,6 +196,11 @@ pub(crate) enum Command {
     Port {
         #[command(subcommand)]
         command: Port,
+    },
+    #[command(about = "Set up SSH access to SVMs.")]
+    Ssh {
+        #[command(subcommand)]
+        command: SshCommand,
     },
     /// Delete an SVM and its disk.
     Rm {

@@ -12,6 +12,7 @@ from .terminal_shell import TerminalShellMixin
 from .terminal import TerminalMixin
 from .errors import ErrorsMixin
 from .telemetry_feedback import TelemetryFeedbackMixin
+from .ssh_setup import SshSetupMixin
 from .fixture import RuntimeFixture
 
 
@@ -30,6 +31,7 @@ class Runtime(
     TerminalMixin,
     ErrorsMixin,
     TelemetryFeedbackMixin,
+    SshSetupMixin,
     RuntimeFixture,
 ):
     pass

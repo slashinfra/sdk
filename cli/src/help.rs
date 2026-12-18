@@ -6,7 +6,10 @@ use std::io;
 
 const SECTIONS: [(&str, &[&str]); 4] = [
     ("Start:", &["login", "create", "ls", "use"]),
-    ("Work:", &["shell", "exec", "cp", "job", "agent", "port"]),
+    (
+        "Work:",
+        &["shell", "exec", "cp", "job", "agent", "port", "ssh"],
+    ),
     ("Manage:", &["rm", "svm", "snapshot", "toolsets"]),
     (
         "Account:",

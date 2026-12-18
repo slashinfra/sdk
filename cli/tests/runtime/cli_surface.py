@@ -81,7 +81,7 @@ class CliSurfaceMixin:
         visible = {child['path'] for child in schema['commands']}
         self.assertEqual(set(names), visible)
         self.assertEqual(len(names), len(set(names)))
-        self.assertLessEqual(len(names), 20)
+        self.assertLessEqual(len(names), 21)
 
     def test_hints_name_real_commands(self):
         schema = json.loads(self.run_cli('--cli-schema').stdout)

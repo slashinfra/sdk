@@ -128,6 +128,7 @@ process_test!(test_telemetry_is_disabled_by_config_and_both_environment_switches
 process_test!(test_telemetry_notice_prints_once_and_its_run_sends_nothing);
 process_test!(test_telemetry_notice_needs_a_terminal);
 process_test!(test_telemetry_exempt_commands_send_nothing_and_show_no_notice);
+process_test!(test_ssh_setup);
 process_test!(test_telemetry_off_deletes_the_install_id_and_on_restores_it);
 process_test!(test_telemetry_does_not_block_the_foreground);
 process_test!(test_telemetry_dead_endpoint_adds_at_most_a_second);
