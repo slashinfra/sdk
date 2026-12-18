@@ -44,7 +44,7 @@ pub(crate) use terminal::TerminalCommand;
 )]
 pub(crate) struct Arguments {
     /// Print the result as JSON.
-    #[arg(long, global = true)]
+    #[arg(long, global = true, env = "SI_JSON", value_parser = clap::builder::FalseyValueParser::new())]
     pub(crate) json: bool,
     /// The project of the command: an id or a name; `SI_PROJECT` when the flag is absent.
     #[arg(long, global = true, env = "SI_PROJECT", value_name = "PROJECT", add = ArgValueCandidates::new(client::project_candidates))]
@@ -170,6 +170,11 @@ pub(crate) enum Command {
     Feedback {
         /// The feedback; - reads it from standard input.
         text: String,
+    },
+    /// Print the JSON Schema of a record that si --json prints
+    Schema {
+        /// The kebab-case schema name; omit it to list the schemas.
+        name: Option<String>,
     },
     /// Turn anonymous usage data on or off, or show its state
     #[command(disable_help_subcommand = true)]

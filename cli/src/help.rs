@@ -2,13 +2,14 @@
 
 use crate::docs;
 use crate::json::field;
+use crate::outputs::{self, OutputEntry};
 use serde_json::{Value, json};
 use std::io::{self, Write};
 
 const TOP_INDEX_INTRO: &str = "si: the /infra CLI. An SVM is a VM in the cloud that comes set up for agents; si creates SVMs and runs commands, files, jobs, ports, services and coding agents on them.";
 
 /// A command that runs something: a leaf, or a group whose subcommand is optional.
-fn command_runs(command: &clap::Command) -> bool {
+pub(super) fn command_runs(command: &clap::Command) -> bool {
     command.get_subcommands().next().is_none() || !command.is_subcommand_required_set()
 }
 
@@ -197,6 +198,92 @@ pub(super) fn print_index(path: &str, command: &clap::Command) -> io::Result<()>
     Ok(())
 }
 
+/// Appends the Output block to the long help of every command that prints a record.
+pub(super) fn augment_output_help(command: clap::Command, path: &str) -> clap::Command {
+    let mut command = if let Some(entry) = outputs::entry(path)
+        && let Some(block) = output_block(entry)
+    {
+        let after = command.get_after_help().map(ToString::to_string);
+        let combined = match after {
+            Some(existing) if !existing.is_empty() => format!("{existing}\n\n{block}"),
+            _ => block,
+        };
+        command.after_help(combined)
+    } else {
+        command
+    };
+    command = command.mut_subcommands(|child| {
+        let name = child.get_name().to_owned();
+        let child_path = if path.is_empty() {
+            name
+        } else {
+            format!("{path} {name}")
+        };
+        augment_output_help(child, &child_path)
+    });
+    command
+}
+
+fn article(schema: &str) -> &'static str {
+    let starts_with_vowel = schema
+        .chars()
+        .next()
+        .is_some_and(|first| matches!(first.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u'));
+    // Svm and Ssh are read letter by letter: "an S-V-M".
+    if ["Svm", "Ssh"]
+        .iter()
+        .any(|prefix| schema.starts_with(prefix))
+        || starts_with_vowel
+    {
+        "an"
+    } else {
+        "a"
+    }
+}
+
+fn wrapped_properties(properties: &[String]) -> String {
+    let mut lines = Vec::new();
+    let mut line = String::from("  ");
+    let mut has_property = false;
+    for (index, property) in properties.iter().enumerate() {
+        let piece = if index + 1 < properties.len() {
+            format!("{property},")
+        } else {
+            property.clone()
+        };
+        let extra = usize::from(has_property);
+        if has_property && line.chars().count() + extra + piece.chars().count() > 100 {
+            lines.push(line);
+            line = String::from("  ");
+            has_property = false;
+        }
+        if has_property {
+            line.push(' ');
+        }
+        line.push_str(&piece);
+        has_property = true;
+    }
+    if has_property || lines.is_empty() {
+        lines.push(line);
+    }
+    lines.join("\n")
+}
+
+fn output_block(entry: &OutputEntry) -> Option<String> {
+    let (list, schema) = outputs::json_schema_name(entry.json)?;
+    let (article, record) = if list {
+        ("a list of", "records")
+    } else {
+        (article(schema), "record")
+    };
+    let properties = wrapped_properties(&outputs::property_names(schema));
+    let kebab = outputs::kebab_case(schema);
+    Some(format!(
+        "Output: {}. With --json: {article} {schema} {record}\n{properties}\n  schema: si schema {kebab}",
+        entry.text
+    ))
+}
+
 pub(super) fn command_schema(command: &clap::Command, path: &str) -> Value {
     let usage = command.clone().render_usage().to_string();
     let usage = usage.strip_prefix("Usage: ").unwrap_or(&usage).trim();
@@ -204,7 +291,7 @@ pub(super) fn command_schema(command: &clap::Command, path: &str) -> Value {
         .get_arguments()
         .filter(|argument| !argument.is_hide_set())
         .collect();
-    json!({
+    let mut schema = json!({
         "path": path,
         "about": command.get_about().map(ToString::to_string),
         "usage": usage,
@@ -222,7 +309,16 @@ pub(super) fn command_schema(command: &clap::Command, path: &str) -> Value {
             schema
         }).collect::<Vec<_>>(),
         "commands": command.get_subcommands().filter(|child| !child.is_hide_set()).map(|child| command_schema(child, format!("{path} {}", child.get_name()).trim())).collect::<Vec<_>>(),
-    })
+    });
+    if let Some(entry) = outputs::entry(path)
+        && let Some(object) = schema.as_object_mut()
+    {
+        object.insert(
+            "output".to_owned(),
+            json!({"text": entry.text, "json": entry.json}),
+        );
+    }
+    schema
 }
 
 fn argument_schema(argument: &clap::Arg) -> Value {
@@ -246,4 +342,17 @@ fn argument_schema(argument: &clap::Arg) -> Value {
         "repeat": matches!(argument.get_action(), clap::ArgAction::Append) || argument.get_num_args().is_some_and(|range| range.max_values() > 1),
         "values": values,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::article;
+
+    #[test]
+    fn initialisms_read_letter_by_letter_take_an() {
+        assert_eq!(article("SvmDetail"), "an");
+        assert_eq!(article("SshKey"), "an");
+        assert_eq!(article("Error"), "an");
+        assert_eq!(article("Project"), "a");
+    }
 }

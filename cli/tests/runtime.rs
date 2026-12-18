@@ -168,3 +168,5 @@ process_test!(test_rm_confirmation);
 process_test!(test_snapshot_rm_confirmation);
 // --- A2 ---
 process_test!(test_golden_files);
+// --- A4 ---
+process_test!(test_schema_inlines_refs_and_ignores_json);

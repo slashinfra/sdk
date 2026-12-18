@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CreatedSvm",
+  "description": "The SVM that the create made or reused, with its expiry, generation, labels, toolsets, any exec result and whether it became the default.",
+  "type": "object",
+  "properties": {
+    "exec": {
+      "anyOf": [
+        {
+          "description": "The command ran; its exit code and its two streams.",
+          "properties": {
+            "exit_code": {
+              "description": "The exit code of the program; 124 when the node ended it at the time cap.",
+              "examples": [
+                0
+              ],
+              "type": "integer"
+            },
+            "stderr": {
+              "description": "The standard error, at most 64 KiB; a longer stream is cut at the limit.",
+              "examples": [
+                ""
+              ],
+              "type": "string"
+            },
+            "stdout": {
+              "description": "The standard output, at most 64 KiB; a longer stream is cut at the limit.",
+              "examples": [
+                "hello\n"
+              ],
+              "type": "string"
+            },
+            "truncated": {
+              "description": "Present and true when either stream was cut at the limit.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "exit_code",
+            "stdout",
+            "stderr"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The command did not run; the machine exists.",
+          "properties": {
+            "error": {
+              "description": "The catalog code of the command that did not run: `exec_skipped` when `get_or_create` answered with an existing SVM, `exec_timeout` at the time cap, or the code of the refusal.",
+              "examples": [
+                "exec_skipped"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "The command that the create ran, when the request named one."
+    },
+    "expires_at": {
+      "description": "When the minute cron deletes the SVM, in milliseconds since the Unix epoch.",
+      "examples": [
+        1767484800000
+      ],
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "generation": {
+      "description": "The generation of the SVM after the create: `1` for a new SVM, or the stored generation of the SVM that `get_or_create` reused.",
+      "examples": [
+        1
+      ],
+      "type": "integer"
+    },
+    "host": {
+      "description": "The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
+      "examples": [
+        "quiet-otter-k4m2.slashinfra.dev"
+      ],
+      "type": "string"
+    },
+    "id": {
+      "description": "The id of the SVM, used as `<svm>` in `si exec` and the other commands.",
+      "examples": [
+        "6f1c0f0e8a"
+      ],
+      "type": "string"
+    },
+    "labels": {
+      "description": "String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+      "examples": [
+        {
+          "app": "web",
+          "tier": "api"
+        }
+      ],
+      "patternProperties": {
+        "^.*$": {
+          "description": "A label value: any text of at most 128 UTF-8 bytes.",
+          "examples": [
+            "web"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": {
+      "description": "The SVM's name, unique in its project; generated as two words when none is given.",
+      "examples": [
+        "web"
+      ],
+      "type": "string"
+    },
+    "project": {
+      "description": "The id of the project of the SVM.",
+      "examples": [
+        "proj_6f1c0f0e8a"
+      ],
+      "type": "string"
+    },
+    "region": {
+      "description": "The region of the SVM.",
+      "examples": [
+        "eu"
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolsets": {
+      "description": "The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one, and `[]` for a Postgres machine.",
+      "examples": [
+        [
+          "node",
+          "browser"
+        ]
+      ],
+      "items": {
+        "description": "One toolset name, as `GET /toolsets` lists it.",
+        "enum": [
+          "node",
+          "python",
+          "go",
+          "rust",
+          "java",
+          "docker",
+          "browser",
+          "desktop",
+          "editors",
+          "agents"
+        ],
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "url": {
+      "description": "The terminal URL of the SVM: `https://<host>/bin/bash`.",
+      "examples": [
+        "https://quiet-otter-k4m2.slashinfra.dev/bin/bash"
+      ],
+      "type": "string"
+    },
+    "default": {
+      "type": "boolean",
+      "description": "Present and true when the new SVM became the default."
+    }
+  },
+  "required": [
+    "id",
+    "host",
+    "project",
+    "name",
+    "url",
+    "region",
+    "expires_at",
+    "generation",
+    "labels",
+    "toolsets"
+  ]
+}

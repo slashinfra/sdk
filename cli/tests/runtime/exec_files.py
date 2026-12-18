@@ -120,7 +120,7 @@ class ExecFilesMixin:
         method, path, _, body = self.server.requests[-1]
         self.assertEqual((method, urllib.parse.urlsplit(path).path, body), ('POST', '/usr/bin/svc', b''))
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query), {'arg': ['ls', '--json']})
-        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'ls', ID, piped=True).stdout), rows)
+        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'ls', ID, '--json', piped=True).stdout), rows)
         self.assertEqual(self.run_cli('svm', 'service', 'get', ID, 'web').stdout.decode().splitlines()[1].split(),
                          ['web', 'running', '12', '0', '3000'])
         self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'service', 'get', ID, 'web').stdout), rows[0])

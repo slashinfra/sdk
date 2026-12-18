@@ -112,6 +112,7 @@ Account and CLI:
   setup ssh                      Let ssh, scp, rsync and editors on this computer reach every SVM by name
   update                         Install the latest si release and print what changed since your version
   feedback                       Send feedback or a bug report to the /infra team
+  schema                         Print the JSON Schema of a record that si --json prints
   telemetry status               Print whether anonymous usage data is on, and why it is off
   telemetry on                   Turn anonymous usage data on
   telemetry off                  Turn anonymous usage data off

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Github",
+  "description": "The GitHub connection of an SVM.",
+  "type": "object",
+  "properties": {
+    "github": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The connection id, or null when none is attached."
+    }
+  },
+  "required": [
+    "github"
+  ]
+}

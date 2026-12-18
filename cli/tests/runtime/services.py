@@ -109,7 +109,7 @@ class ServicesMixin:
                          b'db    stopped  -    0         -\n')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query),
                          {'arg': ['ls', '--json']})
-        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'ls', ID, piped=True).stdout), rows)
+        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'ls', ID, '--json', piped=True).stdout), rows)
         self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'service', 'ls', ID).stdout), rows)
         record = self.run_cli('svm', 'service', 'get', ID, 'web')
         self.assertEqual(record.stdout,
@@ -118,7 +118,7 @@ class ServicesMixin:
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query),
                          {'arg': ['get', 'web', '--json']})
         self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'service', 'get', ID, 'web').stdout), rows[0])
-        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'get', ID, 'web', piped=True).stdout), rows[0])
+        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'get', ID, 'web', '--json', piped=True).stdout), rows[0])
         missing = self.run_cli('svm', 'service', 'get', ID, 'missing', code=3)
         self.assertEqual(missing.stdout, b'no service missing; svc ls shows the services\n')
 
@@ -155,7 +155,7 @@ class ServicesMixin:
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['rm', 'web']})
         deleted = self.run_cli('--json', 'svm', 'service', 'rm', ID, 'web')
         self.assertEqual(json.loads(deleted.stdout), {'id': ID, 'name': 'web', 'deleted': True})
-        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'rm', ID, 'web', piped=True).stdout),
+        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'rm', ID, 'web', '--json', piped=True).stdout),
                          {'id': ID, 'name': 'web', 'deleted': True})
 
     def test_svm_stop_help_wake_note(self):

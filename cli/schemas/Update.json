@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Update",
+  "description": "The result of updating the CLI.",
+  "type": "object",
+  "properties": {
+    "version_before": {
+      "type": "string",
+      "description": "The version before the update."
+    },
+    "version_after": {
+      "type": "string",
+      "description": "The version after the update."
+    },
+    "changed": {
+      "type": "boolean",
+      "description": "Whether the binary changed."
+    },
+    "path": {
+      "type": "string",
+      "description": "The path of the installed binary."
+    },
+    "changes": {
+      "type": "string",
+      "description": "The changelog notes of the new version."
+    }
+  },
+  "required": [
+    "version_before",
+    "version_after",
+    "changed",
+    "path"
+  ]
+}

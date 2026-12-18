@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClosedPort",
+  "description": "The port that was closed.",
+  "type": "object",
+  "properties": {
+    "port": {
+      "type": "integer",
+      "description": "The closed port number."
+    }
+  },
+  "required": [
+    "port"
+  ]
+}

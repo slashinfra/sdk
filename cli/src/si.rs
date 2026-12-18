@@ -4,7 +4,7 @@ use clap::{
     CommandFactory, FromArgMatches,
     error::{ContextKind, ContextValue, ErrorKind},
 };
-use commands::{Agent, Arguments, Command, Job, OrgCommand, Port, SvmCommand};
+use commands::{Arguments, Command, OrgCommand};
 use serde_json::json;
 use std::{
     cell::RefCell,
@@ -38,12 +38,14 @@ mod json;
 mod nodes;
 mod notice;
 mod oauth;
+mod outputs;
 mod pools;
 mod ports;
 mod profiles;
 mod projects;
 mod resources;
 mod schedule;
+mod schema;
 mod secrets;
 mod service;
 mod snapshots;
@@ -123,47 +125,6 @@ fn current_host_suffix() -> String {
             value.clone()
         }
     })
-}
-
-/// Commands whose standard output is a program, a log or an attached terminal, never a result.
-fn streams_output(command: &Command) -> bool {
-    match command {
-        Command::Svm { command } => match &**command {
-            SvmCommand::Exec(_) | SvmCommand::Shell { .. } | SvmCommand::Cp { .. } => true,
-            SvmCommand::Job { command } => matches!(command, Job::Logs { .. } | Job::Start(_)),
-            SvmCommand::Agent { command } => matches!(
-                command,
-                Agent::Run { .. } | Agent::Send { .. } | Agent::Attach { .. }
-            ),
-            SvmCommand::Port { command } => matches!(command, Port::Forward { .. }),
-            SvmCommand::Create { .. }
-            | SvmCommand::Ls { .. }
-            | SvmCommand::Default { .. }
-            | SvmCommand::Rm { .. }
-            | SvmCommand::Start { .. }
-            | SvmCommand::Stop { .. }
-            | SvmCommand::Pause { .. }
-            | SvmCommand::Wait { .. }
-            | SvmCommand::Sleep { .. }
-            | SvmCommand::Toolsets { .. }
-            | SvmCommand::Github { .. }
-            | SvmCommand::Desktop { .. }
-            | SvmCommand::Service { .. }
-            | SvmCommand::Terminal { .. }
-            | SvmCommand::Schedule { .. }
-            | SvmCommand::Inbox { .. }
-            | SvmCommand::Snapshot { .. }
-            | SvmCommand::Grant { .. } => false,
-        },
-        Command::Update { .. } => true,
-        Command::Login { .. }
-        | Command::Logout { .. }
-        | Command::Whoami { .. }
-        | Command::Org { .. }
-        | Command::Setup { .. }
-        | Command::Feedback { .. }
-        | Command::Telemetry { .. } => false,
-    }
 }
 
 /// The clap names of the subcommands that were matched, such as `svm create`: names only, never an argument value.
@@ -709,30 +670,18 @@ fn run() -> u8 {
         }
         return 0;
     }
-    let matches = match Arguments::command().try_get_matches_from(std::env::args_os()) {
+    let command = help::augment_output_help(Arguments::command(), "");
+    let matches = match command.try_get_matches_from(std::env::args_os()) {
         Ok(matches) => matches,
         Err(error) => return clap_failure(&error, &values),
     };
-    let mut arguments = match Arguments::from_arg_matches(&matches) {
+    let arguments = match Arguments::from_arg_matches(&matches) {
         Ok(arguments) => arguments,
         Err(error) => return clap_failure(&error, &values),
     };
     let command = command_path(&matches);
     set_command_path(&command);
     set_project_reference(arguments.project.as_deref());
-    // A pipe is a program or a script: JSON is the stable answer there unless the command writes a stream. The auth commands print
-    // their own text unless `--json` is given, so a captured `si login` stays in agent mode and prints the handoff to stderr.
-    let explicit_text = matches!(
-        arguments.command,
-        Command::Login { .. } | Command::Logout { .. } | Command::Whoami { .. }
-    );
-    if !arguments.json
-        && !explicit_text
-        && !io::stdout().is_terminal()
-        && !streams_output(&arguments.command)
-    {
-        arguments.json = true;
-    }
     let telemetry = telemetry::state().ok();
     let notice = sends_telemetry(&command)
         && telemetry
@@ -761,6 +710,7 @@ fn run() -> u8 {
         Command::Org { command } => org(command, arguments.json, arguments.project.as_deref()),
         Command::Setup { command } => ssh::run(command, arguments.json),
         Command::Feedback { text } => feedback::run(text, arguments.json),
+        Command::Schema { name } => schema::run(name.as_deref()),
         Command::Telemetry { command } => telemetry::run(command, arguments.json),
     };
     let (code, error_code) = match result {
@@ -886,7 +836,7 @@ fn read_stdin() -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Report, clap_report, invalid_subcommand_report};
+    use super::{Arguments, Report, clap_report, invalid_subcommand_report};
     use clap::{CommandFactory, error::ErrorKind};
 
     fn text(report: &Report) -> String {
@@ -911,6 +861,56 @@ mod tests {
             text.push('\n');
         }
         text
+    }
+
+    fn collect_output_paths(
+        command: &clap::Command,
+        prefix: &str,
+        running: &mut Vec<String>,
+        all: &mut Vec<String>,
+    ) {
+        for child in command.get_subcommands() {
+            if child.is_hide_set() {
+                continue;
+            }
+            let path = if prefix.is_empty() {
+                child.get_name().to_owned()
+            } else {
+                format!("{prefix} {}", child.get_name())
+            };
+            all.push(path.clone());
+            if crate::help::command_runs(child) {
+                running.push(path.clone());
+            }
+            collect_output_paths(child, &path, running, all);
+        }
+    }
+
+    #[test]
+    fn every_running_command_has_an_output_entry() {
+        let mut command = Arguments::command();
+        command.build();
+        let mut running = Vec::new();
+        let mut all = Vec::new();
+        collect_output_paths(&command, "", &mut running, &mut all);
+        for path in &running {
+            assert!(
+                crate::outputs::entry(path).is_some(),
+                "outputs.toml: missing {path}"
+            );
+        }
+        for entry in crate::outputs::OUTPUTS {
+            assert!(
+                running.iter().any(|path| path == entry.path),
+                "outputs.toml: unknown command {}",
+                entry.path
+            );
+            assert!(
+                all.iter().any(|path| path == entry.path),
+                "outputs.toml: hidden command {}",
+                entry.path
+            );
+        }
     }
 
     #[test]

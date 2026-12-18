@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deleted",
+  "description": "A deleted record and its id and name.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The id of the deleted record."
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The name of the deleted record, or null."
+    },
+    "deleted": {
+      "type": "boolean",
+      "const": true,
+      "description": "Always true."
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "deleted"
+  ]
+}

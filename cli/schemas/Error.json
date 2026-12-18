@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Error",
+  "description": "An error of the CLI: the message, its code, the fix, the next command and the docs page.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "type": "string",
+      "description": "The message of the error."
+    },
+    "code": {
+      "type": "string",
+      "description": "The code of the error."
+    },
+    "fix": {
+      "type": "string",
+      "description": "What to do about the error."
+    },
+    "next": {
+      "type": "string",
+      "description": "The next command to run, when known."
+    },
+    "docs": {
+      "type": "string",
+      "description": "The docs page of the error."
+    },
+    "field": {
+      "type": "string",
+      "description": "The request field the error names."
+    }
+  },
+  "required": [
+    "error",
+    "code",
+    "fix",
+    "docs"
+  ]
+}

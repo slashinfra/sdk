@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Terminal",
+  "description": "One persistent terminal of an SVM.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The terminal name."
+    },
+    "command": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The program and its arguments."
+    },
+    "state": {
+      "type": "string",
+      "description": "The state of the terminal."
+    },
+    "exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "The exit code, or null while running."
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The labels of the terminal."
+    },
+    "created_ms": {
+      "type": "integer",
+      "description": "The creation time in Unix epoch milliseconds."
+    },
+    "detached_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "When a client last detached, or null."
+    }
+  },
+  "required": [
+    "name",
+    "command",
+    "state",
+    "exit_code",
+    "labels",
+    "created_ms",
+    "detached_ms"
+  ]
+}

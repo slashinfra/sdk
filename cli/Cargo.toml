@@ -32,6 +32,9 @@ tower = { version = "0.5.3", default-features = false }
 tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
 url = "2.5.9"
 
+[build-dependencies]
+serde_json = "1.0.157"
+
 [dev-dependencies]
 libc = "0.2.191"
 

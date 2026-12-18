@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Desktop",
+  "description": "The noVNC address of the remote desktop of an SVM.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The id of the SVM."
+    },
+    "url": {
+      "type": "string",
+      "description": "The noVNC page of the remote desktop."
+    }
+  },
+  "required": [
+    "id",
+    "url"
+  ]
+}

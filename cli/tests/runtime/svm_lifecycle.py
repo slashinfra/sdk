@@ -178,7 +178,7 @@ Examples:
         self.run_cli('svm', 'default', 'web')
         removed = self.run_cli('svm', 'rm', 'web', '--yes')
         self.assertEqual((removed.stdout, removed.stderr), (b'', b'deleted SVM "web" and its disk\n'))
-        removed = self.run_cli('svm', 'rm', ID, '--yes', piped=True)
+        removed = self.run_cli('svm', 'rm', ID, '--yes', '--json', piped=True)
         self.assertEqual(json.loads(removed.stdout), {'id': ID, 'name': None, 'deleted': True})
         self.assertEqual(removed.stderr, b'')
 

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FeedbackSent",
+  "description": "The result of sending feedback.",
+  "type": "object",
+  "properties": {
+    "sent": {
+      "type": "boolean",
+      "const": true,
+      "description": "Always true."
+    },
+    "id": {
+      "type": "string",
+      "description": "The submission id of the survey response."
+    }
+  },
+  "required": [
+    "sent",
+    "id"
+  ]
+}

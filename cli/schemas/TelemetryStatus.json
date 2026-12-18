@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TelemetryStatus",
+  "description": "Whether anonymous usage data is on and why it is off.",
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "Whether telemetry is on."
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why telemetry is off: config, SI_TELEMETRY or DO_NOT_TRACK, or null when on."
+    }
+  },
+  "required": [
+    "enabled",
+    "reason"
+  ]
+}

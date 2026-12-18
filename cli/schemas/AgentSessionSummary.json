@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentSessionSummary",
+  "description": "One coding agent session of an SVM.",
+  "type": "object",
+  "properties": {
+    "session": {
+      "type": "string",
+      "description": "The session id, or empty when it has none."
+    },
+    "agent": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "opencode"
+      ],
+      "description": "The coding agent of the session."
+    },
+    "state": {
+      "type": "string",
+      "description": "The state of the session."
+    },
+    "name": {
+      "type": "string",
+      "description": "The terminal name of the session."
+    },
+    "cwd": {
+      "type": "string",
+      "description": "The working directory of the session."
+    },
+    "updated_ms": {
+      "type": "integer",
+      "description": "When the session last changed, in Unix epoch milliseconds."
+    }
+  },
+  "required": [
+    "session",
+    "agent",
+    "state",
+    "name",
+    "cwd",
+    "updated_ms"
+  ]
+}

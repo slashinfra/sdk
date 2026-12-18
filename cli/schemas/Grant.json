@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Grant",
+  "description": "A new SVM API grant link and its token.",
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "The grant link."
+    },
+    "token": {
+      "type": "string",
+      "description": "The access token of the link."
+    },
+    "expires_at": {
+      "type": "integer",
+      "description": "When the grant expires, in Unix epoch milliseconds."
+    }
+  },
+  "required": [
+    "url",
+    "token",
+    "expires_at"
+  ]
+}

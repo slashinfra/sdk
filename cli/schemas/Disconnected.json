@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Disconnected",
+  "description": "The result of disconnecting the Telegram bot.",
+  "type": "object",
+  "properties": {
+    "disconnected": {
+      "type": "boolean",
+      "const": true,
+      "description": "Always true."
+    }
+  },
+  "required": [
+    "disconnected"
+  ]
+}

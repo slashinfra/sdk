@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SshSetup",
+  "description": "The result of setting up SSH access on this computer.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The SSH config path."
+    },
+    "changed": {
+      "type": "boolean",
+      "description": "Whether the config changed."
+    }
+  },
+  "required": [
+    "path",
+    "changed"
+  ]
+}

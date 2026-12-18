@@ -41,6 +41,18 @@ class CliSurfaceMixin:
                 self.assertIn('Commands:', help)
             else:
                 self.assertIn('All commands as JSON: si --cli-schema', help)
+            output = command.get('output')
+            if output and output['json'] != 'stream' and command['path']:
+                lines = help.splitlines()
+                start = lines.index(next(line for line in lines if line.startswith('Output: ')))
+                self.assertTrue(lines[start].endswith(' record') or lines[start].endswith(' records'), lines[start])
+                schema_line = lines.index(next(line for line in lines[start:] if line.startswith('  schema: ')))
+                self.assertTrue(lines[schema_line].startswith('  schema: si schema '), lines[schema_line])
+                properties = lines[start + 1:schema_line]
+                self.assertTrue(properties, lines[start])
+                for line in properties:
+                    self.assertTrue(line.startswith('  '), line)
+                    self.assertLessEqual(len(line), 100, line)
             for child in command['commands']: check_help(child)
         check_help(actual)
         # The commands that act on one SVM name it SVM in their usage line: optional for `use` (the picker) and for the default SVM elsewhere.

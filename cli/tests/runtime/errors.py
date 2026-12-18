@@ -16,10 +16,19 @@ class ErrorsMixin:
     def test_piped_commands_use_json(self):
         rows = svm_rows()
         self.server.route = lambda *args: (200, {}, {'svms': rows, 'next_cursor': None})
+        # A pipe is still the text output; only --json or SI_JSON turns on JSON.
         listing = self.run_cli('svm', 'ls', piped=True)
-        self.assertEqual(json.loads(listing.stdout), rows)
+        self.assertIn(b'web', listing.stdout)
+        self.assertIn(b'running', listing.stdout)
         explicit = self.run_cli('svm', 'ls', '--json', piped=True)
-        self.assertEqual(listing.stdout, explicit.stdout)
+        self.assertEqual(json.loads(explicit.stdout), rows)
+        self.assertEqual(json.loads(self.run_cli('svm', 'ls', piped=True, environment={'SI_JSON': '1'}).stdout), rows)
+        for value in ['0', 'false', 'no', 'off', '']:
+            with self.subTest(si_json=value):
+                refused = self.run_cli('svm', 'default', piped=True, code=2, environment={'SI_JSON': value})
+                self.assertTrue(refused.stderr.startswith(b'error: No default SVM is set. (invalid_arguments)\n'), refused.stderr)
+        refused = self.run_cli('svm', 'default', piped=True, code=2, environment={'SI_JSON': '1'})
+        self.assertEqual(json.loads(refused.stderr)['code'], 'invalid_arguments')
         def route(method, path, body):
             if path.startswith('/svms?'):
                 return 200, {}, {'svms': rows[:1], 'next_cursor': None}
@@ -179,7 +188,7 @@ class ErrorsMixin:
         self.assertEqual((body['code'], body['fix'], body['docs']),
                          ('invalid_arguments', 'run si svm create --help', 'https://slashinfra.com/docs/cli/svm.md'))
         # Words that name no command list the top-level commands and link the CLI reference.
-        names = 'login, logout, whoami, svm, org, setup, update, feedback, telemetry'
+        names = 'login, logout, whoami, svm, org, setup, update, feedback, schema, telemetry'
         refused = self.run_cli('nonsense', code=2)
         self.assertEqual(refused.stderr.decode(),
                          'error: unknown command nonsense (invalid_arguments)\n'
@@ -338,3 +347,18 @@ class ErrorsMixin:
         self.server.route = refused_exec_route
         self.run_cli('svm', 'exec', ID, '--', 'true', code=75)
         self.assertEqual(len(refused_exec), 1)
+
+    def test_schema_inlines_refs_and_ignores_json(self):
+        output = self.run_cli('schema', 'svm').stdout
+        schema = json.loads(output)
+        self.assertNotIn(b'"$ref"', output)
+        self.assertIn('properties', schema)
+        self.assertIn('id', schema['properties'])
+        self.assertEqual(self.run_cli('--json', 'schema', 'error').stdout,
+                         self.run_cli('schema', 'error').stdout)
+        self.assertEqual(self.run_cli('--json', 'schema').stdout, self.run_cli('schema').stdout)
+        lines = self.run_cli('schema').stdout.decode().splitlines()
+        names = [line.split('  ', 1)[0] for line in lines]
+        self.assertEqual(names, sorted(names))
+        self.assertIn('error', names)
+        self.assertIn('svm', names)

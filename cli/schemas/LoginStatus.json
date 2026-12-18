@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LoginStatus",
+  "description": "The pending sign-in link, or the finished login.",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "logged_in"
+      ],
+      "description": "Whether the login is pending or finished."
+    },
+    "verification_uri_complete": {
+      "type": "string",
+      "description": "The link to open and approve for a pending login."
+    },
+    "user_code": {
+      "type": "string",
+      "description": "The code to approve for a pending login."
+    },
+    "expires_in": {
+      "type": "integer",
+      "description": "The seconds until the pending code expires."
+    },
+    "email": {
+      "type": "string",
+      "description": "The email of the signed-in person."
+    },
+    "org": {
+      "type": "string",
+      "description": "The organization of the signed-in person."
+    },
+    "role": {
+      "type": "string",
+      "description": "The role of the signed-in person."
+    }
+  },
+  "required": [
+    "status"
+  ]
+}

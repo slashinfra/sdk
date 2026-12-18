@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolsetsResult",
+  "description": "The toolset catalog, or the updated SVM with its toolsets.",
+  "oneOf": [
+    {
+      "$ref": "#/components/schemas/ToolsetList"
+    },
+    {
+      "$ref": "#/components/schemas/SvmUpdated"
+    }
+  ]
+}

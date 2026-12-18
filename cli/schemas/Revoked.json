@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Revoked",
+  "description": "The result of revoking a grant.",
+  "type": "object",
+  "properties": {
+    "revoked": {
+      "type": "boolean",
+      "const": true,
+      "description": "Always true."
+    }
+  },
+  "required": [
+    "revoked"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Logout",
+  "description": "The result of signing out.",
+  "type": "object",
+  "properties": {
+    "logged_out": {
+      "type": "boolean",
+      "const": true,
+      "description": "Always true."
+    }
+  },
+  "required": [
+    "logged_out"
+  ]
+}

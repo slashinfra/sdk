@@ -1,0 +1,423 @@
+["svm create"]
+text = "the name"
+json = "CreatedSvm"
+
+["svm ls"]
+text = "a table: name, state, compute mode, size, cpu, created, address"
+json = "[Svm]"
+
+["svm default"]
+text = "the default SVM name"
+json = "Default"
+
+["svm rm"]
+text = "deleted SVM and its disk"
+json = "Deleted"
+
+["svm shell"]
+text = "an interactive terminal"
+json = "stream"
+
+["svm exec"]
+text = "the program's output"
+json = "stream"
+
+["svm cp"]
+text = "copied files"
+json = "stream"
+
+["svm start"]
+text = "the SVM state"
+json = "SvmActionResult"
+
+["svm stop"]
+text = "the SVM state"
+json = "SvmActionResult"
+
+["svm pause"]
+text = "the SVM state"
+json = "SvmActionResult"
+
+["svm wait"]
+text = "the SVM state"
+json = "Svm"
+
+["svm sleep"]
+text = "the sleep policy"
+json = "Sleep"
+
+["svm toolsets"]
+text = "the toolset catalog or the saved toolsets"
+json = "ToolsetsResult"
+
+["svm github"]
+text = "the GitHub connection"
+json = "Github"
+
+["svm desktop"]
+text = "the remote desktop address"
+json = "Desktop"
+
+["svm port ls"]
+text = "a table: port, access, url"
+json = "[Port]"
+
+["svm port open"]
+text = "the port link"
+json = "Port"
+
+["svm port close"]
+text = "closed port"
+json = "ClosedPort"
+
+["svm port url"]
+text = "the port link"
+json = "PortLink"
+
+["svm port rotate"]
+text = "the rotated port"
+json = "Port"
+
+["svm port forward"]
+text = "the forwarded ports"
+json = "stream"
+
+["svm job start"]
+text = "the job number"
+json = "StartedJob"
+
+["svm job ls"]
+text = "the jobs"
+json = "stream"
+
+["svm job logs"]
+text = "the job output"
+json = "stream"
+
+["svm job wait"]
+text = "the job output"
+json = "stream"
+
+["svm job kill"]
+text = "the job result"
+json = "stream"
+
+["svm agent run"]
+text = "the agent output"
+json = "stream"
+
+["svm agent sessions"]
+text = "a table: session, agent, state, name, cwd, updated"
+json = "[AgentSessionSummary]"
+
+["svm agent send"]
+text = "the agent output"
+json = "stream"
+
+["svm agent attach"]
+text = "the agent terminal"
+json = "stream"
+
+["svm service add"]
+text = "the service"
+json = "Service"
+
+["svm service ls"]
+text = "a table: name, state, pid, restarts, port"
+json = "[Service]"
+
+["svm service get"]
+text = "a table: name, state, pid, restarts, port"
+json = "Service"
+
+["svm service start"]
+text = "the service"
+json = "Service"
+
+["svm service stop"]
+text = "the service"
+json = "Service"
+
+["svm service restart"]
+text = "the service"
+json = "Service"
+
+["svm service rm"]
+text = "deleted service"
+json = "Deleted"
+
+["svm service logs"]
+text = "the service log"
+json = "stream"
+
+["svm terminal ls"]
+text = "a table: name, command, state, detached"
+json = "[Terminal]"
+
+["svm terminal new"]
+text = "the terminal name"
+json = "TerminalNew"
+
+["svm terminal read"]
+text = "the terminal screen"
+json = "stream"
+
+["svm terminal send"]
+text = "the terminal result"
+json = "stream"
+
+["svm terminal keys"]
+text = "the terminal result"
+json = "stream"
+
+["svm terminal kill"]
+text = "the terminal result"
+json = "stream"
+
+["svm terminal rm"]
+text = "the terminal result"
+json = "stream"
+
+["svm schedule add"]
+text = "the schedule name and next fire"
+json = "Schedule"
+
+["svm schedule ls"]
+text = "a table: id, name, cron, next, state"
+json = "[Schedule]"
+
+["svm schedule rm"]
+text = "deleted schedule"
+json = "Deleted"
+
+["svm schedule run"]
+text = "the run id"
+json = "ScheduleRunStarted"
+
+["svm schedule runs"]
+text = "a table: due, started, status, job, detail"
+json = "[ScheduleRun]"
+
+["svm schedule enable"]
+text = "the schedule name and state"
+json = "Schedule"
+
+["svm schedule disable"]
+text = "the schedule name and state"
+json = "Schedule"
+
+["svm inbox"]
+text = "address, enabled, senders and webhook"
+json = "Inbox"
+
+["svm inbox enable"]
+text = "inbox enabled and address"
+json = "InboxIssued"
+
+["svm inbox disable"]
+text = "inbox disabled and address"
+json = "InboxIssued"
+
+["svm inbox senders"]
+text = "the sender rule"
+json = "InboxIssued"
+
+["svm inbox wake"]
+text = "the wake setting"
+json = "InboxIssued"
+
+["svm inbox webhook"]
+text = "the webhook and its secret"
+json = "InboxIssued"
+
+["svm inbox telegram connect"]
+text = "the bot and pair code"
+json = "TelegramConnected"
+
+["svm inbox telegram disconnect"]
+text = "telegram disconnected"
+json = "Disconnected"
+
+["svm inbox telegram pair"]
+text = "the pair code and expiry"
+json = "TelegramPairCode"
+
+["svm inbox telegram users"]
+text = "the allowed users"
+json = "TelegramStatus"
+
+["svm snapshot create"]
+text = "the snapshot id"
+json = "Snapshot"
+
+["svm snapshot ls"]
+text = "a table: id, name, state, stored, created, source, used by"
+json = "[Snapshot]"
+
+["svm snapshot rename"]
+text = "the new snapshot name"
+json = "Snapshot"
+
+["svm snapshot rm"]
+text = "deleted snapshot"
+json = "Deleted"
+
+["svm grant create"]
+text = "the grant link"
+json = "Grant"
+
+["svm grant revoke"]
+text = "revoked"
+json = "Revoked"
+
+["org project create"]
+text = "the project name"
+json = "Project"
+
+["org project rules"]
+text = "the access rules as JSON"
+json = "AccessRules"
+
+["org project ls"]
+text = "a table: id, name, created"
+json = "[Project]"
+
+["org project rm"]
+text = "deleted project"
+json = "Deleted"
+
+["org secret create"]
+text = "the secret name"
+json = "Secret"
+
+["org secret ls"]
+text = "a table: id, name, version, updated, description"
+json = "[Secret]"
+
+["org secret describe"]
+text = "the secret name"
+json = "Secret"
+
+["org secret replace"]
+text = "the secret name"
+json = "Secret"
+
+["org secret rm"]
+text = "deleted secret"
+json = "Deleted"
+
+["org ssh-key add"]
+text = "the key name and fingerprint"
+json = "SshKey"
+
+["org ssh-key ls"]
+text = "a table: name, type, fingerprint, added by, added"
+json = "[SshKey]"
+
+["org ssh-key rm"]
+text = "deleted key"
+json = "Deleted"
+
+["org profile ls"]
+text = "a table: id, name, toolsets, env, inbox, senders, filter, domains, updated"
+json = "[Profile]"
+
+["org profile create"]
+text = "the profile name"
+json = "Profile"
+
+["org profile show"]
+text = "the profile settings"
+json = "Profile"
+
+["org profile update"]
+text = "the profile name"
+json = "Profile"
+
+["org profile rm"]
+text = "deleted profile"
+json = "Deleted"
+
+["org connection add"]
+text = "the connection authorization"
+json = "ConnectionAuthorization"
+
+["org connection ls"]
+text = "a table: id, provider, account, status, created"
+json = "[Connection]"
+
+["org connection rm"]
+text = "deleted connection"
+json = "Deleted"
+
+["org db create"]
+text = "the database and its connection"
+json = "DatabaseCreated"
+
+["org db ls"]
+text = "a table: name, id, branches, user"
+json = "[Database]"
+
+["org db get"]
+text = "the database and its connection"
+json = "Database"
+
+["org db rm"]
+text = "deleted database"
+json = "Deleted"
+
+["org db branch"]
+text = "the branch and its connection"
+json = "DatabaseBranch"
+
+["org db backup"]
+text = "the backup schedule or a table of backups"
+json = "DatabaseBackup"
+
+["org db password"]
+text = "the database password"
+json = "DatabasePassword"
+
+["org audit"]
+text = "a table: at, actor, action, target, ip"
+json = "[AuditEntry]"
+
+["login"]
+text = "the sign-in status"
+json = "LoginStatus"
+
+["logout"]
+text = "the logout result"
+json = "Logout"
+
+["whoami"]
+text = "the organization, role and identity"
+json = "Whoami"
+
+["setup ssh"]
+text = "the SSH config path and whether it changed"
+json = "SshSetup"
+
+["update"]
+text = "the update result"
+json = "Update"
+
+["feedback"]
+text = "the feedback confirmation"
+json = "FeedbackSent"
+
+["schema"]
+text = "the schema list or one JSON Schema"
+json = "stream"
+
+["telemetry status"]
+text = "the telemetry state"
+json = "TelemetryStatus"
+
+["telemetry on"]
+text = "the telemetry choice"
+json = "stream"
+
+["telemetry off"]
+text = "the telemetry choice"
+json = "stream"

@@ -1,0 +1,8 @@
+$ si schema nope
+exit 2
+--- stdout
+--- stderr
+error: unknown schema nope (invalid_arguments)
+  fix: si schema lists the names.
+  next: si schema
+  docs: https://slashinfra.com/docs/cli/schema.md

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Service",
+  "description": "One service of an SVM.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The service name."
+    },
+    "state": {
+      "type": "string",
+      "description": "The state of the service."
+    },
+    "pid": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "The process id, or null."
+    },
+    "restarts": {
+      "type": "integer",
+      "description": "How many times the service restarted."
+    },
+    "port": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "The TCP port, or null."
+    },
+    "command": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The program and its arguments."
+    },
+    "dir": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The working directory, or null."
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The environment of the service."
+    },
+    "needs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The services that start first."
+    }
+  },
+  "required": [
+    "name",
+    "state",
+    "pid",
+    "restarts",
+    "port",
+    "command",
+    "dir",
+    "env",
+    "needs"
+  ]
+}

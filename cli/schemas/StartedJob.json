@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StartedJob",
+  "description": "The job that a background command started.",
+  "type": "object",
+  "properties": {
+    "svm": {
+      "type": "string",
+      "description": "The SVM of the job."
+    },
+    "job": {
+      "type": "integer",
+      "description": "The job number."
+    }
+  },
+  "required": [
+    "svm",
+    "job"
+  ]
+}
