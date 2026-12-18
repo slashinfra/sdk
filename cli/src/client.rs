@@ -774,21 +774,29 @@ fn is_svm_id(value: &str) -> bool {
 }
 
 fn is_svm_label(value: &str) -> bool {
-    let mut parts = value.split('-');
-    let (Some(adjective), Some(noun), Some(tail), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
+    let Some((name, tail)) = value.rsplit_once('-') else {
         return false;
     };
-    (2..=8).contains(&adjective.len())
-        && adjective.bytes().all(|byte| byte.is_ascii_lowercase())
-        && (2..=8).contains(&noun.len())
-        && noun.bytes().all(|byte| byte.is_ascii_lowercase())
+    let mut characters = name.bytes();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    first.is_ascii_lowercase()
+        && name.len() <= 32
+        && characters.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         && tail.len() == 4
         && tail
             .bytes()
             .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte))
         && tail.bytes().any(|byte| byte.is_ascii_digit())
+}
+
+fn address_label(first: &str) -> Option<&str> {
+    if is_svm_label(first) {
+        return Some(first);
+    }
+    let label = first.strip_suffix("-dev")?;
+    is_svm_label(label).then_some(label)
 }
 
 pub(super) fn svm_label(record: &Value) -> String {
@@ -808,14 +816,7 @@ fn label_of_host(host: &str, id: &str) -> Option<String> {
     {
         return Some(id.to_owned());
     }
-    let mut segments = first.split('-');
-    let label = format!(
-        "{}-{}-{}",
-        segments.next()?,
-        segments.next()?,
-        segments.next()?
-    );
-    is_svm_label(&label).then_some(label)
+    address_label(first).map(str::to_owned)
 }
 
 fn record_host(record: &Value) -> Option<String> {
@@ -864,14 +865,7 @@ fn host_template(record: &Value) -> Option<String> {
         id.len()
     } else {
         let first = host.split('.').next()?;
-        let mut segments = first.split('-');
-        let label = format!(
-            "{}-{}-{}",
-            segments.next()?,
-            segments.next()?,
-            segments.next()?
-        );
-        is_svm_label(&label).then_some(label.len())?
+        address_label(first)?.len()
     };
     Some(format!("{{id}}{}", host.get(prefix..)?))
 }
@@ -1018,5 +1012,37 @@ pub(super) fn completion_values<T: Send + 'static>(
     match receiver.recv_timeout(COMPLETION_TIMEOUT) {
         Ok(Some(value)) => Some(value),
         Ok(None) | Err(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{host_template, is_svm_label, label_of_host};
+
+    #[test]
+    fn address_labels_are_a_name_and_a_tail() {
+        for label in ["web-k4m2", "my-app-2-x9z1", "quiet-otter-k4m2"] {
+            assert!(is_svm_label(label), "{label}");
+        }
+        for label in ["web", "web-kkkk", "Web-k4m2"] {
+            assert!(!is_svm_label(label), "{label}");
+        }
+    }
+
+    #[test]
+    fn an_address_host_yields_its_label_and_template() {
+        let id = "k4m2p9q4ra";
+        assert_eq!(
+            label_of_host("web-k4m2-dev.slashinfra.dev", id).as_deref(),
+            Some("web-k4m2")
+        );
+        let record = serde_json::json!({
+            "id": id,
+            "host": "web-k4m2-dev.slashinfra.dev",
+        });
+        assert_eq!(
+            host_template(&record).as_deref(),
+            Some("{id}-dev.slashinfra.dev")
+        );
     }
 }
