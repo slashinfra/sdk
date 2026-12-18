@@ -154,8 +154,11 @@ pub(crate) enum Command {
         command: SetupCommand,
     },
     /// Install the latest si release and print what changed since your version
-    #[command(after_help = "Examples:\n  si update\n  si update --json")]
+    #[command(after_help = "Examples:\n  si update\n  si update --check\n  si update --json")]
     Update {
+        /// Print the notes of a newer release without installing it
+        #[arg(long)]
+        check: bool,
         #[arg(
             id = "project",
             long,

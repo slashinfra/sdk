@@ -16,7 +16,9 @@ use std::{
     io::{IsTerminal, Read, Write},
     os::unix::fs::PermissionsExt,
     path::Path,
-    time::Duration,
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    thread,
+    time::{Duration, Instant},
 };
 
 #[derive(Deserialize)]
@@ -41,7 +43,11 @@ impl Drop for Lock {
     }
 }
 
-pub(super) fn run(as_json: bool) -> Result<u8> {
+pub(super) fn run(as_json: bool, check: bool) -> Result<u8> {
+    let before = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    if check {
+        return check_update(as_json, &before);
+    }
     let path = fs::canonicalize(std::env::current_exe()?)?;
     let directory = path.parent().ok_or("executable has no parent directory")?;
     if !path.is_file() {
@@ -51,21 +57,13 @@ pub(super) fn run(as_json: bool) -> Result<u8> {
     fs::create_dir(&lock_path).map_err(|error| format!("cannot lock {}: {error}; if no install, update or uninstall is running, remove this empty lock directory; for a read-only install, reinstall with curl -fsSL https://slashinfra.com/install | sh", lock_path.display()))?;
     let _lock = Lock(lock_path);
     let origin = origin()?;
-    let client = Client::build(
-        reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .connect_timeout(Duration::from_secs(5))
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(user_agent()),
-        false,
-    )?;
+    let client = update_client()?;
     let progress = Progress(!as_json && std::io::stderr().is_terminal());
     progress.show("checking for a new version")?;
     let version = latest(&client, &origin)?;
-    let before = Version::parse(env!("CARGO_PKG_VERSION"))?;
     if version <= before {
         progress.show("")?;
-        return result(as_json, &before, &before, "", &path);
+        return result(as_json, &before, &before, &Ok(String::new()), &path);
     }
     let root = release_url(&origin, &version);
     progress.show(&format!("downloading si {version}"))?;
@@ -75,17 +73,6 @@ pub(super) fn run(as_json: bool) -> Result<u8> {
         1024 * 1024,
         &mut |_| Ok(()),
     )?)?;
-    // Every release publishes the notes of its own version (`## x.y.z` and its lines): the update prints them without the heading.
-    let changelog = String::from_utf8(get(
-        &client,
-        &format!("{root}/changelog.md"),
-        64 * 1024,
-        &mut |_| Ok(()),
-    )?)?;
-    let notes = changelog
-        .split_once('\n')
-        .map_or("", |(_, notes)| notes)
-        .trim();
     let target = target()?;
     let artifact = manifest
         .targets
@@ -104,6 +91,7 @@ pub(super) fn run(as_json: bool) -> Result<u8> {
     {
         return Err("invalid release manifest".into());
     }
+    let notes = Notes::start(&root);
     let tenths = artifact.size.div_ceil(100_000);
     let data = get(
         &client,
@@ -147,8 +135,145 @@ pub(super) fn run(as_json: bool) -> Result<u8> {
         return Err("the candidate binary has an invalid CLI identity".into());
     }
     candidate.persist(&path).map_err(|error| format!("cannot replace the executable: {error}; reinstall with curl -fsSL https://slashinfra.com/install | sh"))?;
+    let notes = notes.wait();
     progress.show("")?;
-    result(as_json, &before, &version, notes, &path)
+    result(as_json, &before, &version, &notes, &path)
+}
+
+const NOTES_BUDGET: Duration = Duration::from_secs(5);
+
+struct Notes {
+    started: Instant,
+    receiver: Receiver<std::result::Result<String, String>>,
+}
+
+impl Notes {
+    fn start(root: &str) -> Self {
+        let started = Instant::now();
+        let (sender, receiver) = mpsc::channel();
+        let root = root.to_owned();
+        if let Ok(handle) = thread::Builder::new()
+            .name("release-notes".into())
+            .spawn(move || {
+                drop(sender.send(fetch_available_notes(&root)));
+            })
+        {
+            drop(handle);
+        }
+        Self { started, receiver }
+    }
+
+    fn wait(self) -> std::result::Result<String, String> {
+        let remaining = NOTES_BUDGET
+            .checked_sub(self.started.elapsed())
+            .unwrap_or(Duration::ZERO);
+        match self.receiver.recv_timeout(remaining) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err("timed out".to_owned()),
+            Err(RecvTimeoutError::Disconnected) => Err("notes download failed".to_owned()),
+        }
+    }
+}
+
+fn http_client(timeout: Duration) -> Result<Client> {
+    Client::build(
+        reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .connect_timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(user_agent()),
+        false,
+    )
+}
+
+fn update_client() -> Result<Client> {
+    http_client(Duration::from_secs(30))
+}
+
+fn notes_client() -> Result<Client> {
+    http_client(Duration::from_secs(5))
+}
+
+fn check_update(as_json: bool, before: &Version) -> Result<u8> {
+    let origin = origin()?;
+    let client = update_client()?;
+    let progress = Progress(!as_json && std::io::stderr().is_terminal());
+    progress.show("checking for a new version")?;
+    let version = latest(&client, &origin)?;
+    if version <= *before {
+        progress.show("")?;
+        if as_json {
+            write_json(&json!({
+                "version_before": before.to_string(),
+                "version_after": before.to_string(),
+                "available": false,
+            }))?;
+        } else {
+            println!("si {before} is the latest release");
+        }
+        return Ok(0);
+    }
+    let root = release_url(&origin, &version);
+    let notes = fetch_available_notes(&root);
+    progress.show("")?;
+    if as_json {
+        let changes = match &notes {
+            Ok(text) => text.as_str(),
+            Err(_) => "",
+        };
+        write_json(&json!({
+            "version_before": before.to_string(),
+            "version_after": version.to_string(),
+            "available": true,
+            "changes": changes,
+        }))?;
+    } else {
+        println!("si {version} is available (installed: {before}); si update installs it");
+        print_notes(&notes);
+    }
+    if let Err(reason) = &notes {
+        report_notes_unavailable(&version, reason);
+    }
+    Ok(0)
+}
+
+fn fetch_available_notes(root: &str) -> std::result::Result<String, String> {
+    load_notes(root).map_err(|error| one_line(&error))
+}
+
+fn load_notes(root: &str) -> Result<String> {
+    let client = notes_client()?;
+    let changelog = String::from_utf8(get(
+        &client,
+        &format!("{root}/changelog.md"),
+        u64::MAX,
+        &mut |_| Ok(()),
+    )?)?;
+    Ok(changelog
+        .split_once('\n')
+        .map_or("", |(_, notes)| notes)
+        .trim()
+        .to_owned())
+}
+
+fn print_notes(notes: &std::result::Result<String, String>) {
+    if let Ok(text) = notes
+        && !text.is_empty()
+    {
+        println!("\n{text}");
+    }
+}
+
+fn one_line(error: &impl std::fmt::Display) -> String {
+    error
+        .to_string()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn report_notes_unavailable(version: &Version, reason: &str) {
+    eprintln!("release notes unavailable ({reason}): {RELEASES}/tag/cli-v{version}");
 }
 
 pub(super) fn origin() -> Result<String> {
@@ -269,28 +394,45 @@ fn get(
     }
     Ok(bytes)
 }
+
 fn result(
     as_json: bool,
     before: &Version,
     after: &Version,
-    notes: &str,
+    notes: &std::result::Result<String, String>,
     path: &Path,
 ) -> Result<u8> {
     let changed = before != after;
     if as_json {
         let body = if changed {
-            json!({"version_before":before.to_string(),"version_after":after.to_string(),"changed":true,"path":path,"changes":notes})
+            let notes_text = match notes {
+                Ok(text) => text.as_str(),
+                Err(_) => "",
+            };
+            json!({
+                "version_before": before.to_string(),
+                "version_after": after.to_string(),
+                "changed": true,
+                "path": path,
+                "changes": notes_text,
+            })
         } else {
-            json!({"version_before":before.to_string(),"version_after":after.to_string(),"changed":false,"path":path})
+            json!({
+                "version_before": before.to_string(),
+                "version_after": after.to_string(),
+                "changed": false,
+                "path": path,
+            })
         };
         write_json(&body)?;
     } else if changed {
         println!("updated {before} to {after} at {}", path.display());
-        if !notes.is_empty() {
-            println!("\n{notes}");
-        }
+        print_notes(notes);
     } else {
         println!("unchanged: {before} at {}", path.display());
+    }
+    if changed && let Err(reason) = notes {
+        report_notes_unavailable(after, reason);
     }
     Ok(0)
 }

@@ -705,7 +705,7 @@ fn run() -> u8 {
         Command::Login { .. } | Command::Logout { .. } | Command::Whoami { .. } => {
             auth::run(&arguments)
         }
-        Command::Update { .. } => update::run(arguments.json),
+        Command::Update { check, .. } => update::run(arguments.json, *check),
         Command::Svm { command } => svm::run(command, arguments.json, arguments.project.as_deref()),
         Command::Org { command } => org(command, arguments.json, arguments.project.as_deref()),
         Command::Setup { command } => ssh::run(command, arguments.json),
