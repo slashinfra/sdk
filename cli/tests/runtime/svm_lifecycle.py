@@ -503,6 +503,64 @@ class SvmLifecycleMixin:
         self.assertEqual(child.returncode, 130)
         self.assertEqual(json.loads(config.read_text())['default_svm'], '9876543210')
 
+    def test_name_cache_is_filled_and_cleared(self):
+        svms = {}
+        identifiers = [ID, '9876543210', 'abcdefghjk']
+        next_id = [0]
+        def route(method, path, body):
+            base = path.split('?')[0]
+            if method == 'POST' and base == '/svms':
+                payload = json.loads(body)
+                name = payload.get('name', 'quiet-otter')
+                identifier = identifiers[next_id[0]]
+                next_id[0] += 1
+                host = name + '-k4m2.slashinfra.dev'
+                record = {'id': identifier, 'name': name, 'host': host,
+                          'url': 'https://' + host + '/bin/bash', 'state': 'running', 'created_ms': 0}
+                svms[identifier] = record
+                return 201, {}, record
+            if method == 'GET' and base == '/svms':
+                return 200, {}, {'svms': list(svms.values()), 'next_cursor': None}
+            if method == 'GET' and base.startswith('/svms/'):
+                record = svms.get(base.rsplit('/', 1)[1])
+                if record is not None:
+                    return 200, {}, record
+                return 404, {'x-si-error': 'svm_not_found'}, json.dumps({'error': 'This SVM does not exist.', 'code': 'svm_not_found'}).encode()
+            if method == 'DELETE' and base.startswith('/svms/'):
+                identifier = base.rsplit('/', 1)[1]
+                if svms.pop(identifier, None) is not None:
+                    return 204, {}, b''
+                return 404, {'x-si-error': 'svm_not_found'}, json.dumps({'error': 'This SVM does not exist.', 'code': 'svm_not_found'}).encode()
+            if base == '/usr/bin/env':
+                return 200, {'X-Exit-Code': '0'}, b''
+            return 404, {}, error_body('not_found')
+        self.server.route = route
+        # create fills the name cache: exec by the name makes no control lookup.
+        self.run_cli('create', '--name', 'x')
+        self.server.requests.clear()
+        self.assertEqual(self.run_cli('exec', 'x', '--', 'true').stdout, b'')
+        control = [path.split('?')[0] for _, path, _, _ in self.server.requests if path.startswith('/svms')]
+        self.assertEqual(control, [])
+        self.assertTrue(any(method == 'POST' and path.startswith('/usr/bin/env')
+                            for method, path, _, _ in self.server.requests))
+        # The C8 sequence succeeds: rm drops the cached name, and the piped create saves it again.
+        self.run_cli('rm', 'x')
+        cache = json.loads((pathlib.Path(self.home.name)/'cache.json').read_text())
+        self.assertNotIn('|x', next(iter(cache['entries'].values())).get('names', {}))
+        self.run_cli('create', '--name', 'x', piped=True)
+        self.server.requests.clear()
+        self.run_cli('rm', 'x')
+        self.assertEqual([(method, path) for method, path, _, _ in self.server.requests if method == 'DELETE'],
+                         [('DELETE', '/svms/9876543210')])
+        # ls saves every listed SVM that has a name.
+        host = 'listed-k4m2.slashinfra.dev'
+        svms['abcdefghjk'] = {'id': 'abcdefghjk', 'name': 'listed', 'host': host,
+                              'url': 'https://' + host + '/bin/bash', 'state': 'running', 'created_ms': 0}
+        self.run_cli('ls')
+        self.server.requests.clear()
+        self.assertEqual(self.run_cli('exec', 'listed', '--', 'true').stdout, b'')
+        self.assertEqual([path for _, path, _, _ in self.server.requests if path.startswith('/svms')], [])
+
     def test_svm_sleep(self):
         self.server.route = lambda *args: (200, {}, {'id': ID, 'sleep': {'mode': 'auto'}})
         self.assertEqual(self.run_cli('svm', 'sleep', ID).stdout, b'auto\n')

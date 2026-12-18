@@ -194,6 +194,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     let response = auth::checked(response, hint)?;
     if let Command::Rm { .. } = &arguments.command {
         let id = path.rsplit('/').next().ok_or("missing SVM id")?;
+        connection.forget_svm_names(id)?;
         clear_default_svm(id)?;
         if arguments.json {
             write_json(&json!({"id":id,"deleted":true}))?;

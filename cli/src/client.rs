@@ -417,16 +417,9 @@ impl Connection {
         Ok(base)
     }
 
-    /// Saves the host template of an SVM record that names a `host` or a `url` whose host starts with its label or id.
+    /// Saves the host template and the name of an SVM record that names them.
     pub(super) fn remember_record(&self, record: &Value) -> Result<()> {
-        let Some(template) = host_template(record) else {
-            return Ok(());
-        };
-        let credential = crate::oauth::credential_for(&self.api_base)?;
-        if let Some(credential) = credential.as_deref() {
-            crate::state::save_host_template(&self.api_base, credential, &template)?;
-        }
-        Ok(())
+        self.remember_records(std::slice::from_ref(record))
     }
 
     fn remember_records(&self, records: &[Value]) -> Result<()> {
@@ -435,10 +428,44 @@ impl Connection {
             .filter_map(host_template)
             .collect::<BTreeSet<_>>();
         let credential = crate::oauth::credential_for(&self.api_base)?;
+        let Some(credential) = credential.as_deref() else {
+            return Ok(());
+        };
+        for template in templates {
+            crate::state::save_host_template(&self.api_base, credential, &template)?;
+        }
+        for record in records {
+            let Some(name) = record
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())
+            else {
+                continue;
+            };
+            let Some(id) = record
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+            else {
+                continue;
+            };
+            let host = record_host(record);
+            crate::state::save_svm_name(
+                &self.api_base,
+                credential,
+                self.project.as_deref(),
+                name,
+                id,
+                host.as_deref(),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn forget_svm_names(&self, id: &str) -> Result<()> {
+        let credential = crate::oauth::credential_for(&self.api_base)?;
         if let Some(credential) = credential.as_deref() {
-            for template in templates {
-                crate::state::save_host_template(&self.api_base, credential, &template)?;
-            }
+            crate::state::clear_svm_names_for_id(&self.api_base, credential, id)?;
         }
         Ok(())
     }

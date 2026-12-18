@@ -14,7 +14,6 @@ use std::{
 };
 
 pub(super) const REFRESH_MARGIN_SECONDS: i64 = 60;
-const NAME_TTL_SECONDS: i64 = 24 * 60 * 60;
 
 /// An absolute time in Unix seconds, written as an RFC 3339 UTC string. Reading also accepts an integer of seconds (or milliseconds).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,7 +130,6 @@ pub(super) struct CachedName {
     pub(super) id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) host: Option<String>,
-    pub(super) saved_at: Timestamp,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -177,8 +175,6 @@ impl Entry {
             self.machines_token = None;
         }
         self.svm_tokens.retain(|_, token| token.valid(now));
-        self.names
-            .retain(|_, name| now.saturating_sub(name.saved_at.unix()) < NAME_TTL_SECONDS);
     }
 }
 
@@ -374,17 +370,15 @@ fn name_key(project: Option<&str>, name: &str) -> String {
     format!("{}|{name}", project.unwrap_or(""))
 }
 
-/// The cached SVM of a name under the API origin, credential and project, or None before its first lookup or after 24 h.
+/// The cached SVM of a name under the API origin, credential and project, or None before its first lookup.
 pub(super) fn svm_name(
     api_base: &str,
     credential: &str,
     project: Option<&str>,
     name: &str,
 ) -> Result<Option<CachedName>> {
-    let now = now_seconds();
     Ok(read_entry(api_base, credential)?
-        .and_then(|entry| entry.names.get(&name_key(project, name)).cloned())
-        .filter(|cached| now.saturating_sub(cached.saved_at.unix()) < NAME_TTL_SECONDS))
+        .and_then(|entry| entry.names.get(&name_key(project, name)).cloned()))
 }
 
 pub(super) fn save_svm_name(
@@ -401,7 +395,6 @@ pub(super) fn save_svm_name(
             CachedName {
                 id: id.to_owned(),
                 host: host.map(str::to_owned),
-                saved_at: Timestamp(now_seconds()),
             },
         );
         Ok(())
@@ -416,6 +409,13 @@ pub(super) fn clear_svm_name(
 ) -> Result<()> {
     update_entry(api_base, credential, |entry| {
         entry.names.remove(&name_key(project, name));
+        Ok(())
+    })
+}
+
+pub(super) fn clear_svm_names_for_id(api_base: &str, credential: &str, id: &str) -> Result<()> {
+    update_entry(api_base, credential, |entry| {
+        entry.names.retain(|_, cached| cached.id != id);
         Ok(())
     })
 }

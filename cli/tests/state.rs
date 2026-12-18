@@ -395,7 +395,7 @@ fn a_login_invalid_token_is_dropped_and_retried_once_after_refresh() -> Result<(
 }
 
 #[test]
-fn expired_names_are_ignored_and_removed_on_the_next_write() -> Result<()> {
+fn names_saved_more_than_a_day_ago_are_still_used() -> Result<()> {
     let home = tempfile::tempdir()?;
     let directory = home.path();
     let server = FakeServer::start(|req, base, problems| {
@@ -410,10 +410,13 @@ fn expired_names_are_ignored_and_removed_on_the_next_write() -> Result<()> {
                 200,
                 json!({"access_token": "key-token", "token_type": "Bearer", "expires_in": 900}),
             ),
-            ("GET", "/svms/web") => Reply::json(
-                200,
-                json!({"id": "bbbbbbbbbb", "name": "web", "url": "https://bbbbbbbbbb.slashinfra.dev/bin/bash"}),
-            ),
+            ("GET", "/svms/web") => {
+                problems.push("an old name entry must not be looked up".into());
+                Reply::json(
+                    200,
+                    json!({"id": "bbbbbbbbbb", "name": "web", "url": "https://bbbbbbbbbb.slashinfra.dev/bin/bash"}),
+                )
+            }
             ("POST", "/usr/bin/env") => Reply::empty(200).with_header("x-exit-code", "0"),
             _ => {
                 problems.push(format!("unexpected {} {}", req.method, req.path));
@@ -447,20 +450,20 @@ fn expired_names_are_ignored_and_removed_on_the_next_write() -> Result<()> {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let requests = server.requests();
     assert_eq!(
-        requests
+        server
+            .requests()
             .iter()
             .filter(|request| request.method == "GET" && request.path == "/svms/web")
             .count(),
-        1
+        0
     );
     let cache: Value = parse_json(&std::fs::read(cache_path(directory))?);
     let names = cache["entries"][key_entry(&server.base)]["names"]
         .as_object()
         .ok_or("no names map")?;
     assert_eq!(names.len(), 1, "{cache}");
-    assert_eq!(names["|web"]["id"], "bbbbbbbbbb");
+    assert_eq!(names["|web"]["id"], "aaaaaaaaaa");
     server.assert_clean();
     Ok(())
 }
