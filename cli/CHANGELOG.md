@@ -1,5 +1,12 @@
 # CLI changelog
 
+## [0.9.1](https://github.com/slashinfra/sdk/compare/cli-v0.9.0...cli-v0.9.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **cli:** report a missing or refused login as unauthorized ([7048e1d](https://github.com/slashinfra/sdk/commit/7048e1dd63e5679e56dfb0a8bf79d9079853713f))
+
 ## [0.9.0](https://github.com/slashinfra/sdk/compare/cli-v0.8.0...cli-v0.9.0) (2026-12-18)
 
 
