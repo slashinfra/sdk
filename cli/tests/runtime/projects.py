@@ -5,7 +5,6 @@ import urllib
 from .fixture import (
     ERRORS_PAGE,
     ID,
-    api_error,
     error_body,
 )
 

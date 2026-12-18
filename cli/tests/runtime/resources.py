@@ -5,7 +5,6 @@ from .fixture import (
     ERRORS_PAGE,
     ID,
     WSPROXY_PORT,
-    api_error,
     error_body,
 )
 
