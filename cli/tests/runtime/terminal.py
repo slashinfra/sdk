@@ -77,9 +77,14 @@ class TerminalMixin:
             self.assertEqual(received[1],b'hello\n')
             self.assertEqual(json.loads(received[2]),expected_size)
             self.assertEqual(terminal_mode(slave),before)
-            output = os.read(master,4096)
+            # The pty hands the child's writes to the master in the background: poll until the last one arrived, as for the prompt.
+            output=b''
+            deadline=time.monotonic()+10
+            while TERMINAL_RESET not in output.partition(b'terminal bytes')[2] and time.monotonic()<deadline:
+                ready,_,_=select.select([master],[],[],max(0,deadline-time.monotonic()))
+                if ready: output+=os.read(master,4096)
             self.assertIn(b'terminal bytes',output)
-            self.assertIn(TERMINAL_RESET,output)
+            self.assertIn(TERMINAL_RESET,output.partition(b'terminal bytes')[2])
 
     def test_terminal_first_connect_fails(self):
         probe = socket.socket()
