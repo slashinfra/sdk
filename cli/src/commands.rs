@@ -68,7 +68,7 @@ pub(crate) enum Command {
     },
     #[command(about = "Create an SVM; print its name at a terminal, and its record when piped.")]
     Create {
-        /// The name: lowercase letters, digits and hyphens, at most 32 characters; unique in the project.
+        /// The SVM's name, unique in its project; its address is the name plus a random ending, such as web-k4m2.slashinfra.dev.
         #[arg(long)]
         name: Option<String>,
         /// The compute mode: shared or dedicated.

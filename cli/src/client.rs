@@ -253,10 +253,6 @@ impl Connection {
             && let Some(cached) =
                 crate::state::svm_name(&self.api_base, credential, self.project.as_deref(), svm)?
         {
-            let label = cached
-                .host
-                .as_deref()
-                .and_then(|host| label_of_host(host, &cached.id));
             let origin = match cached.host {
                 Some(host) => Some(format!("https://{host}")),
                 None => self.template_origin(&cached.id)?,
@@ -265,7 +261,7 @@ impl Connection {
                 id: cached.id,
                 origin,
                 looked_up: false,
-                label,
+                label: Some(svm.to_owned()),
             });
         }
         let (id, origin, label) = self.fetch_resolution(svm)?;
@@ -818,7 +814,7 @@ fn is_svm_label(value: &str) -> bool {
         && tail.bytes().any(|byte| byte.is_ascii_digit())
 }
 
-fn address_label(first: &str) -> Option<&str> {
+fn address_label_of_first(first: &str) -> Option<&str> {
     if is_svm_label(first) {
         return Some(first);
     }
@@ -827,10 +823,24 @@ fn address_label(first: &str) -> Option<&str> {
 }
 
 pub(super) fn svm_label(record: &Value) -> String {
+    if let Some(name) = record
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+    {
+        return name.to_owned();
+    }
     let id = record.get("id").and_then(Value::as_str).unwrap_or("");
     record_host(record)
         .and_then(|host| label_of_host(&host, id))
         .unwrap_or_else(|| id.to_owned())
+}
+
+pub(super) fn address_label(record: &Value) -> String {
+    let id = record.get("id").and_then(Value::as_str).unwrap_or("");
+    record_host(record)
+        .and_then(|host| label_of_host(&host, id))
+        .unwrap_or_default()
 }
 
 fn label_of_host(host: &str, id: &str) -> Option<String> {
@@ -843,7 +853,7 @@ fn label_of_host(host: &str, id: &str) -> Option<String> {
     {
         return Some(id.to_owned());
     }
-    address_label(first).map(str::to_owned)
+    address_label_of_first(first).map(str::to_owned)
 }
 
 fn record_host(record: &Value) -> Option<String> {
@@ -892,7 +902,7 @@ fn host_template(record: &Value) -> Option<String> {
         id.len()
     } else {
         let first = host.split('.').next()?;
-        address_label(first)?.len()
+        address_label_of_first(first)?.len()
     };
     Some(format!("{{id}}{}", host.get(prefix..)?))
 }

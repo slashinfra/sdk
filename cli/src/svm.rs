@@ -3,7 +3,7 @@
 use crate::auth::JsonBody;
 use crate::{
     Result, auth,
-    client::{Connection, ResolvedSvm, encode, svm_id, svm_label, svm_rows},
+    client::{Connection, ResolvedSvm, address_label, encode, svm_id, svm_label, svm_rows},
     commands::{Arguments, Command, SvmCommand},
     config::{clear_default_svm, set_default_svm},
     json::{amount, field, table, text, timestamp, write_json},
@@ -376,7 +376,10 @@ pub(super) fn toolsets(
     if json_output {
         write_json(&machine)?;
     } else {
-        println!("toolsets saved; they apply at the next restart (si svm stop {svm})");
+        println!(
+            "toolsets saved; they apply at the next restart (si svm stop {})",
+            svm_label(&machine)
+        );
     }
     Ok(0)
 }
@@ -416,24 +419,24 @@ fn print_svms(rows: &[Value], json_output: bool) -> Result<u8> {
     } else {
         table(
             &[
-                "svm",
                 "name",
+                "state",
                 "compute mode",
                 "size",
                 "cpu",
-                "state",
                 "created",
+                "address",
             ],
             rows.iter()
                 .map(|row| {
                     vec![
                         svm_label(row),
-                        text(row, "name"),
+                        text(row, "state"),
                         text(row, "compute_mode"),
                         amount(row, "memory_mib", resources::memory_text),
                         amount(row, "cpu_millis", resources::cpu_text),
-                        text(row, "state"),
                         timestamp(row.get("created_ms").and_then(Value::as_i64).unwrap_or(0)),
+                        address_label(row),
                     ]
                 })
                 .collect(),
