@@ -1,4 +1,6 @@
 import type { components } from "../generated/api.js";
+import { Mailbox } from "../api/self.js";
+import type { Message, MessageList, MessageReply } from "../api/self.js";
 import type { ApiCalls } from "./shared.js";
 
 /**
@@ -211,12 +213,78 @@ export class SvmInbox {
  */
 export class SvmMessages {
   readonly #api: ApiCalls;
+  readonly #mailbox: Mailbox;
 
   /**
    * @internal
    */
   constructor(api: ApiCalls) {
     this.#api = api;
+    this.#mailbox = new Mailbox(api);
+  }
+
+  /**
+   * List one page of the messages of the SVM.
+   *
+   * @example
+   * const page = await vm.messages.list({ all: true, limit: 10 });
+   * console.log(page.messages.length);
+   */
+  list(options?: { all?: boolean; limit?: number; signal?: AbortSignal }): Promise<MessageList> {
+    return this.#mailbox.list(options);
+  }
+
+  /**
+   * Get one message of the SVM with its body.
+   *
+   * @example
+   * const message = await vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   * console.log(message.subject);
+   */
+  get(id: string, options?: { signal?: AbortSignal }): Promise<Message> {
+    return this.#mailbox.get(id, options);
+  }
+
+  /**
+   * Acknowledge one message of the SVM.
+   *
+   * @example
+   * await vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   */
+  async ack(id: string, options?: { signal?: AbortSignal }): Promise<void> {
+    await this.#mailbox.ack(id, options);
+  }
+
+  /**
+   * Get the bytes of one attachment of a message.
+   *
+   * @example
+   * const bytes = await vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0);
+   * console.log(bytes.length);
+   */
+  attachment(id: string, index: number, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
+    return this.#mailbox.attachment(id, index, options);
+  }
+
+  /**
+   * Get the stored raw object of a message as bytes.
+   *
+   * @example
+   * const raw = await vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   * console.log(new TextDecoder().decode(raw));
+   */
+  raw(id: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
+    return this.#mailbox.raw(id, options);
+  }
+
+  /**
+   * Reply to one Telegram message of the SVM.
+   *
+   * @example
+   * await vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", { text: "on it" });
+   */
+  async reply(id: string, body: MessageReply, options?: { signal?: AbortSignal }): Promise<void> {
+    await this.#mailbox.reply(id, body, options);
   }
 
   /**

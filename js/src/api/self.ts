@@ -1,6 +1,77 @@
-import type { HttpClient, Query } from "../http.js";
+import type { ApiRequestOptions, HttpClient, HttpMethod, Query } from "../http.js";
 import type { components } from "../generated/api.js";
+import type { ApiCalls } from "../svm/shared.js";
 import { withSignal } from "./shared.js";
+
+export class Mailbox {
+  readonly #api: ApiCalls;
+
+  constructor(api: ApiCalls) {
+    this.#api = api;
+  }
+
+  list(options?: { all?: boolean; limit?: number; signal?: AbortSignal }): Promise<MessageList> {
+    const query: Query = {};
+    if (options?.all !== undefined) {
+      query.all = options.all;
+    }
+    if (options?.limit !== undefined) {
+      query.limit = options.limit;
+    }
+    return this.#api.call<MessageList>("GET", this.#path(), {
+      query,
+      ...withSignal(options?.signal),
+    });
+  }
+
+  get(id: string, options?: { signal?: AbortSignal }): Promise<Message> {
+    return this.#api.call<Message>("GET", this.#path(id), {
+      ...withSignal(options?.signal),
+    });
+  }
+
+  async ack(id: string, options?: { signal?: AbortSignal }): Promise<void> {
+    await this.#api.call<void>("POST", `${this.#path(id)}/ack`, {
+      ...withSignal(options?.signal),
+    });
+  }
+
+  attachment(id: string, index: number, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
+    return this.#api.callBytes("GET", `${this.#path(id)}/attachments/${index}`, {
+      ...withSignal(options?.signal),
+    });
+  }
+
+  raw(id: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
+    return this.#api.callBytes("GET", `${this.#path(id)}/raw`, {
+      ...withSignal(options?.signal),
+    });
+  }
+
+  async reply(id: string, body: MessageReply, options?: { signal?: AbortSignal }): Promise<void> {
+    await this.#api.call<void>("POST", `${this.#path(id)}/reply`, {
+      body,
+      ...withSignal(options?.signal),
+    });
+  }
+
+  #path(id?: string): string {
+    const base = `/svms/${encodeURIComponent(this.#api.ref())}/messages`;
+    return id === undefined ? base : `${base}/${encodeURIComponent(id)}`;
+  }
+}
+
+function selfApi(client: HttpClient): ApiCalls {
+  return {
+    ref: () => "self",
+    call<T>(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<T> {
+      return client.call<T>(method, path, options);
+    },
+    callBytes(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<Uint8Array> {
+      return client.callBytes(method, path, options);
+    },
+  };
+}
 
 /**
  * The inbox messages of the calling SVM, addressed by its own key.
@@ -10,13 +81,13 @@ import { withSignal } from "./shared.js";
  * console.log(page.messages[0]?.subject);
  */
 export class SelfMessages {
-  readonly #client: HttpClient;
+  readonly #mailbox: Mailbox;
 
   /**
    * @internal
    */
   constructor(client: HttpClient) {
-    this.#client = client;
+    this.#mailbox = new Mailbox(selfApi(client));
   }
 
   /**
@@ -27,17 +98,7 @@ export class SelfMessages {
    * console.log(page.messages.length);
    */
   list(options?: { all?: boolean; limit?: number; signal?: AbortSignal }): Promise<MessageList> {
-    const query: Query = {};
-    if (options?.all !== undefined) {
-      query.all = options.all;
-    }
-    if (options?.limit !== undefined) {
-      query.limit = options.limit;
-    }
-    return this.#client.call<MessageList>("GET", "/svms/self/messages", {
-      query,
-      ...withSignal(options?.signal),
-    });
+    return this.#mailbox.list(options);
   }
 
   /**
@@ -48,9 +109,7 @@ export class SelfMessages {
    * console.log(message.subject);
    */
   get(id: string, options?: { signal?: AbortSignal }): Promise<Message> {
-    return this.#client.call<Message>("GET", `/svms/self/messages/${encodeURIComponent(id)}`, {
-      ...withSignal(options?.signal),
-    });
+    return this.#mailbox.get(id, options);
   }
 
   /**
@@ -60,9 +119,7 @@ export class SelfMessages {
    * await si.self.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA");
    */
   async ack(id: string, options?: { signal?: AbortSignal }): Promise<void> {
-    await this.#client.call<void>("POST", `/svms/self/messages/${encodeURIComponent(id)}/ack`, {
-      ...withSignal(options?.signal),
-    });
+    await this.#mailbox.ack(id, options);
   }
 
   /**
@@ -73,11 +130,7 @@ export class SelfMessages {
    * console.log(bytes.length);
    */
   attachment(id: string, index: number, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
-    return this.#client.callBytes(
-      "GET",
-      `/svms/self/messages/${encodeURIComponent(id)}/attachments/${index}`,
-      { ...withSignal(options?.signal) },
-    );
+    return this.#mailbox.attachment(id, index, options);
   }
 
   /**
@@ -88,9 +141,7 @@ export class SelfMessages {
    * console.log(new TextDecoder().decode(raw));
    */
   raw(id: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
-    return this.#client.callBytes("GET", `/svms/self/messages/${encodeURIComponent(id)}/raw`, {
-      ...withSignal(options?.signal),
-    });
+    return this.#mailbox.raw(id, options);
   }
 
   /**
@@ -100,12 +151,18 @@ export class SelfMessages {
    * await si.self.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", { text: "on it" });
    */
   async reply(id: string, body: MessageReply, options?: { signal?: AbortSignal }): Promise<void> {
-    await this.#client.call<void>("POST", `/svms/self/messages/${encodeURIComponent(id)}/reply`, {
-      body,
-      ...withSignal(options?.signal),
-    });
+    await this.#mailbox.reply(id, body, options);
   }
 }
+
+/**
+ * The calling SVM with its inbox, ports and permissions.
+ *
+ * @example
+ * const detail = await si.self.get();
+ * console.log(detail.id);
+ */
+export type SvmDetail = components["schemas"]["SvmDetail"];
 
 /**
  * The calling SVM itself, addressed by its own key.
@@ -118,11 +175,27 @@ export class SelfResource {
   /** The inbox messages of the calling SVM. */
   readonly messages: SelfMessages;
 
+  readonly #client: HttpClient;
+
   /**
    * @internal
    */
   constructor(client: HttpClient) {
+    this.#client = client;
     this.messages = new SelfMessages(client);
+  }
+
+  /**
+   * Return the calling SVM with its inbox, ports and permissions.
+   *
+   * @example
+   * const detail = await si.self.get();
+   * console.log(detail.permissions.length);
+   */
+  get(options?: { signal?: AbortSignal }): Promise<SvmDetail> {
+    return this.#client.call<SvmDetail>("GET", "/svms/self", {
+      ...withSignal(options?.signal),
+    });
   }
 }
 

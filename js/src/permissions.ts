@@ -5,6 +5,8 @@ export const PERMISSIONS = [
   "svms:exec",
   "svms:delete",
   "messages:send",
+  "messages:read",
+  "messages:write",
   "snapshots:read",
   "snapshots:write",
   "secrets:read",

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { Slashinfra } from "../src/index.js";
-import { createVm, empty, json, recordingFetch, text } from "./helpers.js";
+import { createVm, empty, json, recordingFetch, svmData, text } from "./helpers.js";
 
 // operationId -> ["client" | "vm", ...segments from that root]
 const MAPPING: Record<string, [string, string[]]> = {
@@ -54,6 +54,7 @@ const MAPPING: Record<string, [string, string[]]> = {
   "secrets.presets.list": ["client", ["secrets", "presets", "list"]],
   "secrets.replace": ["client", ["secrets", "replace"]],
   "secrets.update": ["client", ["secrets", "update"]],
+  "self.get": ["client", ["self", "get"]],
   "self.messages.ack": ["client", ["self", "messages", "ack"]],
   "self.messages.attachment": ["client", ["self", "messages", "attachment"]],
   "self.messages.get": ["client", ["self", "messages", "get"]],
@@ -78,6 +79,12 @@ const MAPPING: Record<string, [string, string[]]> = {
   "svms.inbox.telegram.users.set": ["vm", ["inbox", "telegram", "users", "set"]],
   "svms.inbox.webhook.rotate": ["vm", ["inbox", "webhook", "rotate"]],
   "svms.list": ["client", ["svms", "list"]],
+  "svms.messages.ack": ["vm", ["messages", "ack"]],
+  "svms.messages.attachment": ["vm", ["messages", "attachment"]],
+  "svms.messages.get": ["vm", ["messages", "get"]],
+  "svms.messages.list": ["vm", ["messages", "list"]],
+  "svms.messages.raw": ["vm", ["messages", "raw"]],
+  "svms.messages.reply": ["vm", ["messages", "reply"]],
   "svms.messages.send": ["vm", ["messages", "send"]],
   "svms.pause": ["vm", ["pause"]],
   "svms.ports.close": ["vm", ["ports", "close"]],
@@ -341,6 +348,9 @@ describe("self messages", () => {
       if (path === "/svms/self/messages") {
         return json({ messages: [] });
       }
+      if (path === "/svms/self") {
+        return json({ id: "6f1c0f0e8a", permissions: [] });
+      }
       return json({ id: "01JCK3AAAAAAAAAAAAAAAAAAAA", subject: "Nightly backup" });
     });
 
@@ -350,11 +360,13 @@ describe("self messages", () => {
     const attachment = await si.self.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0);
     const raw = await si.self.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA");
     await si.self.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", { text: "on it" });
+    const detail = await si.self.get();
 
     expect(listed.messages).toEqual([]);
     expect(message.subject).toBe("Nightly backup");
     expect(new TextDecoder().decode(attachment)).toBe("PNGdata");
     expect(new TextDecoder().decode(raw)).toBe("From: sender@example.com");
+    expect(detail.id).toBe("6f1c0f0e8a");
     expect(requests.map(shape)).toEqual([
       "GET /svms/self/messages",
       "GET /svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA",
@@ -362,6 +374,64 @@ describe("self messages", () => {
       "GET /svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/attachments/0",
       "GET /svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/raw",
       "POST /svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/reply",
+      "GET /svms/self",
+    ]);
+    const list = new URL(requests[0]?.url ?? "");
+    expect(list.searchParams.get("all")).toBe("true");
+    expect(list.searchParams.get("limit")).toBe("5");
+    expect(await requests[5]?.json()).toEqual({ text: "on it" });
+  });
+});
+
+describe("vm messages", () => {
+  it("lists, gets, acks, downloads and replies for a ref", async () => {
+    const { si, requests } = client((request) => {
+      const path = new URL(request.url).pathname;
+      if (path === "/svms/web") {
+        return json(
+          svmData({
+            id: "web",
+            name: "web",
+            host: "web.slashinfra.dev",
+            url: "https://web.slashinfra.dev/bin/bash",
+          }),
+        );
+      }
+      if (path.endsWith("/attachments/0")) {
+        return text("PNGdata");
+      }
+      if (path.endsWith("/raw")) {
+        return text("From: sender@example.com");
+      }
+      if (path.endsWith("/ack") || path.endsWith("/reply")) {
+        return empty(204);
+      }
+      if (path === "/svms/web/messages") {
+        return json({ messages: [] });
+      }
+      return json({ id: "01JCK3AAAAAAAAAAAAAAAAAAAA", subject: "Nightly backup" });
+    });
+    const vm = await si.svms.get("web");
+    requests.length = 0;
+
+    const listed = await vm.messages.list({ all: true, limit: 5 });
+    const message = await vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA");
+    await vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA");
+    const attachment = await vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0);
+    const raw = await vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA");
+    await vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", { text: "on it" });
+
+    expect(listed.messages).toEqual([]);
+    expect(message.subject).toBe("Nightly backup");
+    expect(new TextDecoder().decode(attachment)).toBe("PNGdata");
+    expect(new TextDecoder().decode(raw)).toBe("From: sender@example.com");
+    expect(requests.map(shape)).toEqual([
+      "GET /svms/web/messages",
+      "GET /svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA",
+      "POST /svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/ack",
+      "GET /svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/attachments/0",
+      "GET /svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/raw",
+      "POST /svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/reply",
     ]);
     const list = new URL(requests[0]?.url ?? "");
     expect(list.searchParams.get("all")).toBe("true");

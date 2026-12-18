@@ -3,6 +3,7 @@ import type { ApiRequestOptions, HttpMethod } from "../http.js";
 export interface ApiCalls {
   ref(): string;
   call<T>(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<T>;
+  callBytes(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<Uint8Array>;
 }
 
 export function serviceCommand(command: string | string[], what: string): string[] {

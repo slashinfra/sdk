@@ -1108,6 +1108,7 @@ type ConnectionDetail = components["schemas"]["ConnectionDetail"];
 interface ApiCalls {
   ref(): string;
   call<T>(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<T>;
+  callBytes(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<Uint8Array>;
 }
 /**
  * The past fires of one schedule of an SVM.
@@ -1718,6 +1719,14 @@ declare class SelfMessages {
   }): Promise<void>;
 }
 /**
+ * The calling SVM with its inbox, ports and permissions.
+ *
+ * @example
+ * const detail = await si.self.get();
+ * console.log(detail.id);
+ */
+type SvmDetail = components["schemas"]["SvmDetail"];
+/**
  * The calling SVM itself, addressed by its own key.
  *
  * @example
@@ -1725,12 +1734,23 @@ declare class SelfMessages {
  * console.log(page.messages.length);
  */
 declare class SelfResource {
+  #private;
   /** The inbox messages of the calling SVM. */
   readonly messages: SelfMessages;
   /**
    * @internal
    */
   constructor(client: HttpClient);
+  /**
+   * Return the calling SVM with its inbox, ports and permissions.
+   *
+   * @example
+   * const detail = await si.self.get();
+   * console.log(detail.permissions.length);
+   */
+  get(options?: {
+    signal?: AbortSignal;
+  }): Promise<SvmDetail>;
 }
 /**
  * A message in the inbox of an SVM, with its body.
@@ -2986,6 +3006,66 @@ declare class SvmMessages {
    * @internal
    */
   constructor(api: ApiCalls);
+  /**
+   * List one page of the messages of the SVM.
+   *
+   * @example
+   * const page = await vm.messages.list({ all: true, limit: 10 });
+   * console.log(page.messages.length);
+   */
+  list(options?: {
+    all?: boolean;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<MessageList>;
+  /**
+   * Get one message of the SVM with its body.
+   *
+   * @example
+   * const message = await vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   * console.log(message.subject);
+   */
+  get(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<Message>;
+  /**
+   * Acknowledge one message of the SVM.
+   *
+   * @example
+   * await vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   */
+  ack(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
+  /**
+   * Get the bytes of one attachment of a message.
+   *
+   * @example
+   * const bytes = await vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0);
+   * console.log(bytes.length);
+   */
+  attachment(id: string, index: number, options?: {
+    signal?: AbortSignal;
+  }): Promise<Uint8Array>;
+  /**
+   * Get the stored raw object of a message as bytes.
+   *
+   * @example
+   * const raw = await vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   * console.log(new TextDecoder().decode(raw));
+   */
+  raw(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<Uint8Array>;
+  /**
+   * Reply to one Telegram message of the SVM.
+   *
+   * @example
+   * await vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", { text: "on it" });
+   */
+  reply(id: string, body: MessageReply, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
   /**
    * Send a message to the inbox of the SVM.
    *
@@ -4390,7 +4470,7 @@ interface RequestOptions<P extends RequestPath, M extends RequestMethod<P>> {
  */
 type RequestResult<P extends RequestPath, M extends RequestMethod<P>> = ResponseBody<SuccessResponses<OperationAt<P, M>>>;
 /** The named permissions of an API key and of an SVM access rule, in canonical order. */
-export declare const PERMISSIONS: readonly ["svms:read", "svms:write", "svms:exec", "svms:delete", "messages:send", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:write", "usage:read", "audit:read", "infrastructure:write"];
+export declare const PERMISSIONS: readonly ["svms:read", "svms:write", "svms:exec", "svms:delete", "messages:send", "messages:read", "messages:write", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:write", "usage:read", "audit:read", "infrastructure:write"];
 /**
  * One named permission.
  *
@@ -4550,4 +4630,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };

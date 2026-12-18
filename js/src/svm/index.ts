@@ -98,6 +98,11 @@ export class Svm {
     const api: ApiCalls = {
       ref: () => this.id,
       call: (method, path, options) => this.#call(method, path, options),
+      callBytes: (method, path, options) =>
+        this.#client.callBytes(method, path, {
+          ...options,
+          query: { project: this.data.project, ...options?.query },
+        }),
     };
     this.exec = createExec(transport);
     this.files = new Files(transport);

@@ -72,6 +72,7 @@ export type {
   MessageList,
   MessageReply,
   MessageSummary,
+  SvmDetail,
 } from "./api/self.js";
 export type { Toolset, ToolsetList } from "./api/toolsets.js";
 export {
