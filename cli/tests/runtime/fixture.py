@@ -1,3 +1,4 @@
+import errno
 import base64
 import fcntl
 import hashlib
@@ -349,7 +350,7 @@ class Capture(http.server.BaseHTTPRequestHandler):
 class RuntimeFixture(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory()
-        self.addCleanup(self.home.cleanup)
+        self.addCleanup(remove_home, self.home)
         self.server = LocalServer(('127.0.0.1', 0), Fixture)
         self.server.requests = []
         self.server.token_requests = []
@@ -537,3 +538,16 @@ def run_with_terminal_answer(arguments, environment, answer):
             process.kill()
             process.wait()
     return returncode, output
+
+
+def remove_home(home):
+    # A detached si child (the cleanup of a generated terminal) can still write its cache for a moment after the command exits.
+    deadline = time.monotonic() + 3
+    while True:
+        try:
+            home.cleanup()
+            return
+        except OSError as error:
+            if error.errno != errno.ENOTEMPTY or time.monotonic() > deadline:
+                raise
+            time.sleep(.05)
