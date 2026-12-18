@@ -1,18 +1,24 @@
 use crate::auth::JsonBody;
 use crate::{
-    Result, auth,
+    Failure, Result, auth,
     client::{Connection, encode},
     commands::{Snapshot, delete_json, reference_name},
     json::{table, text, timestamp, write_json},
 };
 use reqwest::Method;
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 /// Runs one `si snapshot` command and returns the process exit code.
 pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) -> Result<u8> {
     let connection = Connection::api(project)?;
     match command {
-        Snapshot::Create { svm, name } => {
+        Snapshot::Create {
+            svm,
+            name,
+            wait,
+            timeout,
+        } => {
             let reference = connection.reference(svm.as_deref())?;
             let body = match name {
                 Some(name) => json!({ "name": name }),
@@ -25,6 +31,11 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                     &body,
                 )?
                 .body_json()?;
+            let snapshot = if *wait {
+                wait_ready(&connection, snapshot, timeout.unwrap_or(300))?
+            } else {
+                snapshot
+            };
             if json_output {
                 write_json(&snapshot)?;
             } else {
@@ -101,6 +112,55 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
         }
     }
     Ok(0)
+}
+
+fn wait_ready(connection: &Connection, snapshot: Value, timeout: u64) -> Result<Value> {
+    let id = snapshot
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or("the API did not return a snapshot id; run si snapshot ls")?
+        .to_owned();
+    let started = Instant::now();
+    let mut record = snapshot;
+    loop {
+        if started.elapsed().as_secs() >= timeout {
+            return Err(Box::new(Failure {
+                message: format!(
+                    "Snapshot {} is not ready after {timeout} s.",
+                    snapshot_name(&record, &id)
+                ),
+                code: 75,
+                error_code: Some("wait_timeout".into()),
+                fix: "Wait longer or check its state.".into(),
+                next: Some("si snapshot ls".into()),
+            }));
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        record = connection
+            .checked(Method::GET, &connection.scoped(&path(&id)), vec![])?
+            .body_json()?;
+        match record.get("state").and_then(Value::as_str) {
+            Some("ready") => return Ok(record),
+            Some("failed") => {
+                return Err(Box::new(Failure {
+                    message: format!("Snapshot {} failed.", snapshot_name(&record, &id)),
+                    code: 1,
+                    error_code: Some("snapshot_failed".into()),
+                    fix: "Create the snapshot again; if it fails again, run si feedback.".into(),
+                    next: Some("si snapshot create <svm> --wait".into()),
+                }));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn snapshot_name<'a>(record: &'a Value, id: &'a str) -> &'a str {
+    record
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(id)
 }
 
 fn path(snapshot: &str) -> String {

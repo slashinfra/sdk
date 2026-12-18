@@ -151,3 +151,6 @@ process_test!(test_copy_of_a_remote_directory_needs_recursive);
 process_test!(test_recursive_upload_nests_in_an_existing_directory);
 process_test!(test_recursive_download_nests_in_an_existing_directory);
 process_test!(test_github);
+
+// --- W3 ---
+process_test!(test_snapshot_create_wait);
