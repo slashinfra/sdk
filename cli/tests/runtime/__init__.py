@@ -1,3 +1,4 @@
+from .api_coverage import ApiCoverageMixin
 from .cli_surface import CliSurfaceMixin
 from .svm_lifecycle import SvmLifecycleMixin
 from .svm_get import SvmGetMixin
@@ -20,6 +21,7 @@ from .fixture import RuntimeFixture
 
 
 class Runtime(
+    ApiCoverageMixin,
     CliSurfaceMixin,
     SvmLifecycleMixin,
     SvmGetMixin,

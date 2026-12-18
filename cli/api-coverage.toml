@@ -1,0 +1,102 @@
+"agentSessions.delete" = { excluded = "the dashboard's project-wide record of agent sessions; si svm agent sessions reads them from the SVM" }
+"agentSessions.list" = { excluded = "the dashboard's project-wide record of agent sessions; si svm agent sessions reads them from the SVM" }
+"audit.actors" = { excluded = "the actor list of the dashboard's audit filter; si org audit --actor takes the actor's name" }
+"audit.list" = "org audit"
+"auth.protectedResource" = { excluded = "used by si login" }
+"auth.protectedResourceMcp" = { excluded = "called by MCP clients, not by users" }
+"commands.exec" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
+"commands.readFile" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
+"commands.startJobs" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
+"commands.stopJobs" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
+"commands.waitJobs" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
+"commands.writeFiles" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
+"connections.create" = "org connection add"
+"connections.delete" = "org connection rm"
+"connections.get" = "org connection add"
+"connections.list" = "org connection ls"
+"databases.backups.create" = "org db backup"
+"databases.backups.list" = "org db backup"
+"databases.branches.create" = "org db branch"
+"databases.branches.delete" = "org db rm"
+"databases.branches.rotatePassword" = "org db password"
+"databases.create" = "org db create"
+"databases.delete" = "org db rm"
+"databases.get" = "org db get"
+"databases.list" = "org db ls"
+"keys.whoami" = "whoami"
+"mcpConnections.delete" = { excluded = "a dashboard session route" }
+"mcpConnections.list" = { excluded = "a dashboard session route" }
+"mcpConnections.save" = { excluded = "a dashboard session route" }
+"profiles.create" = "org profile create"
+"profiles.delete" = "org profile rm"
+"profiles.get" = "org profile show"
+"profiles.list" = "org profile ls"
+"profiles.update" = "org profile update"
+"projects.accessRules.get" = "org project rules"
+"projects.accessRules.set" = "org project rules"
+"projects.create" = "org project create"
+"projects.delete" = "org project rm"
+"projects.get" = "org project get"
+"projects.list" = "org project ls"
+"projects.update" = "org project rename"
+"secrets.create" = "org secret create"
+"secrets.delete" = "org secret rm"
+"secrets.list" = "org secret ls"
+"secrets.presets.list" = "svm create"
+"secrets.replace" = "org secret replace"
+"secrets.update" = "org secret describe"
+"self.get" = "svm get"
+"self.messages.ack" = { excluded = "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages" }
+"self.messages.attachment" = { excluded = "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages" }
+"self.messages.get" = { excluded = "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages" }
+"self.messages.list" = { excluded = "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages" }
+"self.messages.raw" = { excluded = "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages" }
+"self.messages.reply" = { excluded = "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages" }
+"sessions.delete" = { excluded = "a dashboard session route" }
+"sessions.list" = { excluded = "a dashboard session route" }
+"snapshots.delete" = "svm snapshot rm"
+"snapshots.get" = "svm snapshot create"
+"snapshots.list" = "svm snapshot ls"
+"snapshots.update" = "svm snapshot rename"
+"sshKeys.create" = "org ssh-key add"
+"sshKeys.delete" = "org ssh-key rm"
+"sshKeys.list" = "org ssh-key ls"
+"svms.create" = "svm create"
+"svms.delete" = "svm rm"
+"svms.get" = "svm get"
+"svms.inbox.get" = "svm inbox senders"
+"svms.inbox.set" = "svm inbox enable"
+"svms.inbox.telegram.delete" = "svm inbox telegram disconnect"
+"svms.inbox.telegram.pair" = "svm inbox telegram pair"
+"svms.inbox.telegram.set" = "svm inbox telegram connect"
+"svms.inbox.telegram.users.set" = "svm inbox telegram users"
+"svms.inbox.webhook.rotate" = "svm inbox webhook"
+"svms.list" = "svm ls"
+"svms.messages.ack" = "svm inbox ack"
+"svms.messages.attachment" = "svm inbox get"
+"svms.messages.get" = "svm inbox read"
+"svms.messages.list" = "svm inbox ls"
+"svms.messages.raw" = "svm inbox get"
+"svms.messages.reply" = "svm inbox reply"
+"svms.messages.send" = "svm inbox send"
+"svms.pause" = "svm pause"
+"svms.ports.close" = "svm port close"
+"svms.ports.list" = "svm port ls"
+"svms.ports.open" = "svm port open"
+"svms.ports.presign" = "svm port url"
+"svms.ports.rotate" = "svm port rotate"
+"svms.schedules.create" = "svm schedule add"
+"svms.schedules.delete" = "svm schedule rm"
+"svms.schedules.get" = "svm schedule get"
+"svms.schedules.list" = "svm schedule ls"
+"svms.schedules.run" = "svm schedule run"
+"svms.schedules.runs.list" = "svm schedule runs"
+"svms.schedules.update" = "svm schedule enable"
+"svms.sleep.set" = "svm sleep"
+"svms.snapshots.create" = "svm snapshot create"
+"svms.start" = "svm start"
+"svms.stop" = "svm stop"
+"svms.update" = "svm toolsets"
+"svms.wait" = "svm wait"
+"toolsets.list" = "svm toolsets"
+"usage.get" = "org usage"

@@ -28,6 +28,7 @@ macro_rules! process_test {
 
 process_test!(test_exact_command_surface_and_help);
 process_test!(test_cli_schema_describes_commands);
+process_test!(test_api_coverage);
 process_test!(test_help_sections);
 process_test!(test_hints_name_real_commands);
 process_test!(test_user_agent_and_cli_outdated);
