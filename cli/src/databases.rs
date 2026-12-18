@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Db,
+    commands::{Db, delete_json},
     json::{table, text, timestamp, write_json},
     snapshots::stored_size,
     usage,
@@ -89,7 +89,7 @@ pub(super) fn run(command: &Db, json_output: bool, project: Option<&str>) -> Res
                 "run si org db ls",
             )?;
             if json_output {
-                write_json(&json!({ "id": name }))?;
+                write_json(&delete_json(name, Some(name)))?;
             } else {
                 eprintln!("deleted database {name}");
             }

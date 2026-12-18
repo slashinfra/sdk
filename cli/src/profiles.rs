@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Profile,
+    commands::{Profile, delete_json, reference_name},
     json::{field, table, text, timestamp, write_json},
     svm::toolset_names,
     usage,
@@ -237,7 +237,7 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
                 connection.send(Method::DELETE, &connection.scoped(&path(profile)), vec![])?;
             auth::checked(response, "run si org profile ls")?;
             if json_output {
-                write_json(&json!({ "id": profile }))?;
+                write_json(&delete_json(profile, reference_name("prof_", profile)))?;
             } else {
                 eprintln!("deleted profile {profile}");
             }

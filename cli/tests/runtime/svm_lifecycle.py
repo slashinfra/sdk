@@ -151,7 +151,9 @@ class SvmLifecycleMixin:
         removed = self.run_cli('rm', 'quiet-otter-k4m2.slashinfra.dev')
         self.assertEqual(removed.stderr, b'deleted SVM "build" and its disk\n')
         removed = self.run_cli('rm', 'k4m2p9q4ra', '--json')
-        self.assertEqual(json.loads(removed.stdout), {'id': 'k4m2p9q4ra', 'deleted': True})
+        self.assertEqual(json.loads(removed.stdout), {'id': 'k4m2p9q4ra', 'name': None, 'deleted': True})
+        removed = self.run_cli('rm', 'web', '--json')
+        self.assertEqual(json.loads(removed.stdout), {'id': record['id'], 'name': 'build', 'deleted': True})
         removed = self.run_cli('rm', 'k4m2p9q4ra')
         self.assertEqual(removed.stderr, b'deleted SVM "k4m2p9q4ra" and its disk\n')
 
@@ -164,7 +166,7 @@ class SvmLifecycleMixin:
         removed = self.run_cli('rm', 'web')
         self.assertEqual((removed.stdout, removed.stderr), (b'', b'deleted SVM "web" and its disk\n'))
         removed = self.run_cli('rm', ID, piped=True)
-        self.assertEqual(json.loads(removed.stdout), {'id': ID, 'deleted': True})
+        self.assertEqual(json.loads(removed.stdout), {'id': ID, 'name': None, 'deleted': True})
         self.assertEqual(removed.stderr, b'')
 
     def test_create_flags(self):

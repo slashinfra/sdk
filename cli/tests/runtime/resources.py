@@ -56,7 +56,7 @@ class ResourcesMixin:
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]),
                          ('DELETE', '/storage/connections/stc_0123456789'))
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'storage', 'delete', 'stc_0123456789').stdout),
-                         {'id': 'stc_0123456789'})
+                         {'id': 'stc_0123456789', 'name': None, 'deleted': True})
         # A failed probe and a missing permission show the API's body and code.
         self.server.route = lambda *args: (422, {}, error_body('storage_check_failed', check='conditional_delete'))
         self.assertIn(b'error: The bucket did not pass its checks. (storage_check_failed)', self.run_cli(*connect, '--secret-key-stdin', input=b'key', code=1).stderr)
@@ -99,7 +99,8 @@ class ResourcesMixin:
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'list').stdout), [platform, own])
         self.assertIn(b'deleted pool own', self.run_cli('org', 'pool', 'delete', 'own').stderr)
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/pools/own'))
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'delete', 'own').stdout), {'id': 'own'})
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'pool', 'delete', 'own').stdout),
+                         {'id': 'own', 'name': 'own', 'deleted': True})
         self.assertIn(b'error: This pool is in use. (pool_in_use)', self.run_cli('org', 'pool', 'delete', 'platform', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
         self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
@@ -231,6 +232,8 @@ class ResourcesMixin:
         self.assertIn(b'deleted database app', self.run_cli('org', 'db', 'rm', 'app').stderr)
         self.assertEqual((self.server.requests[-1][0], urllib.parse.urlsplit(self.server.requests[-1][1]).path),
                          ('DELETE', '/databases/app'))
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'rm', 'app').stdout),
+                         {'id': 'app', 'name': 'app', 'deleted': True})
         self.assertIn(b'error: Nothing exists at this address. (not_found)', self.run_cli('org', 'db', 'get', 'missing', code=4).stderr)
         self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
         self.assertEqual(self.run_cli('--project', 'missing', 'org', 'db', 'ls', code=4).stderr,

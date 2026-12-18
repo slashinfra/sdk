@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Snapshot,
+    commands::{Snapshot, delete_json, reference_name},
     json::{table, text, timestamp, write_json},
 };
 use reqwest::Method;
@@ -94,7 +94,7 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
             }
             auth::checked(response, "run si snapshot ls")?;
             if json_output {
-                write_json(&json!({ "id": snapshot }))?;
+                write_json(&delete_json(snapshot, reference_name("", snapshot)))?;
             } else {
                 eprintln!("deleted snapshot {snapshot}");
             }

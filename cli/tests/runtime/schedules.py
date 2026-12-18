@@ -51,7 +51,7 @@ class SchedulesMixin:
         self.assertEqual(self.server.requests[-1][:2],
                          ('DELETE', '/svms/' + ID + '/schedules/01JCK3AAAAAAAAAAAAAAAAAAAA'))
         self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'schedule', 'rm', '01JCK3AAAAAAAAAAAAAAAAAAAA').stdout),
-                         {'id': '01JCK3AAAAAAAAAAAAAAAAAAAA'})
+                         {'id': '01JCK3AAAAAAAAAAAAAAAAAAAA', 'name': None, 'deleted': True})
         self.assertEqual(self.server.requests[-1][1], '/svms/' + ID + '/schedules/01JCK3AAAAAAAAAAAAAAAAAAAA')
         self.server.route = lambda *args: (202, {}, {'run': '01JCK3AAAAAAAAAAAAAAAAAAAA:1767225600000', 'due_ms': 1767225600000})
         self.assertEqual(self.run_cli('svm', 'schedule', 'run', '01JCK3AAAAAAAAAAAAAAAAAAAA').stdout,

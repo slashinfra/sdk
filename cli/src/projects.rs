@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Project,
+    commands::{Project, delete_json, reference_name},
     json::{table, text, timestamp, write_json},
 };
 use reqwest::Method;
@@ -79,7 +79,7 @@ pub(super) fn run(command: &Project, json_output: bool) -> Result<u8> {
                 "run si org project ls",
             )?;
             if json_output {
-                write_json(&json!({ "id": project }))?;
+                write_json(&delete_json(project, reference_name("proj_", project)))?;
             } else {
                 eprintln!("deleted project {project}");
             }

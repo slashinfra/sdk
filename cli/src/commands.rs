@@ -52,6 +52,21 @@ pub(crate) struct Arguments {
     pub(crate) command: Command,
 }
 
+pub(crate) fn delete_json(id: &str, name: Option<&str>) -> serde_json::Value {
+    serde_json::json!({"id": id, "name": name, "deleted": true})
+}
+
+pub(crate) fn reference_name<'a>(prefix: &str, reference: &'a str) -> Option<&'a str> {
+    let Some(suffix) = reference.strip_prefix(prefix) else {
+        return Some(reference);
+    };
+    let is_id = suffix.len() == 10
+        && suffix
+            .bytes()
+            .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte));
+    (!is_id).then_some(reference)
+}
+
 #[derive(Subcommand)]
 pub(crate) enum Command {
     /// Sign in with the browser device flow.

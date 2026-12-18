@@ -4,7 +4,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, ResolvedSvm, address_label, encode, svm_id, svm_label, svm_rows},
-    commands::{Arguments, Command, SvmCommand},
+    commands::{Arguments, Command, SvmCommand, delete_json},
     config::{clear_default_svm, set_default_svm},
     json::{amount, field, table, text, timestamp, write_json},
     ports::duration_seconds,
@@ -21,7 +21,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     if let Command::Ls { label } = &arguments.command {
         return print_svms(&svm_rows(&connection, label)?, arguments.json);
     }
-    let mut rm_display = None;
+    let mut rm_record = None;
     let (method, path, body, hint) = match &arguments.command {
         Command::Create {
             name,
@@ -153,9 +153,10 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
             }
             let reference = connection.reference(svm.as_deref())?;
             let resolved = connection.resolve(&reference)?;
-            let display = resolved.label.unwrap_or(reference);
+            let name = resolved.label;
+            let display = name.clone().unwrap_or(reference);
             let id = resolved.id;
-            rm_display = Some(display);
+            rm_record = Some((display, name));
             (
                 Method::DELETE,
                 format!("/svms/{}", encode(&id)),
@@ -197,12 +198,13 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         connection.forget_svm_names(id)?;
         clear_default_svm(id)?;
         if arguments.json {
-            write_json(&json!({"id":id,"deleted":true}))?;
+            let name = rm_record.as_ref().and_then(|(_, name)| name.as_deref());
+            write_json(&delete_json(id, name))?;
         } else {
-            eprintln!(
-                "deleted SVM \"{}\" and its disk",
-                rm_display.as_deref().unwrap_or(id)
-            );
+            let display = rm_record
+                .as_ref()
+                .map_or(id, |(display, _)| display.as_str());
+            eprintln!("deleted SVM \"{display}\" and its disk");
         }
         return Ok(0);
     }

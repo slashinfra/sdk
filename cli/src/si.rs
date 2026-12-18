@@ -61,7 +61,7 @@ fn streams_output(command: &Command) -> bool {
         Command::Exec(_) | Command::Shell { .. } | Command::Cp { .. } | Command::Update { .. } => {
             true
         }
-        Command::Job { command } => matches!(command, Job::Logs { .. }),
+        Command::Job { command } => matches!(command, Job::Logs { .. } | Job::Start(_)),
         Command::Agent { command } => matches!(
             command,
             Agent::Run { .. } | Agent::Send { .. } | Agent::Attach { .. }

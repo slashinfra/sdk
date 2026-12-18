@@ -38,6 +38,10 @@ class SnapshotsMixin:
         self.server.route = lambda *args: (204, {}, b'')
         self.assertIn(b'deleted snapshot snap1', self.run_cli('snapshot', 'rm', 'snap1').stderr)
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/snapshots/snap1'))
+        self.assertEqual(json.loads(self.run_cli('--json', 'snapshot', 'rm', 'snap1').stdout),
+                         {'id': 'snap1', 'name': 'snap1', 'deleted': True})
+        self.assertEqual(json.loads(self.run_cli('--json', 'snapshot', 'rm', '0zs0pshr3x').stdout),
+                         {'id': '0zs0pshr3x', 'name': None, 'deleted': True})
         self.server.route = lambda *args: (409, {}, error_body('snapshot_in_use', used_by=['abc1234567', 'def1234567']))
         self.assertIn(b'in use by abc1234567, def1234567', self.run_cli('snapshot', 'rm', 'snap1', code=1).stderr)
 

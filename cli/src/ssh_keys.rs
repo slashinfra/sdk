@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::SshKey,
+    commands::{SshKey, delete_json},
     environment::environment,
     json::{field, table, text, timestamp, write_json},
     read_stdin,
@@ -153,7 +153,7 @@ fn remove(connection: &Connection, key: &str, json_output: bool) -> Result<u8> {
         vec![],
     )?;
     if json_output {
-        write_json(&json!({"id": id}))?;
+        write_json(&delete_json(&id, row.get("name").and_then(Value::as_str)))?;
     } else {
         eprintln!("deleted {}", text(row, "name"));
     }
