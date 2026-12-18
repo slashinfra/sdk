@@ -131,7 +131,10 @@ pub(crate) enum Command {
         toolsets: Option<String>,
     },
     /// List the SVMs of the project, newest first.
-    #[command(after_help = "Examples:\n  si ls\n  si ls --label app=web --label tier=api")]
+    #[command(
+        visible_alias = "list",
+        after_help = "Examples:\n  si ls\n  si ls --label app=web --label tier=api"
+    )]
     Ls {
         /// Keep the SVMs that carry this label as KEY=VALUE; repeat it, all pairs must match.
         #[arg(long, value_name = "KEY=VALUE")]
@@ -185,7 +188,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Agent,
     },
-    /// List, open, close, forward and share the ports of an SVM.
+    /// List, open, close and forward the ports of an SVM, and print links to them.
     Port {
         #[command(subcommand)]
         command: Port,

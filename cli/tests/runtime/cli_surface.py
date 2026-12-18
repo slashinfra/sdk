@@ -124,6 +124,7 @@ class CliSurfaceMixin:
         self.assertEqual(urllib.parse.urlsplit(path).path, '/svms')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query),
                          {'label.app': ['web'], 'label.tier': ['api']})
+        self.assertEqual(self.run_cli('list', '--json').stdout, self.run_cli('ls', '--json').stdout)
 
     def test_completion_svm_names(self):
         rows = [{'id': ID, 'name': 'web'}, {'id': '9876543210'}]
