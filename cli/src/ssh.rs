@@ -1,8 +1,8 @@
-//! `si ssh setup`: the SSH config block that lets ssh, scp, rsync and editors reach every SVM as `<name>.slashinfra.dev` or its address.
+//! `si setup ssh`: the SSH config block that lets ssh, scp, rsync and editors reach every SVM as `<name>.slashinfra.dev` or its address.
 
 use crate::{
     Result,
-    commands::SshCommand,
+    commands::SetupCommand,
     environment::environment,
     guest::{HOST_ZONE, SSH_USER},
     json::write_json,
@@ -17,9 +17,9 @@ use std::{
 const START: &str = "# >>> si >>>";
 const END: &str = "# <<< si <<<";
 
-pub(super) fn run(command: &SshCommand, json_output: bool) -> Result<u8> {
+pub(super) fn run(command: &SetupCommand, json_output: bool) -> Result<u8> {
     match command {
-        SshCommand::Setup { remove } => setup(*remove, json_output),
+        SetupCommand::Ssh { remove } => setup(*remove, json_output),
     }
 }
 
@@ -66,7 +66,7 @@ fn setup(remove: bool, json_output: bool) -> Result<u8> {
 
 fn block(executable: &Path) -> String {
     format!(
-        "{START}\nHost *.{HOST_ZONE}\n  User {SSH_USER}\n  ProxyCommand \"{}\" port forward --stdio %h 22\n{END}\n",
+        "{START}\nHost *.{HOST_ZONE}\n  User {SSH_USER}\n  ProxyCommand \"{}\" svm port forward --stdio %h 22\n{END}\n",
         executable.display()
     )
 }

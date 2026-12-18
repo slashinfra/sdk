@@ -46,7 +46,7 @@ pub(crate) enum Schedule {
     },
     /// Delete a schedule and its run history.
     Rm {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The schedule id, from si svm schedule ls.
@@ -55,7 +55,7 @@ pub(crate) enum Schedule {
     },
     /// Run a schedule now without moving its next fire.
     Run {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The schedule id, from si svm schedule ls.
@@ -64,7 +64,7 @@ pub(crate) enum Schedule {
     },
     /// List the last runs of a schedule, newest first.
     Runs {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The schedule id, from si svm schedule ls.
@@ -73,7 +73,7 @@ pub(crate) enum Schedule {
     },
     /// Turn the minute tick on for a schedule.
     Enable {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The schedule id, from si svm schedule ls.
@@ -82,7 +82,7 @@ pub(crate) enum Schedule {
     },
     /// Turn the minute tick off for a schedule; its next fire stays stored.
     Disable {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The schedule id, from si svm schedule ls.

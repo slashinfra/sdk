@@ -12,7 +12,7 @@ class ServicesMixin:
                 return 200, {'X-Exit-Code': '0'}, json.dumps([])
             return 200, {'X-Exit-Code': '0'}, b''
         self.server.route = route
-        self.run_cli('use', ID)
+        self.run_cli('svm', 'default', ID)
         self.run_cli('svm', 'service', 'ls', ID)
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['ls', '--json']})
         self.run_cli('svm', 'service', ID, 'ls')
@@ -47,7 +47,7 @@ class ServicesMixin:
                 return 200, {'X-Exit-Code': '0'}, json.dumps({'name': 'dev'})
             return 200, {'X-Exit-Code': '0'}, b''
         self.server.route = route
-        self.run_cli('use', ID)
+        self.run_cli('svm', 'default', ID)
         self.run_cli('svm', 'terminal', 'ls', ID)
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['ls', '--json', '--all']})
         self.run_cli('svm', 'terminal', ID, 'ls')
@@ -160,4 +160,4 @@ class ServicesMixin:
 
     def test_svm_stop_help_wake_note(self):
         help = self.run_cli('svm', 'stop', '--help').stdout.decode()
-        self.assertIn("A request to the SVM's address or an open port wakes it again, so check a stopped SVM through si ls, not by curl.\n", help)
+        self.assertIn("A request to the SVM's address or an open port wakes it again, so check a stopped SVM through si svm ls, not by curl.\n", help)

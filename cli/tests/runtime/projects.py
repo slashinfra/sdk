@@ -24,25 +24,25 @@ class ProjectsMixin:
             return 200, {}, {**row, 'generation': 3}
         self.server.route = route
         # A list follows next_cursor to its end; --json prints the rows of every page.
-        listing = json.loads(self.run_cli('ls', '--json').stdout)
+        listing = json.loads(self.run_cli('svm', 'ls', '--json').stdout)
         self.assertEqual([item['id'] for item in listing], [ID, '9876543210'])
         first, second = [request for request in self.server.requests if request[1].startswith('/svms?')]
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(first[1]).query), {})
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(second[1]).query), {'cursor': ['cursor-2']})
-        # si ls is the same list.
+        # si svm ls is the same list.
         self.server.requests.clear()
-        self.assertEqual([item['id'] for item in json.loads(self.run_cli('ls', '--json').stdout)], [ID, '9876543210'])
+        self.assertEqual([item['id'] for item in json.loads(self.run_cli('svm', 'ls', '--json').stdout)], [ID, '9876543210'])
         # Labels are ANDed as label.<key>=<value> pairs; --project and SI_PROJECT are the project query.
-        self.assertIn(b'web', self.run_cli('ls', '--label', 'app=web', '--label', 'tier=api').stdout)
+        self.assertIn(b'web', self.run_cli('svm', 'ls', '--label', 'app=web', '--label', 'tier=api').stdout)
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query),
                          {'label.app': ['web'], 'label.tier': ['api'], 'cursor': ['cursor-2']})
-        self.run_cli('ls', '--project', 'staging')
+        self.run_cli('svm', 'ls', '--project', 'staging')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['project'], ['staging'])
         self.environment['SI_PROJECT'] = 'from-env'
         self.addCleanup(self.environment.pop, 'SI_PROJECT', None)
-        self.run_cli('ls')
+        self.run_cli('svm', 'ls')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['project'], ['from-env'])
-        self.assertIn(b'--label takes KEY=VALUE', self.run_cli('ls', '--label', 'broken', code=2).stderr)
+        self.assertIn(b'--label takes KEY=VALUE', self.run_cli('svm', 'ls', '--label', 'broken', code=2).stderr)
         # A name resolves in the projection: wait names the state, generation, timeout and project.
         self.server.requests.clear()
         self.assertEqual(self.run_cli('svm', 'wait', 'web', '--state', 'running', '--generation', '3',
@@ -79,15 +79,15 @@ class ProjectsMixin:
             return 201, {}, {}
         self.server.route = route
         # Every read of a project-scoped route carries the project as its query.
-        for command in [['ls'], ['org', 'profile', 'ls'], ['org', 'secret', 'ls'], ['snapshot', 'ls'],
-                        ['svm', 'schedule', 'ls', ID], ['port', 'ls', ID], ['svm', 'inbox', ID],
+        for command in [['svm', 'ls'], ['org', 'profile', 'ls'], ['org', 'secret', 'ls'], ['svm', 'snapshot', 'ls'],
+                        ['svm', 'schedule', 'ls', ID], ['svm', 'port', 'ls', ID], ['svm', 'inbox', ID],
                         ['svm', 'sleep', ID], ['org', 'db', 'ls']]:
             with self.subTest(command=command):
                 self.run_cli(*command, '--project', 'staging')
                 self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query),
                                  {'project': ['staging']})
         # A create carries the project in its body, where the route reads it.
-        for command, input in [(['create', '--project', 'staging'], b''),
+        for command, input in [(['svm', 'create', '--project', 'staging'], b''),
                                (['org', 'profile', 'create', 'dev', '--project', 'staging'], b''),
                                (['org', 'secret', 'create', 'token', '--project', 'staging'], b'value'),
                                (['org', 'db', 'create', 'app', '--project', 'staging'], b'')]:
@@ -129,7 +129,7 @@ class ProjectsMixin:
                       self.run_cli('org', 'project', 'create', 'blocked', code=3).stderr)
         # An unknown project is the API's 404 with its code.
         self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
-        error = self.run_cli('--project', 'missing', 'ls', code=4).stderr
+        error = self.run_cli('--project', 'missing', 'svm', 'ls', code=4).stderr
         self.assertEqual(error,
                          b'error: This project does not exist. (project_not_found)\n'
                          b'  fix: The project "missing" is not in your organization.\n'

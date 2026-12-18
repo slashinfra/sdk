@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn ordinary_text_is_untouched() {
         for text in [
-            "si ls is slow on a large project",
+            "si svm ls is slow on a large project",
             "the token starts with si_ but has no body",
             "sk- is a prefix, not a key",
             "AKIA is an AWS prefix",

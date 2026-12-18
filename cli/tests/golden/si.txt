@@ -6,13 +6,36 @@ si: the /infra CLI. An SVM is a VM in the cloud that comes set up for agents; si
 Usage: si [--json] [--project PROJECT] <command>
 
 SVMs:
+  svm create                     Create an SVM and print its name
+  svm ls                         List the SVMs of the project, newest first
+  svm default                    Set, print or clear the SVM that si svm commands use when they name none
+  svm rm                         Delete an SVM and its disk
+  svm shell                      Open an interactive terminal in an SVM
+  svm exec                       Run a command in an SVM and print its output and exit code
+  svm cp                         Copy files between this computer and an SVM, as scp does
   svm start                      Start or wake an SVM
   svm stop                       Stop an SVM; its disk stays
   svm pause                      Pause an SVM; its memory and processes stay
   svm wait                       Wait until an SVM reaches a state
   svm sleep                      Print or set when an SVM sleeps: auto, off or after an idle time
+  svm toolsets                   List the toolsets, or set the toolsets of an SVM
   svm github                     Print, attach or remove the GitHub connection of an SVM
   svm desktop                    Print the address of the remote desktop of an SVM
+  svm port ls                    List the open ports of an SVM with their addresses
+  svm port open                  Publish a port of an SVM at an HTTPS address, for members or with --public for anyone
+  svm port close                 Close a port and invalidate its links
+  svm port url                   Print a link to an open port
+  svm port rotate                Invalidate every link of a port
+  svm port forward               Forward a port of an SVM to this computer
+  svm job start                  Start a command in the background in an SVM and print its job id
+  svm job ls                     List the jobs of an SVM
+  svm job logs                   Print the output of a job
+  svm job wait                   Wait for a job to end and exit with its exit code
+  svm job kill                   Kill a job
+  svm agent run                  Run a coding agent in an SVM and stream its output
+  svm agent sessions             List the coding agent sessions of an SVM, newest first
+  svm agent send                 Send a message to a coding agent session
+  svm agent attach               Attach to the terminal of a coding agent session
   svm service add                Add a service and start it; the command starts after --
   svm service ls                 List the services: name, state, pid, restarts and port
   svm service get                Print one service: its definition and state
@@ -45,6 +68,10 @@ SVMs:
   svm inbox telegram disconnect  Remove the bot, its webhook and its token
   svm inbox telegram pair        Make a new pairing code: the user sends `/start <code>` to the bot
   svm inbox telegram users       Replace the numeric Telegram user ids that may send to the inbox
+  svm snapshot create            Take a snapshot of an SVM's disk
+  svm snapshot ls                List the snapshots of the project, newest first
+  svm snapshot rename            Rename a snapshot
+  svm snapshot rm                Delete a snapshot that no SVM uses
   svm grant create               Create a link that lets others call chosen paths of an SVM's API; print the link
   svm grant revoke               Revoke a grant link
 
@@ -80,36 +107,9 @@ Organization:
 
 Account and CLI:
   login                          Sign in with the browser
-  create                         Create an SVM and print its name
-  ls                             List the SVMs of the project, newest first
-  use                            Set, print or clear the SVM that si svm commands use when they name none
-  shell                          Open an interactive terminal in an SVM
-  exec                           Run a command in an SVM and print its output and exit code
-  cp                             Copy files between this computer and an SVM, as scp does
-  job start                      Start a command in the background in an SVM and print its job id
-  job ls                         List the jobs of an SVM
-  job logs                       Print the output of a job
-  job wait                       Wait for a job to end and exit with its exit code
-  job kill                       Kill a job
-  agent run                      Run a coding agent in an SVM and stream its output
-  agent sessions                 List the coding agent sessions of an SVM, newest first
-  agent send                     Send a message to a coding agent session
-  agent attach                   Attach to the terminal of a coding agent session
-  port ls                        List the open ports of an SVM with their addresses
-  port open                      Publish a port of an SVM at an HTTPS address, for members or with --public for anyone
-  port close                     Close a port and invalidate its links
-  port url                       Print a link to an open port
-  port rotate                    Invalidate every link of a port
-  port forward                   Forward a port of an SVM to this computer
-  ssh setup                      Let ssh, scp, rsync and editors on this computer reach every SVM by name
-  rm                             Delete an SVM and its disk
-  snapshot create                Take a snapshot of an SVM's disk
-  snapshot ls                    List the snapshots of the project, newest first
-  snapshot rename                Rename a snapshot
-  snapshot rm                    Delete a snapshot that no SVM uses
-  toolsets                       List the toolsets, or set the toolsets of an SVM
   logout                         Sign out and delete the saved login on this computer
   whoami                         Print the organization, role and identity of this login, key or SVM
+  setup ssh                      Let ssh, scp, rsync and editors on this computer reach every SVM by name
   update                         Install the latest si release and print what changed since your version
   feedback                       Send feedback or a bug report to the /infra team
   telemetry status               Print whether anonymous usage data is on, and why it is off

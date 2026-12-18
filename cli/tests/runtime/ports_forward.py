@@ -21,44 +21,44 @@ from .fixture import (
 class PortsForwardMixin:
     def test_ports(self):
         self.server.route = lambda *args: (200, {}, [{'port': 3000, 'access': 'authenticated', 'url': None}])
-        self.assertEqual(json.loads(self.run_cli('port', 'ls', ID, '--json').stdout)[0]['port'], 3000)
-        self.assertIn('3000', self.run_cli('port', 'ls', ID).stdout.decode())
+        self.assertEqual(json.loads(self.run_cli('svm', 'port', 'ls', ID, '--json').stdout)[0]['port'], 3000)
+        self.assertIn('3000', self.run_cli('svm', 'port', 'ls', ID).stdout.decode())
         self.assertEqual(self.server.requests[-1][1], '/svms/' + ID + '/ports')
         self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'public'})
-        self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout)['access'], 'public')
+        self.assertEqual(json.loads(self.run_cli('svm', 'port', 'open', ID, '3000', '--public', '--json').stdout)['access'], 'public')
         method, path, _, body = self.server.requests[-1]
         self.assertEqual((method, path, json.loads(body)), ('PUT', '/svms/' + ID + '/ports/3000', {'access': 'public'}))
         public_url = 'https://3000-' + ID + '.slashinfra.dev/'
         self.server.route = lambda method, path, body: ((200, {}, {'url': public_url, 'expires_at': None})
                                                         if path.endswith('/url') else
                                                         (200, {}, {'port': 3000, 'access': 'public', 'url': public_url}))
-        self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout),
+        self.assertEqual(json.loads(self.run_cli('svm', 'port', 'open', ID, '3000', '--public', '--json').stdout),
                          {'port': 3000, 'access': 'public', 'url': public_url})
-        opened = self.run_cli('port', 'open', ID, '3000', '--public')
+        opened = self.run_cli('svm', 'port', 'open', ID, '3000', '--public')
         self.assertEqual(opened.stdout, (public_url + '\n').encode())
         self.assertEqual(opened.stderr, b'port 3000: public\n')
-        linked = self.run_cli('port', 'url', ID, '3000')
+        linked = self.run_cli('svm', 'port', 'url', ID, '3000')
         self.assertEqual(linked.stdout, opened.stdout)
-        self.assertEqual(json.loads(self.run_cli('port', 'url', ID, '3000', '--json').stdout),
+        self.assertEqual(json.loads(self.run_cli('svm', 'port', 'url', ID, '3000', '--json').stdout),
                          {'url': public_url, 'expires_at': None})
         self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'authenticated'})
-        self.assertIn(b'the API did not return a URL', self.run_cli('port', 'open', ID, '3000', code=1).stderr)
+        self.assertIn(b'the API did not return a URL', self.run_cli('svm', 'port', 'open', ID, '3000', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('public_ports_not_allowed'))
-        self.assertIn(b'error: Your plan does not include public ports. (public_ports_not_allowed)', self.run_cli('port', 'open', ID, '3000', '--public', code=3).stderr)
+        self.assertIn(b'error: Your plan does not include public ports. (public_ports_not_allowed)', self.run_cli('svm', 'port', 'open', ID, '3000', '--public', code=3).stderr)
         self.server.route = lambda *args: (200, {}, {'url': 'https://3000-' + ID + '.slashinfra.dev/?si_access=t', 'expires_at': 0})
-        self.assertEqual(self.run_cli('port', 'url', ID, '3000', '--ttl', '7d').stdout.decode().strip(), 'https://3000-' + ID + '.slashinfra.dev/?si_access=t')
+        self.assertEqual(self.run_cli('svm', 'port', 'url', ID, '3000', '--ttl', '7d').stdout.decode().strip(), 'https://3000-' + ID + '.slashinfra.dev/?si_access=t')
         self.assertEqual(json.loads(self.server.requests[-1][3]), {'ttl_s': 604800})
-        self.run_cli('port', 'url', ID, '3000', '--project', 'staging')
+        self.run_cli('svm', 'port', 'url', ID, '3000', '--project', 'staging')
         self.assertEqual(urllib.parse.urlsplit(self.server.requests[-1][1]).path, '/svms/' + ID + '/ports/3000/url')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['project'], ['staging'])
         self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'authenticated'})
-        self.run_cli('port', 'rotate', ID, '3000')
+        self.run_cli('svm', 'port', 'rotate', ID, '3000')
         self.assertEqual(self.server.requests[-1][1], '/svms/' + ID + '/ports/3000/rotate')
         self.server.route = lambda *args: (204, {}, b'')
-        self.run_cli('port', 'close', ID, '3000')
+        self.run_cli('svm', 'port', 'close', ID, '3000')
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/svms/' + ID + '/ports/3000'))
-        self.run_cli('port', 'url', ID, '0', code=2)
-        self.run_cli('port', 'url', ID, '3000', '--ttl', '1w', code=2)
+        self.run_cli('svm', 'port', 'url', ID, '0', code=2)
+        self.run_cli('svm', 'port', 'url', ID, '3000', '--ttl', '1w', code=2)
 
     def test_forward(self):
         import signal, time
@@ -101,7 +101,7 @@ class PortsForwardMixin:
         threading.Thread(target=serve, args=(listener, b'3000', failures), daemon=True).start()
         local = free_port()
         environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
-        child = spawn([BINARY, 'port', 'forward', ID, '3000:' + str(local)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
+        child = spawn([BINARY, 'svm', 'port', 'forward', ID, '3000:' + str(local)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
         self.addCleanup(lambda: child.kill() if child.poll() is None else None)
 
         clients = []
@@ -133,10 +133,10 @@ class PortsForwardMixin:
         busy.bind(('127.0.0.1', 0))
         busy.listen(1)
         self.addCleanup(busy.close)
-        message = self.run_cli('port', 'forward', ID, '3000:' + str(busy.getsockname()[1]), code=1).stderr
+        message = self.run_cli('svm', 'port', 'forward', ID, '3000:' + str(busy.getsockname()[1]), code=1).stderr
         self.assertIn(b'local port ' + str(busy.getsockname()[1]).encode() + b' is in use', message)
-        self.run_cli('port', 'forward', ID, '0', code=2)
-        self.run_cli('port', 'forward', ID, '3000:70000', code=2)
+        self.run_cli('svm', 'port', 'forward', ID, '0', code=2)
+        self.run_cli('svm', 'port', 'forward', ID, '3000:70000', code=2)
 
         refusal = socket.socket()
         refusal.bind(('127.0.0.1', 0))
@@ -152,7 +152,7 @@ class PortsForwardMixin:
         threading.Thread(target=reject, daemon=True).start()
         local = free_port()
         environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(refusal.getsockname()[1])}
-        child = spawn([BINARY, 'port', 'forward', ID, '3000:' + str(local)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
+        child = spawn([BINARY, 'svm', 'port', 'forward', ID, '3000:' + str(local)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
         self.addCleanup(lambda: child.kill() if child.poll() is None else None)
         deadline = time.monotonic() + 3
         while True:
@@ -181,7 +181,7 @@ class PortsForwardMixin:
                     (200, {}, {'id': ID, 'name': 'web', 'host': record_host}) if path.startswith('/svms/web') else
                     (200, {}, {'id': ID, 'name': 'devbox'}) if path.startswith('/svms/devbox') else
                     (200, {}, {'id': ID, 'state': 'running', 'created_ms': 0}))
-                self.run_cli('use', 'web')
+                self.run_cli('svm', 'default', 'web')
                 self.server.requests.clear()
                 listener = socket.socket()
                 listener.bind(('127.0.0.1', 0))
@@ -199,7 +199,7 @@ class PortsForwardMixin:
                     except BaseException as error: failures.append(error)
                 threading.Thread(target=server, daemon=True).start()
                 environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
-                process = run([BINARY, 'port', 'forward', '--stdio', host, '22'], input=b'', stdout=subprocess.PIPE,
+                process = run([BINARY, 'svm', 'port', 'forward', '--stdio', host, '22'], input=b'', stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, env=environment, timeout=4)
                 if failures: raise failures[0]
                 self.assertEqual(process.returncode, 0, process.stderr)
@@ -208,16 +208,16 @@ class PortsForwardMixin:
         # A name host under a saved template that names no SVM keeps the host form in the G3 fix.
         if cache.exists(): cache.unlink()
         self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web', 'host': ID + '.slashinfra.dev'})
-        self.run_cli('use', 'web')
+        self.run_cli('svm', 'default', 'web')
         self.server.route = lambda *args: (404, {}, error_body('svm_not_found'))
         self.server.requests.clear()
-        failed = self.run_cli('--json', 'exec', 'unknown.slashinfra.dev', '--', 'true', code=4)
+        failed = self.run_cli('--json', 'svm', 'exec', 'unknown.slashinfra.dev', '--', 'true', code=4)
         self.assertEqual([request[1].split('?')[0] for request in self.server.requests if request[1].startswith('/svms/')],
                          ['/svms/unknown'])
         body = json.loads(failed.stderr)
         self.assertEqual(body['code'], 'svm_not_found')
         self.assertEqual(body['fix'], 'unknown.slashinfra.dev is not an SVM address; addresses are <name>-<tail>.slashinfra.dev.')
-        self.assertEqual(body['next'], 'si ls')
+        self.assertEqual(body['next'], 'si svm ls')
 
     def test_forward_stdio(self):
         downlink = bytes(value % 256 for value in range(200 * 1024))
@@ -246,7 +246,7 @@ class PortsForwardMixin:
                     except BaseException as error: failures.append(error)
                 threading.Thread(target=server, daemon=True).start()
                 environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
-                process = run([BINARY, 'port', 'forward', '--stdio', host, '22'], input=uplink, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
+                process = run([BINARY, 'svm', 'port', 'forward', '--stdio', host, '22'], input=uplink, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
                 if failures: raise failures[0]
                 self.assertEqual(process.returncode, 0, process.stderr)
                 self.assertEqual(process.stdout, downlink, 'standard output must carry the remote bytes byte for byte')
@@ -255,7 +255,7 @@ class PortsForwardMixin:
                          ['/svms/' + ID + '.slashinfra.dev', '/svms/quiet-otter-k4m2.slashinfra.dev'],
                          'a typed host without a saved template resolves once through the API')
 
-        for args in [['port', 'forward', '--stdio', ID, '3000', '8000'], ['--json', 'port', 'forward', '--stdio', ID, '3000'], ['port', 'forward', '--stdio', ID, '3000:8000']]:
+        for args in [['svm', 'port', 'forward', '--stdio', ID, '3000', '8000'], ['--json', 'svm', 'port', 'forward', '--stdio', ID, '3000'], ['svm', 'port', 'forward', '--stdio', ID, '3000:8000']]:
             with self.subTest(args=args):
                 self.run_cli(*args, code=2)
 
@@ -272,7 +272,7 @@ class PortsForwardMixin:
                 stream.sendall(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: ' + str(len(body)).encode() + b'\r\nConnection: close\r\n\r\n' + body)
         threading.Thread(target=reject, daemon=True).start()
         environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(refusal.getsockname()[1])}
-        process = run([BINARY, 'port', 'forward', '--stdio', ID, '22'], input=b'', stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
+        process = run([BINARY, 'svm', 'port', 'forward', '--stdio', ID, '22'], input=b'', stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
         self.assertEqual(process.returncode, 1, process.stderr)
         self.assertIn(b'nothing listens on port 22 in this SVM', process.stderr)
         self.assertEqual(process.stdout, b'')

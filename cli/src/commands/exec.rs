@@ -3,7 +3,7 @@ use clap_complete::engine::ArgValueCandidates;
 
 #[derive(clap::Args)]
 pub(crate) struct Execution {
-    /// The SVM to use; defaults to the one set with si use.
+    /// The SVM to use; defaults to the one set with si svm default.
     #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
     pub(crate) svm: Option<String>,
     /// Run this shell script with bash -c instead of a program.

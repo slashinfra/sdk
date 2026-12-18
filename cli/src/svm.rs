@@ -1,10 +1,12 @@
-//! The SVM commands: `si create`, `si ls`, `si use`, `si rm`, `si toolsets` and the `si svm` group.
+//! The SVM commands: `si svm create`, `si svm ls`, `si svm default`, `si svm rm`, `si svm toolsets` and the rest of `si svm`.
 
 use crate::auth::JsonBody;
 use crate::{
     Result, auth,
-    client::{Connection, ResolvedSvm, address_label, encode, svm_id, svm_label, svm_rows},
-    commands::{Arguments, Command, SvmCommand, confirm_delete, delete_json},
+    client::{
+        Connection, ResolvedSvm, address_label, encode, is_svm_id, svm_id, svm_label, svm_rows,
+    },
+    commands::{SvmCommand, confirm_delete, delete_json},
     config::{clear_default_svm, set_default_svm},
     json::{amount, field, table, text, timestamp, write_json},
     ports::duration_seconds,
@@ -14,16 +16,15 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use std::io::{self, IsTerminal};
 
-/// Runs `si create`, `si ls`, `si use`, `si rm` and `si toolsets`, and returns the process exit code.
-pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
-    let project = arguments.project.as_deref();
+/// Runs `si svm create`, `si svm ls` and `si svm rm`, and returns the process exit code.
+fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Result<u8> {
     let connection = Connection::api(project)?;
-    if let Command::Ls { label } = &arguments.command {
-        return print_svms(&svm_rows(&connection, label)?, arguments.json);
+    if let SvmCommand::Ls { label } = command {
+        return print_svms(&svm_rows(&connection, label)?, json_output);
     }
     let mut rm_record = None;
-    let (method, path, body, hint) = match &arguments.command {
-        Command::Create {
+    let (method, path, body, hint) = match command {
+        SvmCommand::Create {
             name,
             compute,
             size,
@@ -82,7 +83,7 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
             if !label.is_empty() {
                 let mut labels = serde_json::Map::new();
                 for label in label {
-                    let (key, value) = crate::client::label_pair(label, "si create --help")?;
+                    let (key, value) = crate::client::label_pair(label, "si svm create --help")?;
                     labels.insert(key.into(), json!(value));
                 }
                 field(&mut body, "labels", serde_json::Value::Object(labels));
@@ -140,16 +141,16 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
                 field(&mut body, "env", json!(settings));
             }
             let hint = if snapshot.is_some() || fork.is_some() {
-                "run si snapshot ls"
+                "run si svm snapshot ls"
             } else {
-                "choose another name, then run si ls"
+                "choose another name, then run si svm ls"
             };
             (Method::POST, "/svms".into(), Some(body), hint)
         }
-        Command::Rm { svm, yes } => {
+        SvmCommand::Rm { svm, yes } => {
             // A delete never picks the only SVM by itself: it needs a name or the default the user chose.
             if svm.is_none() && connection.default_svm.is_empty() {
-                return Err(usage("name the SVM to delete: si rm <svm>"));
+                return Err(usage("name the SVM to delete: si svm rm <svm>"));
             }
             let reference = connection.reference(svm.as_deref())?;
             if !confirm_delete(*yes, &format!("Delete SVM {reference} and its disk? [y/N]"))? {
@@ -164,28 +165,31 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
                 Method::DELETE,
                 format!("/svms/{}", encode(&id)),
                 None,
-                "run si ls",
+                "run si svm ls",
             )
         }
-        Command::Ls { .. }
-        | Command::Use { .. }
-        | Command::Login { .. }
-        | Command::Logout { .. }
-        | Command::Whoami { .. }
-        | Command::Shell { .. }
-        | Command::Exec(_)
-        | Command::Cp { .. }
-        | Command::Job { .. }
-        | Command::Agent { .. }
-        | Command::Port { .. }
-        | Command::Ssh { .. }
-        | Command::Svm { .. }
-        | Command::Snapshot { .. }
-        | Command::Toolsets { .. }
-        | Command::Org { .. }
-        | Command::Feedback { .. }
-        | Command::Telemetry { .. }
-        | Command::Update { .. } => return Err("unknown SVM command".into()),
+        SvmCommand::Ls { .. }
+        | SvmCommand::Default { .. }
+        | SvmCommand::Shell { .. }
+        | SvmCommand::Exec(_)
+        | SvmCommand::Cp { .. }
+        | SvmCommand::Start { .. }
+        | SvmCommand::Stop { .. }
+        | SvmCommand::Pause { .. }
+        | SvmCommand::Wait { .. }
+        | SvmCommand::Sleep { .. }
+        | SvmCommand::Toolsets { .. }
+        | SvmCommand::Github { .. }
+        | SvmCommand::Desktop { .. }
+        | SvmCommand::Port { .. }
+        | SvmCommand::Job { .. }
+        | SvmCommand::Agent { .. }
+        | SvmCommand::Service { .. }
+        | SvmCommand::Terminal { .. }
+        | SvmCommand::Schedule { .. }
+        | SvmCommand::Inbox { .. }
+        | SvmCommand::Snapshot { .. }
+        | SvmCommand::Grant { .. } => return Err("unknown SVM command".into()),
     };
     let response = auth::request(
         &connection.client,
@@ -196,11 +200,11 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         body.as_ref(),
     )?;
     let response = auth::checked(response, hint)?;
-    if let Command::Rm { .. } = &arguments.command {
+    if let SvmCommand::Rm { .. } = command {
         let id = path.rsplit('/').next().ok_or("missing SVM id")?;
         connection.forget_svm_names(id)?;
         clear_default_svm(id)?;
-        if arguments.json {
+        if json_output {
             let name = rm_record.as_ref().and_then(|(_, name)| name.as_deref());
             write_json(&delete_json(id, name))?;
         } else {
@@ -214,8 +218,8 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     let mut body: Value = response.body_json()?;
     connection.remember_record(&body)?;
     if matches!(
-        arguments.command,
-        Command::Create {
+        command,
+        SvmCommand::Create {
             make_default: true,
             ..
         }
@@ -223,19 +227,19 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         let id = body
             .get("id")
             .and_then(Value::as_str)
-            .ok_or("the API did not name the id of the new SVM; run si ls")?;
+            .ok_or("the API did not name the id of the new SVM; run si svm ls")?;
         set_default_svm(id)?;
         field(&mut body, "default", json!(true));
     }
-    if arguments.json {
+    if json_output {
         write_json(&body)?;
-    } else if let Command::Create { make_default, .. } = &arguments.command {
+    } else if let SvmCommand::Create { make_default, .. } = command {
         let label = svm_label(&body);
         println!("{label}");
         if *make_default {
             eprintln!("{label} is the default SVM");
-        } else if !arguments.json && io::stdout().is_terminal() {
-            eprintln!("next: si use {label} makes it the default for later commands");
+        } else if !json_output && io::stdout().is_terminal() {
+            eprintln!("next: si svm default {label} makes it the default for later commands");
         }
     } else {
         println!("{}", text(&body, "state"));
@@ -243,43 +247,86 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
     Ok(0)
 }
 
-/// `si use`: saves the SVM that commands use when they name none.
-pub(super) fn use_svm(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Result<u8> {
+/// `si svm default`: set, print or clear the SVM that commands use when they name none.
+fn default_svm(
+    svm: Option<&str>,
+    clear: bool,
+    json_output: bool,
+    project: Option<&str>,
+) -> Result<u8> {
     let connection = Connection::api(project)?;
-    let resolved = match svm {
-        Some(svm) => Some(connection.resolve(svm)?),
-        None => choose_svm(&connection, json_output)?,
-    };
-    let Some(resolved) = resolved else {
-        return Ok(130);
-    };
-    set_default_svm(&resolved.id)?;
-    if json_output {
-        write_json(&json!({"id": resolved.id}))?;
+    if clear {
+        if !connection.default_svm.is_empty() {
+            clear_default_svm(&connection.default_svm)?;
+        }
+        if json_output {
+            write_json(&json!({"default": null}))?;
+        }
+        return Ok(0);
+    }
+    if let Some(svm) = svm {
+        let resolved = connection.resolve(svm)?;
+        set_default_svm(&resolved.id)?;
+        let label = resolved.label.unwrap_or(resolved.id);
+        if json_output {
+            write_json(&json!({"default": label}))?;
+        } else {
+            println!("{label}");
+        }
+        return Ok(0);
+    }
+    if connection.default_svm.is_empty() {
+        if io::stdin().is_terminal() && io::stderr().is_terminal() {
+            let Some(resolved) = choose_svm(&connection, json_output)? else {
+                return Ok(130);
+            };
+            set_default_svm(&resolved.id)?;
+            let label = resolved.label.unwrap_or(resolved.id);
+            if json_output {
+                write_json(&json!({"default": label}))?;
+            } else {
+                println!("{label}");
+            }
+            return Ok(0);
+        }
+        return Err(crate::refusal(
+            "invalid_arguments",
+            "No default SVM is set.",
+            "Name one: si svm default <svm>.",
+            Some("si svm ls".to_owned()),
+        ));
+    }
+    let label = if is_svm_id(&connection.default_svm) {
+        let record = connection.record(&connection.default_svm)?;
+        svm_label(&record)
     } else {
-        let label = resolved.label.as_deref().unwrap_or(&resolved.id);
-        println!("default SVM is {label}");
+        connection.default_svm.clone()
+    };
+    if json_output {
+        write_json(&json!({"default": label}))?;
+    } else {
+        println!("{label}");
     }
     Ok(0)
 }
 
-/// The SVM of `si use` without a name: the only one, or the choice of the picker.
+/// The SVM of `si svm default` without a name: the only one, or the choice of the picker.
 fn choose_svm(connection: &Connection, json_output: bool) -> Result<Option<ResolvedSvm>> {
     let rows = svm_rows(connection, &[])?;
     match rows.as_slice() {
-        [] => Err(usage("no SVM yet; run si create")),
+        [] => Err(usage("no SVM yet; run si svm create")),
         [row] => Ok(Some(ResolvedSvm {
             id: svm_id(row)?,
             label: Some(svm_label(row)),
         })),
         _ if json_output || !(io::stdin().is_terminal() && io::stderr().is_terminal()) => {
-            Err(usage("several SVMs; name one with si use <svm>"))
+            Err(usage("several SVMs; name one with si svm default <svm>"))
         }
         rows => pick_svm(rows),
     }
 }
 
-/// The picker of `si use` without a name: one option per SVM, in the order of `si ls`.
+/// The picker of `si svm default` without a name: one option per SVM, in the order of `si svm ls`.
 fn pick_svm(rows: &[Value]) -> Result<Option<ResolvedSvm>> {
     let options = rows
         .iter()
@@ -301,7 +348,7 @@ fn pick_svm(rows: &[Value]) -> Result<Option<ResolvedSvm>> {
                 .iter()
                 .position(|option| *option == choice)
                 .and_then(|index| rows.get(index))
-                .ok_or("the picker returned an SVM outside the list; run si use <svm>")?;
+                .ok_or("the picker returned an SVM outside the list; run si svm default <svm>")?;
             Ok(Some(ResolvedSvm {
                 id: svm_id(row)?,
                 label: Some(svm_label(row)),
@@ -314,7 +361,7 @@ fn pick_svm(rows: &[Value]) -> Result<Option<ResolvedSvm>> {
     }
 }
 
-/// `si toolsets`: the catalog, or the toolsets of an SVM that the next boot takes.
+/// `si svm toolsets`: the catalog, or the toolsets of an SVM that the next boot takes.
 pub(super) fn toolsets(
     svm: Option<&str>,
     names: Option<&str>,
@@ -325,7 +372,7 @@ pub(super) fn toolsets(
     let Some(svm) = svm else {
         if names.is_some() {
             return Err(usage(
-                "name the SVM whose toolsets to change; run si toolsets --help",
+                "name the SVM whose toolsets to change; run si svm toolsets --help",
             ));
         }
         let catalog: Value = auth::checked(
@@ -367,7 +414,7 @@ pub(super) fn toolsets(
         return Ok(0);
     };
     let Some(names) = names else {
-        return Err(usage("give all, none or names; run si toolsets --help"));
+        return Err(usage("give all, none or names; run si svm toolsets --help"));
     };
     let path = connection.scoped(&format!("/svms/{}", encode(svm)));
     let machine: Value = auth::checked(
@@ -376,7 +423,7 @@ pub(super) fn toolsets(
             &path,
             &json!({ "toolsets": toolsets_selection(names) }),
         )?,
-        "run si toolsets --help",
+        "run si svm toolsets --help",
     )?
     .body_json()?;
     connection.remember_record(&machine)?;
@@ -391,7 +438,7 @@ pub(super) fn toolsets(
     Ok(0)
 }
 
-/// The toolsets of `--toolsets` and `si toolsets`: `all` is `full`, `none` is `minimal`, else the names.
+/// The toolsets of `--toolsets` and `si svm toolsets`: `all` is `full`, `none` is `minimal`, else the names.
 fn toolsets_selection(value: &str) -> Value {
     match value {
         "all" => json!("full"),
@@ -422,7 +469,7 @@ fn print_svms(rows: &[Value], json_output: bool) -> Result<u8> {
         return Ok(0);
     }
     if rows.is_empty() {
-        eprintln!("no SVMs; run si create");
+        eprintln!("no SVMs; run si svm create");
     } else {
         table(
             &[
@@ -469,6 +516,37 @@ pub(super) fn svm_and_value<'a>(
 /// Runs one `si svm` command and returns the process exit code.
 pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Result<u8> {
     match command {
+        SvmCommand::Create { .. } | SvmCommand::Ls { .. } | SvmCommand::Rm { .. } => {
+            svms(command, json_output, project)
+        }
+        SvmCommand::Default { svm, clear } => {
+            default_svm(svm.as_deref(), *clear, json_output, project)
+        }
+        SvmCommand::Shell {
+            svm,
+            name,
+            program,
+            keep_awake,
+        } => match program {
+            Some(program) => {
+                crate::terminal::open(svm.as_deref(), program, &[], project, *keep_awake)
+            }
+            None => crate::terminal::shell(svm.as_deref(), name.as_deref(), *keep_awake, project),
+        },
+        SvmCommand::Exec(execution) => crate::exec::run(execution, project),
+        SvmCommand::Cp {
+            source,
+            destination,
+            recursive,
+        } => crate::copy::run(source, destination, *recursive, project),
+        SvmCommand::Toolsets {
+            svm,
+            toolsets: names,
+        } => toolsets(svm.as_deref(), names.as_deref(), json_output, project),
+        SvmCommand::Port { command } => crate::ports::run(command, json_output, project),
+        SvmCommand::Job { command } => crate::job::run(command, json_output, project),
+        SvmCommand::Agent { command } => crate::agents::run(command, json_output, project),
+        SvmCommand::Snapshot { command } => crate::snapshots::run(command, json_output, project),
         SvmCommand::Start { svm } => power("start", svm.as_deref(), json_output, project),
         SvmCommand::Stop { svm } => power("stop", svm.as_deref(), json_output, project),
         SvmCommand::Pause { svm } => power("pause", svm.as_deref(), json_output, project),
@@ -564,14 +642,14 @@ fn sleep(connection: &Connection, svm: &str, mode: Option<&str>, json_output: bo
                     &connection.scoped(&format!("/svms/{reference}")),
                     vec![],
                 )?,
-                "run si ls",
+                "run si svm ls",
             )?
             .body_json()?;
             connection.remember_record(&machine)?;
             machine
                 .get("sleep")
                 .cloned()
-                .ok_or("the API did not return a sleep policy; run si ls")?
+                .ok_or("the API did not return a sleep policy; run si svm ls")?
         }
         Some(mode) => put(connection, &reference, &policy_body(mode)?)?,
     };
@@ -604,9 +682,11 @@ fn github(
 ) -> Result<()> {
     let path = connection.scoped(&format!("/svms/{}", encode(svm)));
     let machine: Value = match reference {
-        None => {
-            auth::checked(connection.send(Method::GET, &path, vec![])?, "run si ls")?.body_json()?
-        }
+        None => auth::checked(
+            connection.send(Method::GET, &path, vec![])?,
+            "run si svm ls",
+        )?
+        .body_json()?,
         Some(reference) => {
             let github = if reference == "off" {
                 Value::Null
@@ -671,8 +751,11 @@ fn wait(
         encode(&reference),
         query.finish()
     ));
-    let machine: Value =
-        auth::checked(connection.send(Method::GET, &path, vec![])?, "run si ls")?.body_json()?;
+    let machine: Value = auth::checked(
+        connection.send(Method::GET, &path, vec![])?,
+        "run si svm ls",
+    )?
+    .body_json()?;
     connection.remember_record(&machine)?;
     if json_output {
         write_json(&machine)?;

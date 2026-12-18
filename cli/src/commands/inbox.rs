@@ -7,19 +7,19 @@ use clap_complete::engine::ArgValueCandidates;
 pub(crate) enum Inbox {
     /// Turn email on for an SVM
     Enable {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
     /// Turn email off; mail to the SVM is refused
     Disable {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
     /// Set who may email the SVM: anyone, no one, or listed addresses
     Senders {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// Refuse every sender.
@@ -32,7 +32,7 @@ pub(crate) enum Inbox {
     /// Set whether a new message wakes a sleeping SVM
     #[command(allow_missing_positional = true)]
     Wake {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// on wakes the SVM on a new message; off lets it wait in the mailbox.
@@ -41,7 +41,7 @@ pub(crate) enum Inbox {
     },
     /// Set or remove the webhook that receives each message.
     Webhook {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The HTTPS URL that receives each message as a POST.

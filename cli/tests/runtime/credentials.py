@@ -68,18 +68,18 @@ class CredentialsMixin:
 
         self.server.route = route
         # Without a value the only active GitHub connection is chosen; an account or id names one.
-        self.run_cli('create', '--github')
+        self.run_cli('svm', 'create', '--github')
         self.assertEqual(json.loads(self.server.requests[-1][3])['github'], 'conn_0123456789')
         connections.append(user)
-        self.run_cli('create', '--github', 'octo-user')
+        self.run_cli('svm', 'create', '--github', 'octo-user')
         self.assertEqual(json.loads(self.server.requests[-1][3])['github'], 'conn_9876543210')
-        self.run_cli('create', '--github', 'conn_0123456789')
+        self.run_cli('svm', 'create', '--github', 'conn_0123456789')
         self.assertEqual(json.loads(self.server.requests[-1][3])['github'], 'conn_0123456789')
         self.assertIn(b'several GitHub connections (octo-org, octo-user); name one with --github ACCOUNT',
-                      self.run_cli('create', '--github', code=2).stderr)
-        self.assertIn(b'no GitHub connection "ada"; run si org connection ls', self.run_cli('create', '--github', 'ada', code=1).stderr)
+                      self.run_cli('svm', 'create', '--github', code=2).stderr)
+        self.assertIn(b'no GitHub connection "ada"; run si org connection ls', self.run_cli('svm', 'create', '--github', 'ada', code=1).stderr)
         connections[:] = [row('conn_0123456789', 'octo-org', 'error')]
-        self.assertIn(b'no GitHub connection; run si org connection add github', self.run_cli('create', '--github', code=1).stderr)
+        self.assertIn(b'no GitHub connection; run si org connection add github', self.run_cli('svm', 'create', '--github', code=1).stderr)
         connections[:] = [octo]
 
         self.run_cli('org', 'profile', 'create', 'dev', '--github')
@@ -273,31 +273,31 @@ class CredentialsMixin:
                          {'id': 'openai', 'name': 'openai', 'deleted': True})
 
         # A preset expands to an explicit rule with the id of the named secret; a custom rule keeps its prefix.
-        self.run_cli('create', '--inject', 'openai:openai', '--inject-rule', 'api.example.com:Authorization:anthropic-key:Bearer ')
+        self.run_cli('svm', 'create', '--inject', 'openai:openai', '--inject-rule', 'api.example.com:Authorization:anthropic-key:Bearer ')
         created = json.loads(self.server.requests[-1][3])
         self.assertEqual(created['secret_injections'], [
             {'domain': 'api.openai.com', 'header': 'authorization', 'secret_id': 'sec_0123456789', 'value_prefix': 'Bearer ', 'value_format': 'raw'},  # gitleaks:allow - fake fixture id
             {'domain': 'api.example.com', 'header': 'Authorization', 'secret_id': 'sec_9876543210', 'value_prefix': 'Bearer '},  # gitleaks:allow - fake fixture id
         ])
         self.assertNotIn('env', created)
-        self.run_cli('create', '--inject', 'openai:sec_0123456789')
+        self.run_cli('svm', 'create', '--inject', 'openai:sec_0123456789')
         self.assertEqual(json.loads(self.server.requests[-1][3])['secret_injections'][0]['secret_id'], 'sec_0123456789')
 
         # A multi-rule preset adds its environment; an explicit --env wins over it.
-        self.run_cli('create', '--inject', 'github:openai')
+        self.run_cli('svm', 'create', '--inject', 'github:openai')
         created = json.loads(self.server.requests[-1][3])
         self.assertEqual(created['secret_injections'], [
             {'domain': 'github.com', 'header': 'authorization', 'secret_id': 'sec_0123456789', 'value_prefix': '', 'value_format': 'basic_x_access_token'},  # gitleaks:allow - fake fixture id
             {'domain': 'api.github.com', 'header': 'authorization', 'secret_id': 'sec_0123456789', 'value_prefix': 'Bearer ', 'value_format': 'raw'},  # gitleaks:allow - fake fixture id
         ])
         self.assertEqual(created['env'], {'GH_TOKEN': 'injected'})
-        self.run_cli('create', '--inject', 'github:openai', '--env', 'GH_TOKEN=mine')
+        self.run_cli('svm', 'create', '--inject', 'github:openai', '--env', 'GH_TOKEN=mine')
         self.assertEqual(json.loads(self.server.requests[-1][3])['env'], {'GH_TOKEN': 'mine'})
 
-        self.assertIn(b'no injection preset', self.run_cli('create', '--inject', 'missing:openai', code=1).stderr)
-        self.assertIn(b'no secret', self.run_cli('create', '--inject', 'openai:missing', code=1).stderr)
-        self.run_cli('create', '--inject', 'openai', code=2)
-        self.run_cli('create', '--inject-rule', 'api.example.com:authorization', code=2)
+        self.assertIn(b'no injection preset', self.run_cli('svm', 'create', '--inject', 'missing:openai', code=1).stderr)
+        self.assertIn(b'no secret', self.run_cli('svm', 'create', '--inject', 'openai:missing', code=1).stderr)
+        self.run_cli('svm', 'create', '--inject', 'openai', code=2)
+        self.run_cli('svm', 'create', '--inject-rule', 'api.example.com:authorization', code=2)
 
     def test_ssh_keys(self):
         self.environment['HOME'] = self.home.name

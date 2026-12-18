@@ -270,12 +270,12 @@ fn two_processes_with_an_expired_access_token_both_succeed() -> Result<()> {
     );
     let mut first = si_command(directory, &server.base);
     first
-        .args(["ls"])
+        .args(["svm", "ls"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut second = si_command(directory, &server.base);
     second
-        .args(["ls"])
+        .args(["svm", "ls"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let first = first.spawn()?;
@@ -382,7 +382,7 @@ fn a_resource_token_write_keeps_a_refresh_token_another_process_rotated() -> Res
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -600,7 +600,7 @@ fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> 
         let output = run_si(
             directory,
             &server.base,
-            &["exec", "aaaaaaaaaa", "--", "true"],
+            &["svm", "exec", "aaaaaaaaaa", "--", "true"],
             &[("SI_TEST_SVM_ORIGIN", &server.base)],
         )?;
         assert_eq!(
@@ -630,7 +630,7 @@ fn per_svm_exchange_is_cached_until_sixty_seconds_before_expiry() -> Result<()> 
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(

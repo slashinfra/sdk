@@ -7,7 +7,7 @@ use clap_complete::engine::ArgValueCandidates;
 pub(crate) enum Snapshot {
     /// Take a snapshot of an SVM's disk.
     Create {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The snapshot name; by default the SVM name or id and a timestamp.

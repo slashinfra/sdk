@@ -9,7 +9,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-/// Runs one `si snapshot` command and returns the process exit code.
+/// Runs one `si svm snapshot` command and returns the process exit code.
 pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) -> Result<u8> {
     let connection = Connection::api(project)?;
     match command {
@@ -53,7 +53,7 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                     .as_array()
                     .ok_or("the API did not return a snapshot list")?;
                 if rows.is_empty() {
-                    eprintln!("no snapshots; run si snapshot create <svm>");
+                    eprintln!("no snapshots; run si svm snapshot create <svm>");
                 } else {
                     table(
                         &[
@@ -103,10 +103,10 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                         "snapshot \"{snapshot}\" is in use by {used_by}; delete those SVMs first"
                     )
                     .into(),
-                    None => auth::error_of(&body, "run si snapshot ls"),
+                    None => auth::error_of(&body, "run si svm snapshot ls"),
                 });
             }
-            auth::checked(response, "run si snapshot ls")?;
+            auth::checked(response, "run si svm snapshot ls")?;
             if json_output {
                 write_json(&delete_json(snapshot, reference_name("", snapshot)))?;
             } else {
@@ -121,7 +121,7 @@ fn wait_ready(connection: &Connection, snapshot: Value, timeout: u64) -> Result<
     let id = snapshot
         .get("id")
         .and_then(Value::as_str)
-        .ok_or("the API did not return a snapshot id; run si snapshot ls")?
+        .ok_or("the API did not return a snapshot id; run si svm snapshot ls")?
         .to_owned();
     let started = Instant::now();
     let mut record = snapshot;
@@ -135,7 +135,7 @@ fn wait_ready(connection: &Connection, snapshot: Value, timeout: u64) -> Result<
                 code: 75,
                 error_code: Some("wait_timeout".into()),
                 fix: "Wait longer or check its state.".into(),
-                next: Some("si snapshot ls".into()),
+                next: Some("si svm snapshot ls".into()),
             }));
         }
         std::thread::sleep(Duration::from_secs(2));
@@ -150,7 +150,7 @@ fn wait_ready(connection: &Connection, snapshot: Value, timeout: u64) -> Result<
                     code: 1,
                     error_code: Some("snapshot_failed".into()),
                     fix: "Create the snapshot again; if it fails again, run si feedback.".into(),
-                    next: Some("si snapshot create <svm> --wait".into()),
+                    next: Some("si svm snapshot create <svm> --wait".into()),
                 }));
             }
             _ => {}

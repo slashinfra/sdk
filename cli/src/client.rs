@@ -64,12 +64,12 @@ fn check_svm_reference(reference: &str) -> Result<()> {
     let (fix, next) = if json_like {
         (
             "This is JSON, not an SVM name; pass the name field.",
-            "si create … --json | jq -r .name",
+            "si svm create … --json | jq -r .name",
         )
     } else {
         (
             "An SVM name has no spaces; pass the name, id or address.",
-            "si ls",
+            "si svm ls",
         )
     };
     Err(crate::refusal(
@@ -171,12 +171,17 @@ impl Connection {
         }
         let rows = svm_rows(self, &[])?;
         let reference = match rows.as_slice() {
-            [] => return Err(usage_with_fix("no SVM yet; run si create", "run si create")),
+            [] => {
+                return Err(usage_with_fix(
+                    "no SVM yet; run si svm create",
+                    "run si svm create",
+                ));
+            }
             [row] => svm_id(row)?,
             _ => {
                 return Err(usage_with_fix(
-                    "several SVMs; name one or run si use",
-                    "run si use <svm>",
+                    "several SVMs; name one or run si svm default",
+                    "run si svm default <svm>",
                 ));
             }
         };
@@ -325,7 +330,7 @@ impl Connection {
             .and_then(Value::as_str)
             .map(String::from)
             .ok_or_else(|| {
-                format!("the API did not name the id of SVM \"{reference}\"; run si ls")
+                format!("the API did not name the id of SVM \"{reference}\"; run si svm ls")
             })?;
         let origin = record_origin(&body)?;
         self.remember_record(&body)?;
@@ -394,7 +399,7 @@ impl Connection {
         Ok(Some((host, value)))
     }
 
-    fn record(&self, svm: &str) -> Result<Value> {
+    pub(super) fn record(&self, svm: &str) -> Result<Value> {
         let response = crate::auth::request(
             &self.client,
             &Method::GET,
@@ -403,7 +408,7 @@ impl Connection {
             &self.scoped(&format!("/svms/{}", encode(svm))),
             None,
         )?;
-        crate::auth::checked(response, "run si ls")?.body_json()
+        crate::auth::checked(response, "run si svm ls")?.body_json()
     }
 
     /// The id and the host of an SVM as the API names them in its `url`: the host of a preview port is `<port>-<host>`.
@@ -425,7 +430,9 @@ impl Connection {
                         .and_then(Value::as_str)
                         .map(String::from)
                         .ok_or_else(|| {
-                            format!("the API did not name the id of SVM \"{reference}\"; run si ls")
+                            format!(
+                                "the API did not name the id of SVM \"{reference}\"; run si svm ls"
+                            )
                         })?;
                     self.remember_record(&body)?;
                     (id, Some(origin), true)
@@ -440,7 +447,7 @@ impl Connection {
             };
             let host = url::Url::parse(&base)?
                 .host_str()
-                .ok_or("the API did not name the host of the SVM; run si ls")?
+                .ok_or("the API did not name the host of the SVM; run si svm ls")?
                 .to_owned();
             Ok((id, host))
         })();
@@ -459,7 +466,7 @@ impl Connection {
     fn svm_base_from_api(&self, id: &str) -> Result<String> {
         let body = self.record(id)?;
         let base = record_origin(&body)?
-            .ok_or_else(|| format!("the API did not name the URL of SVM {id}; run si ls"))?;
+            .ok_or_else(|| format!("the API did not name the URL of SVM {id}; run si svm ls"))?;
         self.remember_record(&body)?;
         Ok(base)
     }
@@ -644,7 +651,7 @@ impl Connection {
     }
 
     pub(super) fn checked(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
-        self.checked_response(self.send(method, path, body)?, "run si ls")
+        self.checked_response(self.send(method, path, body)?, "run si svm ls")
     }
 
     /// [`Connection::send_file`] with the status check.
@@ -654,7 +661,7 @@ impl Connection {
         path: &str,
         body: Vec<u8>,
     ) -> Result<Response> {
-        self.checked_response(self.send_file(method, path, body)?, "run si ls")
+        self.checked_response(self.send_file(method, path, body)?, "run si svm ls")
     }
 
     /// A response of the SVM host: the gate's `svm_not_found` names the SVM that the connection resolved; every other 404 is the path's.
@@ -695,7 +702,7 @@ impl Connection {
         path: &str,
         body: &Value,
     ) -> Result<Response> {
-        self.checked_response(self.send_json(method, path, body)?, "run si ls")
+        self.checked_response(self.send_json(method, path, body)?, "run si svm ls")
     }
 }
 
@@ -779,7 +786,7 @@ pub(super) fn label_pair<'a>(label: &'a str, hint: &str) -> Result<(&'a str, &'a
     Ok((key, value))
 }
 
-/// Every SVM of the pages that the API returns, with the `label.<key>=<value>` pairs of `si ls`.
+/// Every SVM of the pages that the API returns, with the `label.<key>=<value>` pairs of `si svm ls`.
 pub(super) fn svm_rows(connection: &Connection, labels: &[String]) -> Result<Vec<Value>> {
     let mut rows = Vec::new();
     let mut cursor: Option<String> = None;
@@ -789,7 +796,7 @@ pub(super) fn svm_rows(connection: &Connection, labels: &[String]) -> Result<Vec
             query.append_pair("project", project);
         }
         for label in labels {
-            let (key, value) = label_pair(label, "si ls --help")?;
+            let (key, value) = label_pair(label, "si svm ls --help")?;
             query.append_pair(&format!("label.{key}"), value);
         }
         if let Some(cursor) = &cursor {
@@ -817,7 +824,7 @@ pub(super) fn svm_id(row: &Value) -> Result<String> {
     row.get("id")
         .and_then(Value::as_str)
         .map(String::from)
-        .ok_or_else(|| "the API did not name the id of an SVM; run si ls".into())
+        .ok_or_else(|| "the API did not name the id of an SVM; run si svm ls".into())
 }
 
 pub(super) struct ResolvedSvm {
@@ -989,7 +996,7 @@ fn svm_base(url: &str) -> Result<String> {
     let url = url::Url::parse(url)?;
     let host = url
         .host_str()
-        .ok_or("the API did not name the host of the SVM; run si ls")?;
+        .ok_or("the API did not name the host of the SVM; run si svm ls")?;
     let port = url
         .port()
         .map_or_else(String::new, |port| format!(":{port}"));
@@ -998,7 +1005,7 @@ fn svm_base(url: &str) -> Result<String> {
 
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The SVMs of `si ls` as shell completion values: the id of each row, and its name when unique.
+/// The SVMs of `si svm ls` as shell completion values: the id of each row, and its name when unique.
 pub(super) fn svm_candidates() -> Vec<CompletionCandidate> {
     completion_values(|| {
         let connection = Connection::api(None)?;

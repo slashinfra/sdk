@@ -99,7 +99,7 @@ class TerminalShellMixin:
             read_frame(connection)
             connection.sendall(frame(8, struct.pack('!H', 1000)))
         server.on_websocket = websocket
-        _, _, _, child = self.pty_process([BINARY,'agent','attach',ID,'session-1'], origin)
+        _, _, _, child = self.pty_process([BINARY,'svm','agent','attach',ID,'session-1'], origin)
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 0, error)
         self.assertEqual(server.paths, ['/bin/terminal?name=agent-ab12'])
@@ -209,7 +209,7 @@ class TerminalShellMixin:
                     self.assert_cleanup(server, name)
                 else:
                     self.assertEqual(self.cleanup_requests(server), [])
-        self.run_cli('shell','--name','dev','--program','bash',ID,code=2)
+        self.run_cli('svm', 'shell','--name','dev','--program','bash',ID,code=2)
 
     def test_shell_persistent_gives_up_and_keeps_the_terminal(self):
         server, origin = self.shell_server()
@@ -225,7 +225,7 @@ class TerminalShellMixin:
         _, error = child.communicate(timeout=12)
         self.assertEqual(child.returncode, 75, error)
         name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
-        self.assertIn(('To return to this session: si shell ' + ID + ' --name ' + name + '\n').encode(), error)
+        self.assertIn(('To return to this session: si svm shell ' + ID + ' --name ' + name + '\n').encode(), error)
         self.assertEqual(self.shell_terminal_args(server, 'kill'), [])
         self.assertEqual(self.shell_terminal_args(server, 'rm'), [])
         self.assertEqual(self.cleanup_requests(server), [])
@@ -242,7 +242,7 @@ class TerminalShellMixin:
                 _, error = child.communicate(timeout=10)
                 self.assertEqual(child.returncode, 0, error)
                 name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
-                self.assertEqual(error.decode(), '\r\x1b[2Kidle session paused; si shell ' + ID + ' --name ' + name
+                self.assertEqual(error.decode(), '\r\x1b[2Kidle session paused; si svm shell ' + ID + ' --name ' + name
                                  + ' to resume it' + tip + '\n')
                 self.assertEqual(self.cleanup_requests(server), [])
 

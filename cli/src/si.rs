@@ -4,7 +4,7 @@ use clap::{
     CommandFactory, FromArgMatches,
     error::{ContextKind, ContextValue, ErrorKind},
 };
-use commands::{Agent, Arguments, Command, Job, OrgCommand, Port};
+use commands::{Agent, Arguments, Command, Job, OrgCommand, Port, SvmCommand};
 use serde_json::json;
 use std::{
     cell::RefCell,
@@ -128,27 +128,39 @@ fn current_host_suffix() -> String {
 /// Commands whose standard output is a program, a log or an attached terminal, never a result.
 fn streams_output(command: &Command) -> bool {
     match command {
-        Command::Exec(_) | Command::Shell { .. } | Command::Cp { .. } | Command::Update { .. } => {
-            true
-        }
-        Command::Job { command } => matches!(command, Job::Logs { .. } | Job::Start(_)),
-        Command::Agent { command } => matches!(
-            command,
-            Agent::Run { .. } | Agent::Send { .. } | Agent::Attach { .. }
-        ),
-        Command::Port { command } => matches!(command, Port::Forward { .. }),
+        Command::Svm { command } => match &**command {
+            SvmCommand::Exec(_) | SvmCommand::Shell { .. } | SvmCommand::Cp { .. } => true,
+            SvmCommand::Job { command } => matches!(command, Job::Logs { .. } | Job::Start(_)),
+            SvmCommand::Agent { command } => matches!(
+                command,
+                Agent::Run { .. } | Agent::Send { .. } | Agent::Attach { .. }
+            ),
+            SvmCommand::Port { command } => matches!(command, Port::Forward { .. }),
+            SvmCommand::Create { .. }
+            | SvmCommand::Ls { .. }
+            | SvmCommand::Default { .. }
+            | SvmCommand::Rm { .. }
+            | SvmCommand::Start { .. }
+            | SvmCommand::Stop { .. }
+            | SvmCommand::Pause { .. }
+            | SvmCommand::Wait { .. }
+            | SvmCommand::Sleep { .. }
+            | SvmCommand::Toolsets { .. }
+            | SvmCommand::Github { .. }
+            | SvmCommand::Desktop { .. }
+            | SvmCommand::Service { .. }
+            | SvmCommand::Terminal { .. }
+            | SvmCommand::Schedule { .. }
+            | SvmCommand::Inbox { .. }
+            | SvmCommand::Snapshot { .. }
+            | SvmCommand::Grant { .. } => false,
+        },
+        Command::Update { .. } => true,
         Command::Login { .. }
         | Command::Logout { .. }
         | Command::Whoami { .. }
-        | Command::Create { .. }
-        | Command::Ls { .. }
-        | Command::Use { .. }
-        | Command::Ssh { .. }
-        | Command::Rm { .. }
-        | Command::Svm { .. }
-        | Command::Snapshot { .. }
-        | Command::Toolsets { .. }
         | Command::Org { .. }
+        | Command::Setup { .. }
         | Command::Feedback { .. }
         | Command::Telemetry { .. } => false,
     }
@@ -439,7 +451,7 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
                     project_not_found_fix(),
                     Some("si org project ls".to_owned()),
                 ),
-                "svm_not_found" => (svm_not_found_fix(api), Some("si ls".to_owned())),
+                "svm_not_found" => (svm_not_found_fix(api), Some("si svm ls".to_owned())),
                 "project_required" => (api.report_fix(), Some("si org project ls".to_owned())),
                 _ => (api.report_fix(), None),
             };
@@ -460,7 +472,7 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
             error: error.to_string(),
             code: "invalid_arguments".to_owned(),
             fix: "Check the local path.".to_owned(),
-            docs: docs::cli_page(Some("cp")),
+            docs: command_docs(),
             next: None,
             field: None,
             usage: None,
@@ -544,6 +556,95 @@ fn help_fix(path: &str) -> String {
     format!("run si{suffix} --help")
 }
 
+// The commands that moved under `si svm` or `si setup` in 0.10.0; this table is removed in 0.11.0.
+const MOVED_SVM_COMMANDS: [(&str, &str); 13] = [
+    ("create", "svm create"),
+    ("ls", "svm ls"),
+    ("list", "svm ls"),
+    ("use", "svm default"),
+    ("shell", "svm shell"),
+    ("exec", "svm exec"),
+    ("cp", "svm cp"),
+    ("job", "svm job"),
+    ("agent", "svm agent"),
+    ("port", "svm port"),
+    ("rm", "svm rm"),
+    ("snapshot", "svm snapshot"),
+    ("toolsets", "svm toolsets"),
+];
+const MOVED_SVM_FIX: &str = "SVM commands live under si svm since 0.10.0.";
+const MOVED_SSH_FIX: &str = "Tools on this computer are set up with si setup since 0.10.0.";
+
+fn first_command_word(values: &[String]) -> Option<usize> {
+    let mut index = 0;
+    while let Some(value) = values.get(index) {
+        match value.as_str() {
+            "--json" => index += 1,
+            "--project" => index += 2,
+            value if value.starts_with("--project=") => index += 1,
+            value if value.starts_with('-') => return None,
+            _ => return Some(index),
+        }
+    }
+    None
+}
+
+fn next_command_word(values: &[String], mut index: usize) -> Option<(usize, String)> {
+    while let Some(value) = values.get(index) {
+        match value.as_str() {
+            "--json" => index += 1,
+            "--project" => index += 2,
+            value if value.starts_with('-') => index += 1,
+            _ => return Some((index, value.clone())),
+        }
+    }
+    None
+}
+
+fn moved_command(values: &[String]) -> Option<Report> {
+    let index = first_command_word(values)?;
+    let word = values.get(index)?.as_str();
+    let (old, new, fix, removed) =
+        if let Some((_, new)) = MOVED_SVM_COMMANDS.iter().find(|(old, _)| *old == word) {
+            (word.to_owned(), *new, MOVED_SVM_FIX, vec![index])
+        } else if word == "ssh" {
+            match next_command_word(values, index + 1) {
+                Some((second_index, second)) if second == "setup" => (
+                    "ssh setup".to_owned(),
+                    "setup ssh",
+                    MOVED_SSH_FIX,
+                    vec![index, second_index],
+                ),
+                Some(_) => return None,
+                None => (
+                    "ssh setup".to_owned(),
+                    "setup ssh",
+                    MOVED_SSH_FIX,
+                    vec![index],
+                ),
+            }
+        } else {
+            return None;
+        };
+    let mut words = Vec::new();
+    for (word_index, word) in values.iter().enumerate() {
+        if word_index == index {
+            words.extend(new.split_whitespace().map(str::to_owned));
+        } else if !removed.contains(&word_index) {
+            words.push(word.clone());
+        }
+    }
+    Some(Report {
+        error: format!("si {old} moved to si {new}"),
+        code: "invalid_arguments".to_owned(),
+        fix: fix.to_owned(),
+        docs: docs::cli_page(None),
+        next: Some(format!("si {}", shell_join(&words))),
+        field: None,
+        usage: None,
+    })
+}
+
 fn main() -> ExitCode {
     timing::start();
     let code = run();
@@ -593,6 +694,11 @@ fn run() -> u8 {
             return 1;
         }
         return 0;
+    }
+    if let Some(report) = moved_command(&values) {
+        let json_output = values.iter().any(|value| value == "--json");
+        emit_failure(&report, json_output);
+        return 2;
     }
     let mut root = Arguments::command();
     root.build();
@@ -651,63 +757,9 @@ fn run() -> u8 {
             auth::run(&arguments)
         }
         Command::Update { .. } => update::run(arguments.json),
-        Command::Create { .. } | Command::Ls { .. } | Command::Rm { .. } => svm::svms(&arguments),
-        Command::Ssh { command } => ssh::run(command, arguments.json),
-        Command::Use { svm } => {
-            svm::use_svm(svm.as_deref(), arguments.json, arguments.project.as_deref())
-        }
-        Command::Toolsets {
-            svm,
-            toolsets: names,
-        } => svm::toolsets(
-            svm.as_deref(),
-            names.as_deref(),
-            arguments.json,
-            arguments.project.as_deref(),
-        ),
-        Command::Shell {
-            svm,
-            name,
-            program,
-            keep_awake,
-        } => match program {
-            Some(program) => terminal::open(
-                svm.as_deref(),
-                program,
-                &[],
-                arguments.project.as_deref(),
-                *keep_awake,
-            ),
-            None => terminal::shell(
-                svm.as_deref(),
-                name.as_deref(),
-                *keep_awake,
-                arguments.project.as_deref(),
-            ),
-        },
-        Command::Exec(execution) => exec::run(execution, arguments.project.as_deref()),
-        Command::Cp {
-            source,
-            destination,
-            recursive,
-        } => copy::run(
-            source,
-            destination,
-            *recursive,
-            arguments.project.as_deref(),
-        ),
-        Command::Job { command } => job::run(command, arguments.json, arguments.project.as_deref()),
-        Command::Agent { command } => {
-            agents::run(command, arguments.json, arguments.project.as_deref())
-        }
-        Command::Port { command } => {
-            ports::run(command, arguments.json, arguments.project.as_deref())
-        }
         Command::Svm { command } => svm::run(command, arguments.json, arguments.project.as_deref()),
-        Command::Snapshot { command } => {
-            snapshots::run(command, arguments.json, arguments.project.as_deref())
-        }
         Command::Org { command } => org(command, arguments.json, arguments.project.as_deref()),
+        Command::Setup { command } => ssh::run(command, arguments.json),
         Command::Feedback { text } => feedback::run(text, arguments.json),
         Command::Telemetry { command } => telemetry::run(command, arguments.json),
     };

@@ -25,7 +25,7 @@ struct Target {
     local: u16,
 }
 
-/// Runs `si port forward`: listens on `127.0.0.1` and carries each connection to a port of the SVM over one WebSocket.
+/// Runs `si svm port forward`: listens on `127.0.0.1` and carries each connection to a port of the SVM over one WebSocket.
 pub(super) fn run(
     svm: Option<&String>,
     specs: &[String],
@@ -35,7 +35,7 @@ pub(super) fn run(
 ) -> Result<u8> {
     let (svm, specs) = match (svm.map(String::as_str), specs) {
         (Some(svm), []) => (None, vec![svm.to_owned()]),
-        (None, []) => return Err(usage("give a port; run si port forward --help")),
+        (None, []) => return Err(usage("give a port; run si svm port forward --help")),
         (svm, specs) => (svm, specs.to_vec()),
     };
     if stdio {
@@ -46,7 +46,7 @@ pub(super) fn run(
         }
         if specs.len() != 1 || specs.iter().any(|spec| spec.contains(':')) {
             return Err(usage(
-                "--stdio carries exactly one port, as in si port forward --stdio <svm> 22",
+                "--stdio carries exactly one port, as in si svm port forward --stdio <svm> 22",
             ));
         }
         let spec = specs.first().ok_or_else(|| usage("give a port"))?;

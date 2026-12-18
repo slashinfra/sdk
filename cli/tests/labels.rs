@@ -49,14 +49,21 @@ fn create_takes_repeated_labels_and_keeps_them_on_a_fork() -> Result<()> {
     let created = run_si(
         home.path(),
         &server.base,
-        &["create", "--label", "app=web", "--label", "tier=api=1"],
+        &[
+            "svm",
+            "create",
+            "--label",
+            "app=web",
+            "--label",
+            "tier=api=1",
+        ],
         &envs,
     )?;
     assert_eq!(created.status.code(), Some(0));
     let forked = run_si(
         home.path(),
         &server.base,
-        &["create", "--fork", "web", "--label", "role=worker"],
+        &["svm", "create", "--fork", "web", "--label", "role=worker"],
         &envs,
     )?;
     assert_eq!(forked.status.code(), Some(0));
@@ -76,17 +83,18 @@ fn create_label_rejects_a_bad_pair_before_any_request() -> Result<()> {
     let broken = run_si(
         home.path(),
         &server.base,
-        &["create", "--label", "broken"],
+        &["svm", "create", "--label", "broken"],
         &envs,
     )?;
     assert_eq!(broken.status.code(), Some(2));
     assert!(
-        String::from_utf8(broken.stderr)?.contains("--label takes KEY=VALUE; run si create --help")
+        String::from_utf8(broken.stderr)?
+            .contains("--label takes KEY=VALUE; run si svm create --help")
     );
     let empty = run_si(
         home.path(),
         &server.base,
-        &["create", "--label", "=value"],
+        &["svm", "create", "--label", "=value"],
         &envs,
     )?;
     assert_eq!(empty.status.code(), Some(2));

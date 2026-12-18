@@ -10,7 +10,7 @@ pub(crate) enum Agent {
         long_about = "The agent runs with full access inside the SVM: it edits files and runs commands without asking."
     )]
     Run {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The coding agent: claude, codex or opencode.
@@ -27,7 +27,7 @@ pub(crate) enum Agent {
     },
     /// List the coding agent sessions of an SVM, newest first
     Sessions {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// Only the sessions of this agent: claude, codex or opencode.
@@ -36,10 +36,10 @@ pub(crate) enum Agent {
     },
     /// Send a message to a coding agent session
     Send {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
-        /// The agent session id or terminal name, as listed by si agent sessions.
+        /// The agent session id or terminal name, as listed by si svm agent sessions.
         session: Option<String>,
         /// The message, after --; a lone - reads it from standard input.
         #[arg(last = true)]
@@ -47,10 +47,10 @@ pub(crate) enum Agent {
     },
     /// Attach to the terminal of a coding agent session
     Attach {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
-        /// The agent session id or terminal name, as listed by si agent sessions.
+        /// The agent session id or terminal name, as listed by si svm agent sessions.
         session: Option<String>,
     },
 }

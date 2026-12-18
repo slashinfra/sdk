@@ -257,7 +257,7 @@ fn profile_toolsets(connection: &Connection, value: &str) -> Result<Vec<String>>
         "all" => {
             let catalog: Value = auth::checked(
                 connection.send(Method::GET, "/toolsets", vec![])?,
-                "run si toolsets",
+                "run si svm toolsets",
             )?
             .body_json()?;
             let items = catalog

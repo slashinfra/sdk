@@ -12,7 +12,7 @@ pub(super) const HOME: &str = "/home/user";
 pub(super) const SSH_USER: &str = "user";
 /// The DNS zone of every SVM host name.
 pub(super) const HOST_ZONE: &str = "slashinfra.dev";
-/// Resolves an SVM path as `si cp` and `--cwd` do: an absolute path stays; `""`, `.` and `~` are the home directory; anything else starts at the home directory.
+/// Resolves an SVM path as `si svm cp` and `--cwd` do: an absolute path stays; `""`, `.` and `~` are the home directory; anything else starts at the home directory.
 pub(super) fn resolve_path(path: &str, home_trailing_slash: bool) -> String {
     if path.starts_with('/') {
         path.to_owned()

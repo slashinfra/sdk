@@ -1,0 +1,8 @@
+$ si ssh setup
+exit 2
+--- stdout
+--- stderr
+error: si ssh setup moved to si setup ssh (invalid_arguments)
+  fix: Tools on this computer are set up with si setup since 0.10.0.
+  next: si setup ssh
+  docs: https://slashinfra.com/docs/reference/cli.md

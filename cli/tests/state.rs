@@ -69,7 +69,7 @@ fn twenty_parallel_writers_lose_nothing() -> Result<()> {
         let name = format!("name-{index}");
         let mut command = si_command(directory, &server.base);
         command
-            .args(["exec", &name, "--", "true"])
+            .args(["svm", "exec", &name, "--", "true"])
             .env("SI_API_KEY", KEY)
             .env("SI_TEST_SVM_ORIGIN", &server.base)
             .stdout(Stdio::null())
@@ -122,7 +122,7 @@ fn a_login_token_of_origin_a_is_never_sent_to_origin_b() -> Result<()> {
     let output = run_si(
         directory,
         &origin_b.base,
-        &["--json", "ls"],
+        &["--json", "svm", "ls"],
         &[("SI_TEST_SVM_IDENTITY_PATH", "/nonexistent/si-identity")],
     )?;
     assert_eq!(output.status.code(), Some(3));
@@ -183,9 +183,19 @@ fn api_key_tokens_are_kept_per_origin() -> Result<()> {
             _ => Reply::empty(404),
         }
     });
-    let first = run_si(directory, &server_a.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let first = run_si(
+        directory,
+        &server_a.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(first.status.code(), Some(0));
-    let second = run_si(directory, &server_b.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let second = run_si(
+        directory,
+        &server_b.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(
         second.status.code(),
         Some(0),
@@ -225,7 +235,7 @@ fn a_corrupt_cache_is_empty_and_the_legacy_cache_is_deleted() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["--json", "ls"],
+        &["--json", "svm", "ls"],
         &[("SI_API_KEY", KEY)],
     )?;
     assert_eq!(
@@ -441,7 +451,7 @@ fn names_saved_more_than_a_day_ago_are_still_used() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "web", "--", "true"],
+        &["svm", "exec", "web", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -604,12 +614,17 @@ fn old_config_fields_and_missing_api_url_credentials_are_ignored() -> Result<()>
         })
         .to_string(),
     )?;
-    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(output.status.code(), Some(0));
     run_si(
         directory,
         &server.base,
-        &["use", "aaaaaaaaaa"],
+        &["svm", "default", "aaaaaaaaaa"],
         &[("SI_API_KEY", KEY)],
     )?;
     let config: Value = parse_json(&std::fs::read(directory.join("config.json"))?);
@@ -628,7 +643,7 @@ fn old_config_fields_and_missing_api_url_credentials_are_ignored() -> Result<()>
     let old = run_si(
         directory,
         &server.base,
-        &["--json", "ls"],
+        &["--json", "svm", "ls"],
         &[("SI_TEST_SVM_IDENTITY_PATH", "/nonexistent/si-identity")],
     )?;
     assert_eq!(old.status.code(), Some(3));

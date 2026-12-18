@@ -1,4 +1,4 @@
-//! `si job`: background jobs, their logs, and the wait loop that a followed log shares with an agent run.
+//! `si svm job`: background jobs, their logs, and the wait loop that a followed log shares with an agent run.
 
 use crate::{
     Failure, Result,
@@ -49,7 +49,7 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
                 println!("{number}");
                 if io::stderr().is_terminal() {
                     eprintln!(
-                        "job {number} started; si job logs {number} -f follows it, si job wait {number} waits for it"
+                        "job {number} started; si svm job logs {number} -f follows it, si svm job wait {number} waits for it"
                     );
                 }
             }
@@ -105,18 +105,18 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
     }
 }
 
-/// With a default SVM, `si job logs 12` gives only the job number.
+/// With a default SVM, `si svm job logs 12` gives only the job number.
 fn svm_and_number<'a>(
     svm: Option<&'a String>,
     number: Option<&'a String>,
 ) -> Result<(Option<&'a str>, &'a str)> {
-    crate::svm::svm_and_value(svm, number, "give a job number", "run si job ls")
+    crate::svm::svm_and_value(svm, number, "give a job number", "run si svm job ls")
 }
 
 pub(super) fn parse_number(value: &str) -> Result<u64> {
     let value = value.trim();
     if value.is_empty() || !value.bytes().all(|character| character.is_ascii_digit()) {
-        return Err(usage("not a job number; run si job ls"));
+        return Err(usage("not a job number; run si svm job ls"));
     }
     Ok(value.parse()?)
 }
@@ -163,7 +163,7 @@ fn wait_job(connection: &Connection, number: u64, timeout: Option<u64>) -> Resul
         if timeout.is_some_and(|seconds| started.elapsed().as_secs() >= seconds) {
             return Err(Box::new(Failure {
                 message: format!(
-                    "job {number} did not end in {} s; run si job wait",
+                    "job {number} did not end in {} s; run si svm job wait",
                     timeout.unwrap_or(0)
                 ),
                 code: 124,
@@ -193,7 +193,7 @@ fn wait_job(connection: &Connection, number: u64, timeout: Option<u64>) -> Resul
             response.text()?;
             continue;
         }
-        let response = connection.checked_response(response, "run si job ls")?;
+        let response = connection.checked_response(response, "run si svm job ls")?;
         return Ok((exit_code(&response, false)?, response.text()?));
     }
 }
@@ -248,7 +248,7 @@ fn append_log(connection: &Connection, number: u64, offset: &mut u64) -> Result<
         if response.status().as_u16() == 416 {
             return Ok(());
         }
-        let mut response = connection.checked_response(response, "run si job ls")?;
+        let mut response = connection.checked_response(response, "run si svm job ls")?;
         let mut output = io::stdout().lock();
         *offset += io::copy(&mut response, &mut output)?;
         output.flush()?;

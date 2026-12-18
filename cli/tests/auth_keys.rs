@@ -160,7 +160,7 @@ fn api_key_client_credentials_bearer_exchange_and_old_key() -> Result<()> {
     let exec = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_API_KEY", key), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -289,7 +289,7 @@ fn workload_source_runs_the_identity_program_and_uses_jwt_bearer() -> Result<()>
     let exec = run_si(
         &directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[
             ("SI_TEST_SVM_IDENTITY_PATH", identity_env.as_str()),
             ("SI_TEST_SVM_ORIGIN", server.base.as_str()),
@@ -382,7 +382,7 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
         let output = run_si(
             directory,
             &server.base,
-            &["exec", "aaaaaaaaaa", "--", "true"],
+            &["svm", "exec", "aaaaaaaaaa", "--", "true"],
             &envs,
         )?;
         assert_eq!(
@@ -412,7 +412,7 @@ fn api_key_exec_caches_discovery_and_tokens_on_disk() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -485,7 +485,7 @@ fn cached_api_key_access_token_rejected_with_401_is_refetched_once() -> Result<(
     let first = run_si(
         directory,
         &server.base,
-        &["--json", "ls"],
+        &["--json", "svm", "ls"],
         &[("SI_API_KEY", KEY)],
     )?;
     assert_eq!(
@@ -498,7 +498,7 @@ fn cached_api_key_access_token_rejected_with_401_is_refetched_once() -> Result<(
     let second = run_si(
         directory,
         &server.base,
-        &["--json", "ls"],
+        &["--json", "svm", "ls"],
         &[("SI_API_KEY", KEY)],
     )?;
     assert_eq!(
@@ -591,7 +591,7 @@ fn cached_api_key_resource_token_rejected_with_401_is_refetched_once() -> Result
     let first = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -604,7 +604,7 @@ fn cached_api_key_resource_token_rejected_with_401_is_refetched_once() -> Result
     let second = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -655,7 +655,7 @@ fn key_token_cache_within_sixty_seconds_refreshes() -> Result<()> {
         }
     });
     let envs = [("SI_API_KEY", KEY)];
-    let first = run_si(directory, &server.base, &["--json", "ls"], &envs)?;
+    let first = run_si(directory, &server.base, &["--json", "svm", "ls"], &envs)?;
     assert_eq!(
         first.status.code(),
         Some(0),
@@ -672,7 +672,7 @@ fn key_token_cache_within_sixty_seconds_refreshes() -> Result<()> {
     near["entries"][entry_key(&server.base, &hash)]["api_token"]["expires_at"] =
         json!(rfc3339(now_seconds() + 30));
     write_key_cache(directory, &near)?;
-    let second = run_si(directory, &server.base, &["--json", "ls"], &envs)?;
+    let second = run_si(directory, &server.base, &["--json", "svm", "ls"], &envs)?;
     assert_eq!(
         second.status.code(),
         Some(0),

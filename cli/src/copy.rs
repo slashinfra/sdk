@@ -168,7 +168,7 @@ pub(super) fn run(
     Ok(0)
 }
 
-/// Tab candidates of a `si cp` side: local paths and `<svm>:` before a colon; after it, the entries of a running SVM's remote directory.
+/// Tab candidates of a `si svm cp` side: local paths and `<svm>:` before a colon; after it, the entries of a running SVM's remote directory.
 pub(super) fn path_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
     let word = current.to_string_lossy().into_owned();
     let Some((svm, prefix)) = word.split_once(':') else {
@@ -355,7 +355,7 @@ fn path(value: &str) -> String {
     value.split('/').map(encode).collect::<Vec<_>>().join("/")
 }
 fn limit() -> Box<dyn std::error::Error> {
-    "the file is larger than the 95 MiB limit; split it or use si exec with tar".into()
+    "the file is larger than the 95 MiB limit; split it or use si svm exec with tar".into()
 }
 fn upload(connection: &Connection, remote: &str, data: Vec<u8>) -> Result<()> {
     if data.len() as u64 > MAX_BYTES {
@@ -365,7 +365,7 @@ fn upload(connection: &Connection, remote: &str, data: Vec<u8>) -> Result<()> {
     if response.status().as_u16() == 413 {
         return Err(limit());
     }
-    match crate::auth::checked(response, "check the path with si exec") {
+    match crate::auth::checked(response, "check the path with si svm exec") {
         Ok(_) => Ok(()),
         Err(error) if has_code(error.as_ref(), "not_found") => {
             let svm = &connection.svm;
@@ -375,7 +375,7 @@ fn upload(connection: &Connection, remote: &str, data: Vec<u8>) -> Result<()> {
                 .filter(|parent| !parent.is_empty())
                 .unwrap_or("/");
             Err(format!(
-                "{svm}:{remote}: no such directory; create it with si exec {svm} -- mkdir -p {parent}"
+                "{svm}:{remote}: no such directory; create it with si svm exec {svm} -- mkdir -p {parent}"
             )
             .into())
         }
@@ -399,7 +399,7 @@ fn download(connection: &Connection, remote: &str, word: &str) -> Result<Vec<u8>
             .and_then(|value| value.to_str().ok())
     };
     if header("content-type") == Some("application/json") && header("accept-ranges").is_none() {
-        return Err(format!("{word} is a directory; copy it with si cp -r").into());
+        return Err(format!("{word} is a directory; copy it with si svm cp -r").into());
     }
     if response
         .content_length()

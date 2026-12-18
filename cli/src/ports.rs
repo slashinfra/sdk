@@ -9,7 +9,7 @@ use crate::{
 use reqwest::Method;
 use serde_json::{Value, json};
 
-/// Runs one `si port` command and returns the process exit code.
+/// Runs one `si svm port` command and returns the process exit code.
 pub(super) fn run(command: &Port, json_output: bool, project: Option<&str>) -> Result<u8> {
     let connection = Connection::api(project)?;
     match command {
@@ -32,7 +32,7 @@ pub(super) fn run(command: &Port, json_output: bool, project: Option<&str>) -> R
                     .as_array()
                     .ok_or("the API did not return a port list")?;
                 if rows.is_empty() {
-                    eprintln!("no open ports; run si port open");
+                    eprintln!("no open ports; run si svm port open");
                 } else {
                     table(
                         &["port", "access", "url"],
@@ -64,7 +64,7 @@ pub(super) fn run(command: &Port, json_output: bool, project: Option<&str>) -> R
                 &connection.scoped(&path(&reference, Some(port))),
                 &json!({ "access": access }),
             )?;
-            let body: Value = auth::checked(response, "run si ls")?.body_json()?;
+            let body: Value = auth::checked(response, "run si svm ls")?.body_json()?;
             if json_output {
                 write_json(&body)?;
             } else {
@@ -134,7 +134,7 @@ pub(super) fn run(command: &Port, json_output: bool, project: Option<&str>) -> R
     Ok(0)
 }
 
-/// With a default SVM, `si port open 3000` gives only the port.
+/// With a default SVM, `si svm port open 3000` gives only the port.
 fn svm_and_port(
     connection: &Connection,
     svm: Option<&str>,
@@ -147,23 +147,23 @@ fn svm_and_port(
                 Ok(port) if port > 0 => (None, port),
                 _ => {
                     return Err(usage_with_fix(
-                        "the port must be 1 to 65535; run si port --help",
+                        "the port must be 1 to 65535; run si svm port --help",
                         "use a port number from 1 to 65535.",
                     ));
                 }
             },
             Err(_) => {
                 return Err(usage_with_fix(
-                    "give a port; run si port --help",
-                    "give the port number, such as si port open web 3000.",
+                    "give a port; run si svm port --help",
+                    "give the port number, such as si svm port open web 3000.",
                 ));
             }
         },
         (None, Some(port)) => (None, port),
         (None, None) => {
             return Err(usage_with_fix(
-                "give a port; run si port --help",
-                "give the port number, such as si port open web 3000.",
+                "give a port; run si svm port --help",
+                "give the port number, such as si svm port open web 3000.",
             ));
         }
     };

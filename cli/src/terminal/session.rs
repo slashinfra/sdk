@@ -181,7 +181,7 @@ fn session(
                         ));
                     }
                     return Err(format!(
-                        "the SVM answered HTTP {}; run si ls",
+                        "the SVM answered HTTP {}; run si svm ls",
                         response.status().as_u16()
                     )
                     .into());
@@ -293,7 +293,7 @@ fn first_connect(url: &str, connection: &Connection) -> Result<Socket> {
                 ));
             }
             Err(format!(
-                "the SVM answered HTTP {}; run si ls",
+                "the SVM answered HTTP {}; run si svm ls",
                 response.status().as_u16()
             )
             .into())

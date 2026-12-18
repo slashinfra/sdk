@@ -8,7 +8,7 @@ from .fixture import (
 
 class SchedulesMixin:
     def test_schedules(self):
-        self.run_cli('use', ID)
+        self.run_cli('svm', 'default', ID)
         schedule = {'id': '01JCK3AAAAAAAAAAAAAAAAAAAA', 'name': 'nightly', 'cron': '0 3 * * *',
                     'timezone': 'Europe/Berlin', 'action': {'type': 'command', 'command': 'make backup', 'timeout_s': 600},
                     'concurrency': 'skip', 'enabled': True, 'next_at': 1767225600000, 'created_ms': 0}

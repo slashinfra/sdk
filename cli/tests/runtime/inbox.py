@@ -14,7 +14,7 @@ class InboxMixin:
         self.assertEqual(self.server.requests[-1][1], '/svms/' + ID + '/inbox')
         self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'inbox', ID).stdout)['enabled'], False)
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        self.assertIn(b'no SVM yet; run si create', self.run_cli('svm', 'inbox', code=2).stderr)
+        self.assertIn(b'no SVM yet; run si svm create', self.run_cli('svm', 'inbox', code=2).stderr)
         self.server.route = lambda *args: (200, {}, {'enabled': True, 'address': ID + '@slashinfra.dev', 'allowed_senders': ['ada@example.com', 'bob@example.com'], 'webhook_url': None})
         self.assertIn(b'senders:  ada@example.com, bob@example.com', self.run_cli('svm', 'inbox', ID).stdout)
         self.server.route = lambda *args: (200, {}, {'enabled': True, 'address': ID + '@slashinfra.dev', 'allowed_senders': [], 'webhook_url': None})
@@ -71,7 +71,7 @@ class InboxMixin:
         self.assertEqual(json.loads(self.server.requests[-1][3]), {'enabled': True, 'wake': False})
         self.assertEqual(self.run_cli('svm', 'inbox', 'wake', ID, 'off').stdout, b'wake off\n')
         # The default SVM applies when the command names none.
-        self.run_cli('use', ID)
+        self.run_cli('svm', 'default', ID)
         self.server.requests.clear()
         self.assertEqual(self.run_cli('svm', 'inbox', 'wake', 'on').stdout, b'wake on\n')
         self.assertEqual(self.server.requests[-1][1], '/svms/' + ID + '/inbox')
@@ -80,7 +80,7 @@ class InboxMixin:
         self.assertEqual(self.server.requests, [])
 
     def test_inbox_telegram(self):
-        self.run_cli('use', ID)
+        self.run_cli('svm', 'default', ID)
         token = '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11'
         connected = {'connected': True, 'bot_username': 'build_1_bot', 'allowed_users': ['123456789'],
                      'pair_code': 'k3m9q2x7', 'pair_expires_ms': 1767229200000}

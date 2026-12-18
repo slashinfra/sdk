@@ -154,7 +154,7 @@ class ResourcesMixin:
     def test_databases(self):
         database = {'id': ID, 'name': 'app', 'project': 'proj_0123456789', 'branches': ['main'],
                     'connection': {'wss': 'wss://' + WSPROXY_PORT + '-' + ID + '.slashinfra.dev/v1?address=127.0.0.1:5432',
-                                   'forward': 'si port forward ' + ID + ' 5432', 'user': 'user', 'password': 'first-password'},
+                                   'forward': 'si svm port forward ' + ID + ' 5432', 'user': 'user', 'password': 'first-password'},
                     'rpo': 'last checkpoint (<= 60 s or 512 MiB of writes); dev/preview only'}
         branch = {**database, 'id': '9876543210', 'name': 'dev', 'database': 'app', 'branches': ['main', 'dev'],
                   'connection': {**database['connection']}}

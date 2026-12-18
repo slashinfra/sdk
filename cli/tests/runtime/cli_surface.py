@@ -44,9 +44,9 @@ class CliSurfaceMixin:
             for child in command['commands']: check_help(child)
         check_help(actual)
         # The commands that act on one SVM name it SVM in their usage line: optional for `use` (the picker) and for the default SVM elsewhere.
-        for command, usage in [('use', '[SVM]'), ('svm start', '[SVM]'), ('rm', '[SVM]'), ('exec', '[SVM]'), ('shell', '[SVM]'),
-                               ('port forward', '[SVM]'), ('port ls', '[SVM]'), ('job ls', '[SVM]'), ('snapshot create', '[SVM]'),
-                               ('svm inbox enable', '[SVM]'), ('agent sessions', '[SVM]'), ('svm sleep', '<SVM> [MODE]'),
+        for command, usage in [('svm default', '[SVM]'), ('svm start', '[SVM]'), ('svm rm', '[SVM]'), ('svm exec', '[SVM]'), ('svm shell', '[SVM]'),
+                               ('svm port forward', '[SVM]'), ('svm port ls', '[SVM]'), ('svm job ls', '[SVM]'), ('svm snapshot create', '[SVM]'),
+                               ('svm inbox enable', '[SVM]'), ('svm agent sessions', '[SVM]'), ('svm sleep', '<SVM> [MODE]'),
                                ('svm schedule ls', '[SVM]'), ('svm service ls', '[SVM]'), ('svm service start', '[SVM]'),
                                ('svm service add', '[SVM]'), ('svm terminal ls', '[SVM]'), ('svm terminal read', '[SVM]')]:
             with self.subTest(command=command):
@@ -61,16 +61,16 @@ class CliSurfaceMixin:
             for child in command['commands']: collect(child)
         collect(schema)
         for command in commands.values(): self.assertTrue(command['about'],command['path'])
-        create = commands['create']
+        create = commands['svm create']
         self.assertIn('--name',[flag['name'] for flag in create['flags']])
         self.assertEqual(create['examples'], """At a terminal it prints the name; piped or with --json it prints the record.
 Other commands take the name (or the id); host is the address, url opens the browser terminal.
 
 Examples:
-  si create --name web
-  si exec web -- uname -a
-  NAME=$(si create --json | jq -r .name)
-  si use web            # later commands may omit the SVM""")
+  si svm create --name web
+  si svm exec web -- uname -a
+  NAME=$(si svm create --json | jq -r .name)
+  si svm default web            # later commands may omit the SVM""")
         grant = commands['svm grant create']
         self.assertIn(f"si svm grant create build-1 --method GET --path '{HOME}/out/**'",grant['examples'])
         name = next(flag for flag in commands['svm schedule add']['flags'] if flag['name'] == '--name')
@@ -140,13 +140,13 @@ Examples:
 
     def test_user_agent_and_cli_outdated(self):
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        self.run_cli('ls', '--json')
+        self.run_cli('svm', 'ls', '--json')
         headers = {key.lower(): value for key, value in self.server.requests[-1][2].items()}
         self.assertEqual(headers['user-agent'], USER_AGENT)
         self.server.route = lambda *args: (426, {}, error_body('cli_outdated'))
-        refused = self.run_cli('ls', code=1)
+        refused = self.run_cli('svm', 'ls', code=1)
         self.assertEqual(refused.stderr, api_error('cli_outdated', fix='run `si update`'))
-        refused = self.run_cli('--json', 'ls', code=1)
+        refused = self.run_cli('--json', 'svm', 'ls', code=1)
         body = json.loads(refused.stderr)
         self.assertEqual((body['error'], body['code']), (ERROR_MESSAGES['cli_outdated'], 'cli_outdated'))
         self.assertEqual((body['fix'], body['docs']), ('run `si update`', ERRORS_PAGE + 'cli_outdated'))
@@ -155,20 +155,20 @@ Examples:
         row = {'id': ID, 'name': 'web', 'compute_mode': 'shared', 'memory_mib': 2048, 'cpu_millis': 1000,
                'state': 'running', 'created_ms': 0}
         self.server.route = lambda *args: (200, {}, {'svms': [row], 'next_cursor': None})
-        self.run_cli('ls', '--label', 'app=web', '--label', 'tier=api')
+        self.run_cli('svm', 'ls', '--label', 'app=web', '--label', 'tier=api')
         method, path, _, _ = self.server.requests[-1]
         self.assertEqual(method, 'GET')
         self.assertEqual(urllib.parse.urlsplit(path).path, '/svms')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query),
                          {'label.app': ['web'], 'label.tier': ['api']})
-        self.assertEqual(self.run_cli('list', '--json').stdout, self.run_cli('ls', '--json').stdout)
+        self.assertEqual(self.run_cli('svm', 'list', '--json').stdout, self.run_cli('svm', 'ls', '--json').stdout)
 
     def test_completion_svm_names(self):
         rows = [{'id': ID, 'name': 'web'}, {'id': '9876543210'}]
         self.server.route = lambda *args: (200, {}, {'svms': rows, 'next_cursor': None})
-        for command in (['si', 'use'], ['si', 'exec']):
+        for command in (['si', 'svm', 'default'], ['si', 'svm', 'exec']):
             with self.subTest(command=' '.join(command)):
-                completed = self.complete([*command, ''], 2)
+                completed = self.complete([*command, ''], 3)
                 self.assertEqual(completed.returncode, 0, completed.stderr.decode())
                 self.assertEqual(completed.stderr, b'')
                 values = completed.stdout.decode().splitlines()
@@ -199,7 +199,7 @@ Examples:
         probe.close()
         self.environment['SI_API_URL'] = 'http://127.0.0.1:' + str(port)
         started = time.monotonic()
-        completed = self.complete(['si', 'use', ''], 2)
+        completed = self.complete(['si', 'svm', 'default', ''], 3)
         elapsed = time.monotonic() - started
         self.assertEqual(completed.returncode, 0, completed.stderr.decode())
         self.assertNotIn(ID.encode(), completed.stdout)
@@ -221,8 +221,8 @@ Examples:
         (local/'.config').mkdir()
         (local/'.config/bashbox').mkdir()
         def values(word, position, environment=None):
-            words = ['si', 'cp', word] if position == 2 else ['si', 'cp', 'a.md', word]
-            completed = self.complete(words, position, cwd=local, environment=environment)
+            words = ['si', 'svm', 'cp', word] if position == 2 else ['si', 'svm', 'cp', 'a.md', word]
+            completed = self.complete(words, position + 1, cwd=local, environment=environment)
             self.assertEqual(completed.returncode, 0, completed.stderr.decode())
             self.assertEqual(completed.stderr, b'')
             return completed.stdout.decode().splitlines()
@@ -233,14 +233,14 @@ Examples:
                 self.assertIn('other.txt', values('', position))
                 # A local ~ completes as the absolute home: zsh escapes a candidate that starts with ~.
                 self.assertEqual(values('~/.con', position, {'HOME': self.home.name}), [self.home.name + '/.config/'])
-                # The remote home is the SVM's; `si cp` expands a completed `web:~/` to it.
+                # The remote home is the SVM's; `si svm cp` expands a completed `web:~/` to it.
                 self.assertEqual(values('web:~/', position), ['web:~/notes.md', 'web:~/site/'])
                 self.assertEqual(values('web:' + HOME + '/', position), ['web:' + HOME + '/notes.md', 'web:' + HOME + '/site/'])
                 self.assertEqual(values('web:', position), ['web:notes.md', 'web:site/'])
 
     def test_completion_copy_paths_wake_nothing_and_survive_a_down_api(self):
         self.server.route = lambda method, path, body: (200, {}, {'svms': svm_rows(), 'next_cursor': None})
-        completed = self.complete(['si', 'cp', 'api:' + HOME + '/'], 2)
+        completed = self.complete(['si', 'svm', 'cp', 'api:' + HOME + '/'], 3)
         self.assertEqual(completed.returncode, 0, completed.stderr.decode())
         self.assertEqual(completed.stdout, b'')
         self.assertEqual([request[1] for request in self.server.requests if not request[1].startswith('/svms?')], [])
@@ -250,7 +250,7 @@ Examples:
         probe.close()
         self.environment['SI_API_URL'] = 'http://127.0.0.1:' + str(port)
         (pathlib.Path(self.home.name)/'report.txt').write_bytes(b'')
-        completed = self.complete(['si', 'cp', 'rep'], 2, cwd=self.home.name)
+        completed = self.complete(['si', 'svm', 'cp', 'rep'], 3, cwd=self.home.name)
         self.assertEqual(completed.returncode, 0, completed.stderr.decode())
         self.assertEqual(completed.stdout.decode().splitlines(), ['report.txt'])
         self.assertEqual(completed.stderr, b'')
@@ -274,18 +274,18 @@ Examples:
             return (200, {}, lists[path]) if path in lists else (404, {}, error_body('not_found'))
         self.server.route = route
         for words, expected in [
-            (['create', '--size', ''], ['2g', '4g', '8g', '16g']),
-            (['create', '--sleep', ''], ['auto', 'off']),
+            (['svm', 'create', '--size', ''], ['2g', '4g', '8g', '16g']),
+            (['svm', 'create', '--sleep', ''], ['auto', 'off']),
             (['svm', 'sleep', 'web', ''], ['auto', 'off']),
-            (['create', '--ssh-key', ''], ['all', 'laptop']),
-            (['create', '--snapshot', ''], ['nightly']),
-            (['create', '--fork', 'w'], ['web']),
-            (['create', '--profile', ''], ['ci']),
-            (['create', '--github', ''], ['octo-org']),
-            (['create', '--toolsets', 'node,py'], ['node,python']),
-            (['toolsets', 'web', ''], ['node', 'python', 'browser', 'all', 'none']),
+            (['svm', 'create', '--ssh-key', ''], ['all', 'laptop']),
+            (['svm', 'create', '--snapshot', ''], ['nightly']),
+            (['svm', 'create', '--fork', 'w'], ['web']),
+            (['svm', 'create', '--profile', ''], ['ci']),
+            (['svm', 'create', '--github', ''], ['octo-org']),
+            (['svm', 'create', '--toolsets', 'node,py'], ['node,python']),
+            (['svm', 'toolsets', 'web', ''], ['node', 'python', 'browser', 'all', 'none']),
             (['svm', 'github', 'web', ''], ['off', 'octo-org']),
-            (['snapshot', 'rm', ''], ['nightly']),
+            (['svm', 'snapshot', 'rm', ''], ['nightly']),
             (['org', 'project', 'rm', ''], ['alpha']),
             (['org', 'profile', 'show', ''], ['ci']),
             (['org', 'secret', 'rm', ''], ['token']),
@@ -313,7 +313,7 @@ Examples:
         port = probe.getsockname()[1]
         probe.close()
         self.environment['SI_API_URL'] = 'http://127.0.0.1:' + str(port)
-        completed = self.complete(['si', 'create', '--toolsets', 'node,'], 3)
+        completed = self.complete(['si', 'svm', 'create', '--toolsets', 'node,'], 4)
         self.assertEqual(completed.returncode, 0, completed.stderr.decode())
         self.assertEqual((completed.stdout, completed.stderr), (b'', b''))
 

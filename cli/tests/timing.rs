@@ -52,7 +52,7 @@ fn timing_emits_phases_request_and_exit_and_leaves_stdout_unchanged() -> Result<
     let timed = run_si(
         directory.path(),
         &server.base,
-        &["ls"],
+        &["svm", "ls"],
         &[("SI_API_KEY", KEY), ("SI_TIMING", "1")],
     )?;
     assert_eq!(
@@ -64,7 +64,7 @@ fn timing_emits_phases_request_and_exit_and_leaves_stdout_unchanged() -> Result<
     let plain = run_si(
         directory.path(),
         &server.base,
-        &["ls"],
+        &["svm", "ls"],
         &[("SI_API_KEY", KEY)],
     )?;
     assert_eq!(plain.status.code(), Some(0));
@@ -161,14 +161,14 @@ fn cached_api_key_token_emits_cached_grant_and_local_resolve() -> Result<()> {
     let first = run_si(
         directory.path(),
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &envs,
     )?;
     assert_eq!(first.status.code(), Some(0));
     let timed = run_si(
         directory.path(),
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[
             ("SI_API_KEY", KEY),
             ("SI_TEST_SVM_ORIGIN", server.base.as_str()),
@@ -230,7 +230,7 @@ fn diag_header_reaches_every_api_auth_and_machine_request() -> Result<()> {
     let output = run_si(
         directory.path(),
         &server.base,
-        &["ls"],
+        &["svm", "ls"],
         &[("SI_API_KEY", KEY), ("SI_DIAG", "abc")],
     )?;
     assert_eq!(

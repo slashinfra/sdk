@@ -1,4 +1,4 @@
-//! `si agent`: run, resume, attach and list the coding-agent sessions of an SVM through the guest's `agent` program.
+//! `si svm agent`: run, resume, attach and list the coding-agent sessions of an SVM through the guest's `agent` program.
 
 use crate::{
     Result,
@@ -34,7 +34,7 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
             if json {
                 write_json(&serde_json::to_value(&rows)?)?;
             } else if rows.is_empty() {
-                eprintln!("no agent sessions; run si agent run m1 --agent claude -- 'hi'");
+                eprintln!("no agent sessions; run si svm agent run m1 --agent claude -- 'hi'");
             } else {
                 let now = now_ms();
                 table(
@@ -101,13 +101,13 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
             let row = sessions(&connection)?
                 .into_iter()
                 .find(|row| row.session == session || row.name == session)
-                .ok_or("no matching agent session; run si agent sessions")?;
+                .ok_or("no matching agent session; run si svm agent sessions")?;
             crate::terminal::attach(svm, &row.name, project)
         }
     }
 }
 
-/// With a default SVM, `si agent send <session> -- <text>` gives only the session.
+/// With a default SVM, `si svm agent send <session> -- <text>` gives only the session.
 fn svm_and_session<'a>(
     svm: Option<&'a str>,
     session: Option<&'a str>,
@@ -115,7 +115,7 @@ fn svm_and_session<'a>(
     match (svm, session) {
         (Some(svm), Some(session)) => Ok((Some(svm), session)),
         (Some(session), None) | (None, Some(session)) => Ok((None, session)),
-        (None, None) => Err(usage("give an agent session; run si agent sessions")),
+        (None, None) => Err(usage("give an agent session; run si svm agent sessions")),
     }
 }
 
@@ -123,7 +123,7 @@ fn svm_and_session<'a>(
 fn prompt_text(words: &[String]) -> Result<String> {
     if words.is_empty() {
         return Err(usage(
-            "give a prompt after --, or - to read it from standard input; run si agent --help",
+            "give a prompt after --, or - to read it from standard input; run si svm agent --help",
         ));
     }
     if words == ["-"] {

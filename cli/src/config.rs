@@ -98,7 +98,7 @@ pub(super) fn set_default_svm(svm: &str) -> Result<()> {
     })
 }
 
-/// Forgets the saved default when `si rm` deletes that SVM.
+/// Forgets the saved default when `si svm rm` deletes that SVM.
 pub(super) fn clear_default_svm(svm: &str) -> Result<()> {
     update_config(|config| {
         if config.default_svm == svm {

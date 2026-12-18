@@ -454,7 +454,7 @@ class RuntimeFixture(unittest.TestCase):
         return master, slave, before, child
 
     def shell_pty(self, origin, environment, flags, program=True):
-        arguments = [BINARY, 'shell'] + (['--program', 'bash'] if program else []) + [*flags, ID]
+        arguments = [BINARY, 'svm', 'shell'] + (['--program', 'bash'] if program else []) + [*flags, ID]
         return self.pty_process(arguments, origin, environment)
 
     def capture_endpoint(self):

@@ -14,7 +14,7 @@ class TelemetryFeedbackMixin:
     def test_telemetry_payload_and_no_argument_leak(self):
         server = self.telemetry_capture()
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        self.run_cli('ls', '--label', 'marker=argument-value-9f3c', '--json')
+        self.run_cli('svm', 'ls', '--label', 'marker=argument-value-9f3c', '--json')
         self.assertTrue(server.received.wait(2), 'no telemetry event arrived')
         path, headers, body = server.posts[0]
         headers = {key.lower(): value for key, value in headers.items()}
@@ -27,7 +27,7 @@ class TelemetryFeedbackMixin:
         properties = payload['properties']
         self.assertEqual(set(properties), {'command', 'version', 'os', 'arch', 'success', 'duration_ms', 'ci', 'interactive',
                                            'distinct_id', '$process_person_profile', '$geoip_disable'})
-        self.assertEqual(properties['command'], 'ls')
+        self.assertEqual(properties['command'], 'svm ls')
         self.assertEqual(properties['version'], VERSION)
         self.assertEqual(properties['os'], 'macos' if platform.system() == 'Darwin' else 'linux')
         self.assertEqual(properties['arch'], 'aarch64' if platform.machine() in ['arm64', 'aarch64'] else 'x86_64')
@@ -75,7 +75,7 @@ class TelemetryFeedbackMixin:
                     json.dumps({'api_url': self.environment['SI_API_URL'], 'telemetry_notice': True, **config}))
                 server.posts.clear()
                 server.received.clear()
-                self.run_cli('ls', '--json')
+                self.run_cli('svm', 'ls', '--json')
                 self.assertFalse(server.received.wait(.4), name)
                 self.assertEqual(self.run_cli('telemetry', 'status').stdout, (status + '\n').encode())
                 self.assertFalse(server.received.wait(.4), name)
@@ -87,13 +87,13 @@ class TelemetryFeedbackMixin:
         server = self.telemetry_capture()
         (pathlib.Path(self.home.name)/'config.json').unlink()
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        first = self.run_cli('ls', '--json', stderr_pty=True)
+        first = self.run_cli('svm', 'ls', '--json', stderr_pty=True)
         self.assertEqual(first.stderr, TELEMETRY_NOTICE)
         self.assertFalse(server.received.wait(.4))
         config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
         self.assertTrue(config['telemetry_notice'])
         self.assertNotIn('telemetry_id', config)
-        second = self.run_cli('ls', '--json', stderr_pty=True)
+        second = self.run_cli('svm', 'ls', '--json', stderr_pty=True)
         self.assertEqual(second.stderr, b'')
         self.assertTrue(server.received.wait(2))
         config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
@@ -103,7 +103,7 @@ class TelemetryFeedbackMixin:
         self.telemetry_capture()
         (pathlib.Path(self.home.name)/'config.json').unlink()
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        output = self.run_cli('ls', '--json')
+        output = self.run_cli('svm', 'ls', '--json')
         self.assertEqual(output.stderr, b'')
         self.assertNotIn(b'si sends anonymous usage data', output.stdout)
         config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
@@ -136,17 +136,17 @@ class TelemetryFeedbackMixin:
         server.delay = 2
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
         started = time.monotonic()
-        self.run_cli('ls', '--json')
+        self.run_cli('svm', 'ls', '--json')
         self.assertLess(time.monotonic() - started, .5)
         deadline = time.monotonic() + 5
         while not server.posts and time.monotonic() < deadline:
             time.sleep(.02)
         self.assertTrue(server.posts, 'no telemetry event arrived')
-        self.assertEqual(json.loads(server.posts[0][2])['properties']['command'], 'ls')
+        self.assertEqual(json.loads(server.posts[0][2])['properties']['command'], 'svm ls')
         server.posts.clear()
         server.received.clear()
         self.environment['SI_TELEMETRY'] = '0'
-        self.run_cli('ls', '--json')
+        self.run_cli('svm', 'ls', '--json')
         self.assertFalse(server.received.wait(2), 'a disabled telemetry command sent an event')
 
     def test_telemetry_dead_endpoint_adds_at_most_a_second(self):
@@ -154,12 +154,12 @@ class TelemetryFeedbackMixin:
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
         self.environment['SI_TELEMETRY'] = '0'
         started = time.monotonic()
-        baseline = self.run_cli('ls', '--json')
+        baseline = self.run_cli('svm', 'ls', '--json')
         baseline_seconds = time.monotonic() - started
         self.environment.pop('SI_TELEMETRY')
         self.environment['SI_TELEMETRY_URL'] = self.dead_endpoint()
         started = time.monotonic()
-        dead = self.run_cli('ls', '--json')
+        dead = self.run_cli('svm', 'ls', '--json')
         dead_seconds = time.monotonic() - started
         self.assertEqual((dead.returncode, dead.stdout, dead.stderr), (baseline.returncode, baseline.stdout, baseline.stderr))
         self.assertLess(dead_seconds - baseline_seconds, 2.0)

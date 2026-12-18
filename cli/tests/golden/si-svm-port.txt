@@ -1,0 +1,18 @@
+$ si svm port
+exit 0
+--- stdout
+si svm port: Publish the ports of an SVM at HTTPS addresses and forward them to this computer
+
+Usage: si svm port <command>
+
+Commands:
+  svm port ls       List the open ports of an SVM with their addresses
+  svm port open     Publish a port of an SVM at an HTTPS address, for members or with --public for anyone
+  svm port close    Close a port and invalidate its links
+  svm port url      Print a link to an open port
+  svm port rotate   Invalidate every link of a port
+  svm port forward  Forward a port of an SVM to this computer
+
+Each command: si svm port <command> --help (flags, examples, JSON fields)
+Docs: https://slashinfra.com/docs/cli/svm.md
+--- stderr

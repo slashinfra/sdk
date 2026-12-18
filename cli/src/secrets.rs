@@ -179,7 +179,7 @@ type PresetExpansion = (Vec<Value>, Vec<(String, String)>);
 fn preset_rule(catalog: &Value, secrets: &Value, value: &str) -> Result<PresetExpansion> {
     let (id, reference) = value
         .split_once(':')
-        .ok_or_else(|| usage("--inject takes PRESET:SECRET; run si create --help"))?;
+        .ok_or_else(|| usage("--inject takes PRESET:SECRET; run si svm create --help"))?;
     let rows = catalog
         .as_array()
         .ok_or("the API did not return the preset catalog")?;
@@ -234,7 +234,7 @@ fn custom_rule(secrets: &Value, value: &str) -> Result<Value> {
     let prefix = parts.next().unwrap_or("");
     if domain.is_empty() || header.is_empty() || reference.is_empty() {
         return Err(usage(
-            "--inject-rule takes DOMAIN:HEADER:SECRET[:PREFIX]; run si create --help",
+            "--inject-rule takes DOMAIN:HEADER:SECRET[:PREFIX]; run si svm create --help",
         ));
     }
     Ok(json!({

@@ -136,7 +136,7 @@ fn exec_with_a_saved_template_makes_no_control_lookup_and_timing_is_local() -> R
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[
             ("SI_API_KEY", KEY),
             ("SI_TEST_SVM_ORIGIN", &server.base),
@@ -220,7 +220,7 @@ fn cached_disk_token_and_template_resolution_emit_cached_and_local_timing() -> R
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[
             ("SI_API_KEY", KEY),
             ("SI_TEST_SVM_ORIGIN", &server.base),
@@ -287,7 +287,7 @@ fn first_exec_without_a_template_looks_up_once_and_saves_the_template() -> Resul
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_API_KEY", KEY)],
     )?;
     assert!(!output.status.success());
@@ -303,7 +303,7 @@ fn first_exec_without_a_template_looks_up_once_and_saves_the_template() -> Resul
     let second = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -376,7 +376,7 @@ fn cached_name_re_resolves_after_svm_not_found_and_retries_with_the_new_id() -> 
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "web", "--", "true"],
+        &["svm", "exec", "web", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -472,7 +472,7 @@ fn retry_after_svm_not_found_resends_a_request_body() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["job", "start", "web", "-c", "echo hi"],
+        &["svm", "job", "start", "web", "-c", "echo hi"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -524,7 +524,12 @@ fn ls_saves_the_host_template_and_does_not_rewrite_an_unchanged_config() -> Resu
             }
         }
     });
-    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(
         output.status.code(),
         Some(0),
@@ -534,7 +539,12 @@ fn ls_saves_the_host_template_and_does_not_rewrite_an_unchanged_config() -> Resu
     let cache = read_cache_entry(directory, &server.base)?;
     assert_eq!(cache["host_template"], "{id}-dev.slashinfra.dev");
     let inode = std::fs::metadata(cache_path(directory))?.ino();
-    let second = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let second = run_si(
+        directory,
+        &server.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(second.status.code(), Some(0));
     assert_eq!(
         std::fs::metadata(cache_path(directory))?.ino(),
@@ -576,7 +586,12 @@ fn records_whose_host_does_not_start_with_the_id_skip_the_template() -> Result<(
             }
         }
     });
-    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(output.status.code(), Some(0));
     let cache =
         std::fs::read(cache_path(directory)).map_or(Value::Null, |bytes| parse_json(&bytes));
@@ -619,7 +634,10 @@ fn create_and_fork_answers_save_the_template() -> Result<()> {
             }
         }
     });
-    for args in [vec!["create"], vec!["create", "--fork", "web"]] {
+    for args in [
+        vec!["svm", "create"],
+        vec!["svm", "create", "--fork", "web"],
+    ] {
         let output = run_si(directory, &server.base, &args, &[("SI_API_KEY", KEY)])?;
         assert_eq!(
             output.status.code(),
@@ -673,7 +691,7 @@ fn typed_full_host_and_label_with_a_template_make_no_control_lookup() -> Result<
         let output = run_si(
             directory,
             &server.base,
-            &["exec", reference, "--", "true"],
+            &["svm", "exec", reference, "--", "true"],
             &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
         )?;
         assert_eq!(
@@ -736,7 +754,7 @@ fn label_without_a_template_resolves_through_the_api_and_caches_the_host() -> Re
     let first = run_si(
         directory,
         &server.base,
-        &["exec", "quiet-otter-k4m2", "--", "true"],
+        &["svm", "exec", "quiet-otter-k4m2", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -755,7 +773,7 @@ fn label_without_a_template_resolves_through_the_api_and_caches_the_host() -> Re
     let second = run_si(
         directory,
         &server.base,
-        &["exec", "quiet-otter-k4m2", "--", "true"],
+        &["svm", "exec", "quiet-otter-k4m2", "--", "true"],
         &envs,
     )?;
     assert_eq!(second.status.code(), Some(0));
@@ -809,7 +827,7 @@ fn a_name_cache_entry_saves_the_record_host_and_an_old_entry_still_works() -> Re
     let first = run_si(
         directory,
         &server.base,
-        &["exec", "web", "--", "true"],
+        &["svm", "exec", "web", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -827,7 +845,7 @@ fn a_name_cache_entry_saves_the_record_host_and_an_old_entry_still_works() -> Re
     let second = run_si(
         directory,
         &server.base,
-        &["exec", "web", "--", "true"],
+        &["svm", "exec", "web", "--", "true"],
         &envs,
     )?;
     assert_eq!(second.status.code(), Some(0));
@@ -860,7 +878,7 @@ fn a_name_cache_entry_saves_the_record_host_and_an_old_entry_still_works() -> Re
     let old_run = run_si(
         old_directory,
         &server.base,
-        &["exec", "web", "--", "true"],
+        &["svm", "exec", "web", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -913,7 +931,12 @@ fn a_record_host_takes_precedence_over_its_url_for_the_template() -> Result<()> 
             }
         }
     });
-    let output = run_si(directory, &server.base, &["ls"], &[("SI_API_KEY", KEY)])?;
+    let output = run_si(
+        directory,
+        &server.base,
+        &["svm", "ls"],
+        &[("SI_API_KEY", KEY)],
+    )?;
     assert_eq!(output.status.code(), Some(0));
     let cache = read_cache_entry(directory, &server.base)?;
     assert_eq!(cache["host_template"], "{id}-dev.slashinfra.dev");
@@ -971,7 +994,7 @@ fn svm_not_found_on_a_label_resolves_through_the_api_once_and_retries() -> Resul
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "quiet-otter-k4m2", "--", "true"],
+        &["svm", "exec", "quiet-otter-k4m2", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -1027,7 +1050,13 @@ fn svm_not_found_on_a_full_host_does_not_look_it_up_again() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "quiet-otter-k4m2.slashinfra.dev", "--", "true"],
+        &[
+            "svm",
+            "exec",
+            "quiet-otter-k4m2.slashinfra.dev",
+            "--",
+            "true",
+        ],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(output.status.code(), Some(4));
@@ -1094,7 +1123,7 @@ fn typed_hosts_outside_the_saved_template_get_no_token_and_fail_with_svm_not_fou
         let output = run_si(
             directory,
             &api_server.base,
-            &["--json", "exec", reference, "--", "true"],
+            &["--json", "svm", "exec", reference, "--", "true"],
             &[
                 ("SI_API_KEY", KEY),
                 ("SI_TEST_SVM_ORIGIN", host_server.base.as_str()),
@@ -1193,7 +1222,7 @@ fn cached_machines_token_is_used_only_for_its_resource() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(
@@ -1285,7 +1314,7 @@ fn a_legacy_machines_token_is_used_only_for_the_saved_template_resource() -> Res
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa.other.example", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa.other.example", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(

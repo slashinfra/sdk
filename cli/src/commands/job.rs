@@ -4,7 +4,7 @@ use clap_complete::engine::ArgValueCandidates;
 
 #[derive(clap::Args)]
 pub(crate) struct JobExecution {
-    /// The SVM to use; defaults to the one set with si use.
+    /// The SVM to use; defaults to the one set with si svm default.
     #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
     pub(crate) svm: Option<String>,
     /// Run this shell script with bash -c instead of a program.
@@ -30,16 +30,16 @@ pub(crate) enum Job {
     Start(JobExecution),
     /// List the jobs of an SVM
     Ls {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
     /// Print the output of a job
     Logs {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
-        /// The job number, as listed by si job ls.
+        /// The job number, as listed by si svm job ls.
         number: Option<String>,
         /// Keep printing new lines until the job ends.
         #[arg(short, long)]
@@ -47,10 +47,10 @@ pub(crate) enum Job {
     },
     /// Wait for a job to end and exit with its exit code
     Wait {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
-        /// The job number, as listed by si job ls.
+        /// The job number, as listed by si svm job ls.
         number: Option<String>,
         /// Give up after this many seconds and exit 124; the job keeps running.
         #[arg(long)]
@@ -58,10 +58,10 @@ pub(crate) enum Job {
     },
     /// Kill a job.
     Kill {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
-        /// The job number, as listed by si job ls.
+        /// The job number, as listed by si svm job ls.
         number: Option<String>,
     },
 }

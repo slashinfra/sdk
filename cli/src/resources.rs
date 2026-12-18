@@ -1,9 +1,9 @@
 //! The public size rules of an SVM and the text of a memory or CPU amount.
 
-/// The memory of `si create --size 2g`, in MiB: the default of a shared SVM.
+/// The memory of `si svm create --size 2g`, in MiB: the default of a shared SVM.
 pub(super) const SIZE_DEFAULT_MIB: u32 = 2048;
 
-/// The memory of a dedicated SVM that `si create --compute dedicated` starts with, in MiB: the smallest dedicated size.
+/// The memory of a dedicated SVM that `si svm create --compute dedicated` starts with, in MiB: the smallest dedicated size.
 pub(super) const DEDICATED_SIZE_DEFAULT_MIB: u32 = 4096;
 
 /// The memory values of a dedicated SVM, in MiB: 4, 8 and 16 GiB, one whole physical core per 4 GiB.

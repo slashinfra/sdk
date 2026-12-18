@@ -1,0 +1,8 @@
+$ si use web
+exit 2
+--- stdout
+--- stderr
+error: si use moved to si svm default (invalid_arguments)
+  fix: SVM commands live under si svm since 0.10.0.
+  next: si svm default web
+  docs: https://slashinfra.com/docs/reference/cli.md

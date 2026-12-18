@@ -58,7 +58,7 @@ pub(super) fn open(
     }
 }
 
-/// `si shell`: a persistent terminal that a reconnect reattaches to, created under a generated name unless `--name` names one.
+/// `si svm shell`: a persistent terminal that a reconnect reattaches to, created under a generated name unless `--name` names one.
 pub(super) fn shell(
     svm: Option<&str>,
     name: Option<&str>,
@@ -97,7 +97,7 @@ pub(super) fn shell(
     }
 }
 
-/// `si agent attach`: the kept terminal of a session, without the generated-shell lifecycle.
+/// `si svm agent attach`: the kept terminal of a session, without the generated-shell lifecycle.
 pub(super) fn attach(svm: Option<&str>, name: &str, project: Option<&str>) -> Result<u8> {
     require_terminal()?;
     let (connection, _) = Connection::svm_target(svm, project)?;
@@ -354,7 +354,7 @@ fn finish_named(reference: &str, name: &str, keep_awake: bool, end: End) -> Resu
             Ok(0)
         }
         End::Lost(error) => {
-            eprintln!("To return to this session: si shell {reference} --name {name}");
+            eprintln!("To return to this session: si svm shell {reference} --name {name}");
             Err(error.into())
         }
     }
@@ -400,7 +400,7 @@ fn slept(reference: &str, target: &str, keep_awake: bool) -> Result<()> {
     } else {
         " (tip: add --keep-awake to prevent this)"
     };
-    eprintln!("idle session paused; si shell {reference} {target} to resume it{tip}");
+    eprintln!("idle session paused; si svm shell {reference} {target} to resume it{tip}");
     Ok(())
 }
 
@@ -434,6 +434,6 @@ pub(super) fn require_terminal() -> Result<()> {
     if io::stdin().is_terminal() {
         Ok(())
     } else {
-        Err("this command needs an interactive terminal; for a pipe or a script run si exec <svm> -- <program>".into())
+        Err("this command needs an interactive terminal; for a pipe or a script run si svm exec <svm> -- <program>".into())
     }
 }

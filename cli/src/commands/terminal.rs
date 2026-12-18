@@ -7,13 +7,13 @@ use clap_complete::engine::ArgValueCandidates;
 pub(crate) enum TerminalCommand {
     /// List the terminals of an SVM.
     Ls {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
     /// Start a terminal that stays after a disconnect; a login shell by default.
     New {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The terminal name: 1-32 of a-z, 0-9, - and _.
@@ -25,7 +25,7 @@ pub(crate) enum TerminalCommand {
     },
     /// Print the screen and history of a terminal.
     Read {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The terminal name.
@@ -37,7 +37,7 @@ pub(crate) enum TerminalCommand {
     },
     /// Paste text into a terminal and press enter.
     Send {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The terminal name.
@@ -49,7 +49,7 @@ pub(crate) enum TerminalCommand {
     },
     /// Press keys in a terminal.
     Keys {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The terminal name.
@@ -61,7 +61,7 @@ pub(crate) enum TerminalCommand {
     },
     /// End the program of a terminal.
     Kill {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The terminal name.
@@ -70,7 +70,7 @@ pub(crate) enum TerminalCommand {
     },
     /// Remove an ended terminal.
     Rm {
-        /// The SVM to use; defaults to the one set with si use.
+        /// The SVM to use; defaults to the one set with si svm default.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         /// The terminal name.

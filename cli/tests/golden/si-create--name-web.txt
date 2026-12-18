@@ -1,0 +1,8 @@
+$ si create --name web
+exit 2
+--- stdout
+--- stderr
+error: si create moved to si svm create (invalid_arguments)
+  fix: SVM commands live under si svm since 0.10.0.
+  next: si svm create --name web
+  docs: https://slashinfra.com/docs/reference/cli.md

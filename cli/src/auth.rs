@@ -23,21 +23,9 @@ pub(super) fn run(arguments: &Arguments) -> Result<u8> {
         Command::Login { .. } => login(arguments.json),
         Command::Logout { .. } => logout(arguments.json),
         Command::Whoami { .. } => whoami(arguments.json),
-        Command::Create { .. }
-        | Command::Ls { .. }
-        | Command::Use { .. }
-        | Command::Shell { .. }
-        | Command::Exec(_)
-        | Command::Cp { .. }
-        | Command::Job { .. }
-        | Command::Agent { .. }
-        | Command::Port { .. }
-        | Command::Ssh { .. }
-        | Command::Rm { .. }
-        | Command::Svm { .. }
-        | Command::Snapshot { .. }
-        | Command::Toolsets { .. }
+        Command::Svm { .. }
         | Command::Org { .. }
+        | Command::Setup { .. }
         | Command::Feedback { .. }
         | Command::Telemetry { .. }
         | Command::Update { .. } => Err("not an authentication command".into()),
@@ -711,7 +699,7 @@ impl ApiError {
         let toolset = self.toolset.as_deref()?;
         let svm = self.svm.as_deref().unwrap_or("<svm>");
         Some(format!(
-            "Add the {toolset} toolset with si toolsets {svm} <names>, then restart the SVM."
+            "Add the {toolset} toolset with si svm toolsets {svm} <names>, then restart the SVM."
         ))
     }
 }
@@ -879,10 +867,10 @@ pub(super) fn error_of(body: &str, hint: &str) -> Box<dyn std::error::Error> {
 
 /// The hint of a plan-limit refusal: it names the commands that free a slot, so it replaces the hint of the calling command.
 const LIMIT_HINTS: [(&str, &str); 6] = [
-    ("svm_limit", "run si ls, then si rm <svm>"),
+    ("svm_limit", "run si svm ls, then si svm rm <svm>"),
     (
         "snapshot_limit",
-        "run si snapshot ls, then si snapshot rm <snapshot>",
+        "run si svm snapshot ls, then si svm snapshot rm <snapshot>",
     ),
     (
         "project_limit",
@@ -892,7 +880,10 @@ const LIMIT_HINTS: [(&str, &str); 6] = [
         "schedule_limit",
         "run si svm schedule ls, then si svm schedule rm <schedule>",
     ),
-    ("port_limit", "run si port ls, then si port close <port>"),
+    (
+        "port_limit",
+        "run si svm port ls, then si svm port close <port>",
+    ),
     (
         "ssh_key_limit",
         "run si org ssh-key ls, then si org ssh-key rm <key>",

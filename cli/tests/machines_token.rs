@@ -89,7 +89,7 @@ fn first_exec_on_a_second_svm_makes_no_auth_request() -> Result<()> {
     let first = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &envs,
     )?;
     assert_eq!(first.status.code(), Some(0));
@@ -98,7 +98,7 @@ fn first_exec_on_a_second_svm_makes_no_auth_request() -> Result<()> {
     let second = run_si(
         directory,
         &server.base,
-        &["exec", "bbbbbbbbbb", "--", "true"],
+        &["svm", "exec", "bbbbbbbbbb", "--", "true"],
         &envs,
     )?;
     assert_eq!(
@@ -166,7 +166,7 @@ fn twenty_parallel_first_execs_make_one_auth_request() -> Result<()> {
         let id = format!("{index:010x}");
         let mut command = si_command(directory, &server.base);
         command
-            .args(["exec", &id, "--", "true"])
+            .args(["svm", "exec", &id, "--", "true"])
             .env("SI_API_KEY", KEY)
             .env("SI_TEST_SVM_ORIGIN", &server.base)
             .stdout(Stdio::null())
@@ -255,7 +255,7 @@ fn a_port_host_does_not_get_the_machines_token() -> Result<()> {
     let output = run_si(
         directory,
         &server.base,
-        &["exec", "aaaaaaaaaa", "--", "true"],
+        &["svm", "exec", "aaaaaaaaaa", "--", "true"],
         &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
     )?;
     assert_eq!(

@@ -29,7 +29,7 @@ from .fixture import (
 
 class TerminalMixin:
     def test_terminal_pipe_refusal(self):
-        self.assertIn(b'needs an interactive terminal',self.run_cli('shell',ID,code=1).stderr)
+        self.assertIn(b'needs an interactive terminal',self.run_cli('svm', 'shell',ID,code=1).stderr)
 
     def test_terminal_websocket_and_restore(self):
         for columns,rows,expected_size in [(0,0,{"cols":80,"rows":24}),(111,33,{"cols":111,"rows":33})]:
@@ -58,7 +58,7 @@ class TerminalMixin:
             self.addCleanup(os.close,slave)
             before = terminal_mode(slave)
             environment = {**self.environment,'SI_TEST_SVM_ORIGIN':'http://127.0.0.1:'+str(listener.getsockname()[1])}
-            child = spawn([BINARY,'shell','--program','bash',ID],stdin=slave,stdout=slave,stderr=subprocess.PIPE,env=environment)
+            child = spawn([BINARY,'svm','shell','--program','bash',ID],stdin=slave,stdout=slave,stderr=subprocess.PIPE,env=environment)
             self.addCleanup(lambda: child.kill() if child.poll() is None else None)
             prompt_output=b''
             # The deadlines bound polls, not the 1 s backoff: a loaded 3-core CI runner starts the CLI and its reconnect late.
@@ -248,7 +248,7 @@ class TerminalMixin:
         worker.join(timeout=1)
         if errors: raise errors[0]
         self.assertEqual(child.returncode,0,error)
-        self.assertEqual(error,('\r\x1b[2Kidle session paused; si shell '+ID+' --program bash to resume it'
+        self.assertEqual(error,('\r\x1b[2Kidle session paused; si svm shell '+ID+' --program bash to resume it'
             ' (tip: add --keep-awake to prevent this)\n').encode())
         self.assertEqual(terminal_mode(slave),before)
         # The CLI has exited, so a reconnect would already be waiting in the backlog.
@@ -328,7 +328,7 @@ class TerminalMixin:
         master,slave=pty.openpty()
         self.addCleanup(os.close,master);self.addCleanup(os.close,slave)
         before=terminal_mode(slave)
-        child=spawn([BINARY,'shell','--program','bash',ID],stdin=slave,stdout=slave,stderr=subprocess.PIPE,env=self.environment)
+        child=spawn([BINARY,'svm','shell','--program','bash',ID],stdin=slave,stdout=slave,stderr=subprocess.PIPE,env=self.environment)
         self.addCleanup(lambda: child.kill() if child.poll() is None else None)
         _,error=child.communicate(timeout=4)
         self.assertEqual(child.returncode,3,error)
@@ -371,7 +371,7 @@ class TerminalMixin:
         worker = threading.Thread(target=websocket, daemon=True)
         worker.start()
         origin = 'https://127.0.0.1:' + str(listener.getsockname()[1])
-        _, _, _, child = self.pty_process([BINARY, 'shell', '--program', 'bash', ID], origin, {'SSL_CERT_FILE': str(ca_cert)})
+        _, _, _, child = self.pty_process([BINARY, 'svm', 'shell', '--program', 'bash', ID], origin, {'SSL_CERT_FILE': str(ca_cert)})
         _, error = child.communicate(timeout=10)
         worker.join(timeout=2)
         if platform.system() == 'Darwin':

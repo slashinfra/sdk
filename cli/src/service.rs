@@ -20,7 +20,7 @@ enum Action {
     Logs(Vec<String>),
 }
 
-/// Runs `si svm service`: the same commands as `si exec <svm> -- svc ...`, with the output and the exit code of the guest's supervisor.
+/// Runs `si svm service`: the same commands as `si svm exec <svm> -- svc ...`, with the output and the exit code of the guest's supervisor.
 pub(super) fn run(
     leading_svm: Option<&str>,
     command: &Service,
