@@ -1,5 +1,27 @@
 # CLI changelog
 
+## [0.9.0](https://github.com/slashinfra/sdk/compare/cli-v0.8.0...cli-v0.9.0) (2026-12-18)
+
+
+### Features
+
+* **cli:** confirm deletes and add --yes ([8ac05ca](https://github.com/slashinfra/sdk/commit/8ac05ca938b66cfb833a68a38e8acabfb3cf949c))
+* **cli:** name the project, SVM or argument in each error fix ([284b9ec](https://github.com/slashinfra/sdk/commit/284b9ec8b60749dbeaf9e9349cf16ea1a0774d22))
+* **cli:** print service JSON and tables from the guest ([a74c543](https://github.com/slashinfra/sdk/commit/a74c543549afc8d7719940388fe91ef9e13f2bb9))
+* **cli:** rename service and move the SVM after the verb ([8a34210](https://github.com/slashinfra/sdk/commit/8a34210b60364f567bb5eef419657b53e7b47c44))
+* **cli:** resolve name hosts under the saved template as names ([d59db67](https://github.com/slashinfra/sdk/commit/d59db673b37b4707e7c841d1d6827267a4c765d0))
+* **cli:** say ssh setup reaches SVMs by name or address ([ab40c93](https://github.com/slashinfra/sdk/commit/ab40c936522b13310ca74c91f9a252cc38bc268b))
+* **cli:** unify delete records and job start JSON ([23a7d93](https://github.com/slashinfra/sdk/commit/23a7d93860a7c2a8987a280ba1543f1d10e0bd0a))
+* **cli:** unify every failure in one error shape ([cc2090e](https://github.com/slashinfra/sdk/commit/cc2090ee2af426e5c5bee00b3b825948741f8bb7))
+* **cli:** wait for a snapshot to become ready ([524b427](https://github.com/slashinfra/sdk/commit/524b427f894514173df7299559b9efc5381c4da5))
+
+
+### Bug Fixes
+
+* **cli:** no si use hint after si create --default ([a80b8ca](https://github.com/slashinfra/sdk/commit/a80b8ca19340252262c12ba5a777d9b654f0992e))
+* **cli:** report local copy path errors as invalid arguments ([e49deb3](https://github.com/slashinfra/sdk/commit/e49deb34ae2b7f798009962cea4eeb28f5e59880))
+* **cli:** suggest the command without the leading SVM ([75baf0d](https://github.com/slashinfra/sdk/commit/75baf0d74ee2d1f1bba4e1e8393ff846547aef7f))
+
 ## [0.8.0](https://github.com/slashinfra/sdk/compare/cli-v0.7.0...cli-v0.8.0) (2026-12-18)
 
 
