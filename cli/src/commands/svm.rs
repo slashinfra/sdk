@@ -77,9 +77,9 @@ pub(crate) enum SvmCommand {
     },
     /// Add, list, start, stop and read the services of an SVM.
     #[command(subcommand_precedence_over_arg = true)]
-    Svc {
+    Service {
         /// The SVM whose services to manage; omit it for the default SVM.
-        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        #[arg(value_name = "SVM", hide = true, add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         #[command(subcommand)]
         command: Service,
@@ -88,7 +88,7 @@ pub(crate) enum SvmCommand {
     #[command(subcommand_precedence_over_arg = true)]
     Terminal {
         /// The SVM whose terminals to manage; omit it for the default SVM.
-        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        #[arg(value_name = "SVM", hide = true, add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
         #[command(subcommand)]
         command: TerminalCommand,

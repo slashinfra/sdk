@@ -7,6 +7,9 @@ use crate::{
     commands::TerminalCommand,
     guest::{self, TERMINAL_PATH},
     json::{age, now_ms, table, write_json},
+    service::place,
+    svm::svm_and_value,
+    usage,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -106,14 +109,15 @@ pub(super) fn attach(svm: Option<&str>, name: &str, project: Option<&str>) -> Re
 
 /// One console command of `si svm terminal`: every one is an argv call of the guest's `terminal` program.
 pub(super) fn command(
-    svm: Option<&str>,
+    leading_svm: Option<&str>,
     command: &TerminalCommand,
     json: bool,
     project: Option<&str>,
 ) -> Result<u8> {
-    let connection = Connection::svm(svm, project)?;
     match command {
-        TerminalCommand::Ls => {
+        TerminalCommand::Ls { svm } => {
+            let svm = place(leading_svm, svm.as_deref(), "terminal")?;
+            let connection = Connection::svm(svm, project)?;
             let (code, output) = guest::run(
                 &connection,
                 TERMINAL_PATH,
@@ -147,7 +151,9 @@ pub(super) fn command(
             }
             Ok(0)
         }
-        TerminalCommand::New { name, command } => {
+        TerminalCommand::New { svm, name, command } => {
+            let svm = place(leading_svm, svm.as_deref(), "terminal")?;
+            let connection = Connection::svm(svm, project)?;
             let mut arguments = vec!["new".to_owned()];
             if let Some(name) = name {
                 arguments.extend(["--name".to_owned(), name.clone()]);
@@ -172,27 +178,82 @@ pub(super) fn command(
             }
             Ok(0)
         }
-        TerminalCommand::Read { name, lines } => {
-            let mut arguments = vec!["read".to_owned(), name.clone()];
+        TerminalCommand::Read { svm, name, lines } => {
+            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let connection = Connection::svm(svm, project)?;
+            let mut arguments = vec!["read".to_owned(), name.to_owned()];
             if let Some(lines) = lines {
                 arguments.extend(["--lines".to_owned(), lines.to_string()]);
             }
             passthrough(&connection, &arguments)
         }
-        TerminalCommand::Send { name, text } => passthrough(
-            &connection,
-            &["send".to_owned(), name.clone(), text.clone()],
-        ),
-        TerminalCommand::Keys { name, keys } => {
-            let mut arguments = vec!["keys".to_owned(), name.clone()];
-            arguments.extend(keys.iter().cloned());
+        TerminalCommand::Send { svm, name, text } => {
+            let (inline_svm, name, text) = match (svm.as_ref(), name.as_ref(), text.as_ref()) {
+                (Some(name), Some(text), None) => (None, name.as_str(), text.as_str()),
+                (Some(svm), Some(name), Some(text)) => {
+                    (Some(svm.as_str()), name.as_str(), text.as_str())
+                }
+                _ => {
+                    return Err(usage(
+                        "give a terminal name and text; run si svm terminal ls",
+                    ));
+                }
+            };
+            let svm = place(leading_svm, inline_svm, "terminal")?;
+            let connection = Connection::svm(svm, project)?;
+            passthrough(
+                &connection,
+                &["send".to_owned(), name.to_owned(), text.to_owned()],
+            )
+        }
+        TerminalCommand::Keys { svm, name, keys } => {
+            let mut values: Vec<&str> = Vec::new();
+            if let Some(svm) = svm {
+                values.push(svm.as_str());
+            }
+            if let Some(name) = name {
+                values.push(name.as_str());
+            }
+            values.extend(keys.iter().map(String::as_str));
+            let (inline_svm, name, pressed) = match (leading_svm, values.as_slice()) {
+                (Some(_), [name, keys @ ..]) if !keys.is_empty() => (None, *name, keys.to_vec()),
+                (None, [name, key]) => (None, *name, vec![*key]),
+                (None, [svm, name, keys @ ..]) if !keys.is_empty() => {
+                    (Some(*svm), *name, keys.to_vec())
+                }
+                _ => {
+                    return Err(usage(
+                        "give a terminal name and at least one key; run si svm terminal ls",
+                    ));
+                }
+            };
+            let svm = place(leading_svm, inline_svm, "terminal")?;
+            let connection = Connection::svm(svm, project)?;
+            let mut arguments = vec!["keys".to_owned(), name.to_owned()];
+            arguments.extend(pressed.iter().map(|key| (*key).to_owned()));
             passthrough(&connection, &arguments)
         }
-        TerminalCommand::Kill { name } => {
-            passthrough(&connection, &["kill".to_owned(), name.clone()])
+        TerminalCommand::Kill { svm, name } => {
+            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let connection = Connection::svm(svm, project)?;
+            passthrough(&connection, &["kill".to_owned(), name.to_owned()])
         }
-        TerminalCommand::Rm { name } => passthrough(&connection, &["rm".to_owned(), name.clone()]),
+        TerminalCommand::Rm { svm, name } => {
+            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let connection = Connection::svm(svm, project)?;
+            passthrough(&connection, &["rm".to_owned(), name.to_owned()])
+        }
     }
+}
+
+fn named<'a>(
+    leading_svm: Option<&'a str>,
+    svm: Option<&'a String>,
+    name: Option<&'a String>,
+) -> Result<(Option<&'a str>, &'a str)> {
+    let (inline_svm, name) =
+        svm_and_value(svm, name, "give a terminal name", "run si svm terminal ls")?;
+    Ok((place(leading_svm, inline_svm, "terminal")?, name))
 }
 
 fn passthrough(connection: &Connection, words: &[String]) -> Result<u8> {

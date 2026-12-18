@@ -41,7 +41,8 @@ class CliSurfaceMixin:
         for command, usage in [('use', '[SVM]'), ('svm start', '[SVM]'), ('rm', '[SVM]'), ('exec', '[SVM]'), ('shell', '[SVM]'),
                                ('port forward', '[SVM]'), ('port ls', '[SVM]'), ('job ls', '[SVM]'), ('snapshot create', '[SVM]'),
                                ('svm inbox enable', '[SVM]'), ('agent sessions', '[SVM]'), ('svm sleep', '<SVM> [MODE]'),
-                               ('svm schedule ls', '[SVM]')]:
+                               ('svm schedule ls', '[SVM]'), ('svm service ls', '[SVM]'), ('svm service start', '[SVM]'),
+                               ('svm service add', '[SVM]'), ('svm terminal ls', '[SVM]'), ('svm terminal read', '[SVM]')]:
             with self.subTest(command=command):
                 line = next(line for line in self.run_cli(*command.split(), '--help').stdout.decode().splitlines() if line.startswith('Usage:'))
                 self.assertIn(f'si {command} [OPTIONS] {usage}', line)

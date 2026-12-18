@@ -10,6 +10,7 @@ from .resources import ResourcesMixin
 from .exec_files import ExecFilesMixin
 from .terminal_shell import TerminalShellMixin
 from .terminal import TerminalMixin
+from .services import ServicesMixin
 from .errors import ErrorsMixin
 from .telemetry_feedback import TelemetryFeedbackMixin
 from .ssh_setup import SshSetupMixin
@@ -29,6 +30,7 @@ class Runtime(
     ExecFilesMixin,
     TerminalShellMixin,
     TerminalMixin,
+    ServicesMixin,
     ErrorsMixin,
     TelemetryFeedbackMixin,
     SshSetupMixin,

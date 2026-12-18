@@ -1,15 +1,20 @@
+use crate::client;
 use clap::Subcommand;
+use clap_complete::engine::ArgValueCandidates;
 
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum Service {
     /// Add a service and start it; the command starts after --.
     #[command(
-        after_help = "Examples:\n  si svm svc add web --port 3000 -- npm start\n  si svm svc add api --needs db --env DEBUG=1 -- python3 server.py"
+        after_help = "Examples:\n  si svm service add web --port 3000 -- npm start\n  si svm service add api --needs db --env DEBUG=1 -- python3 server.py"
     )]
     Add {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The name of the service: letters, digits, - and _.
-        name: String,
+        name: Option<String>,
         /// The TCP port the service listens on; a preview waits while it is starting.
         #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
         port: Option<u16>,
@@ -27,31 +32,50 @@ pub(crate) enum Service {
         program: Vec<String>,
     },
     /// List the services: name, state, pid, restarts and port.
-    Ls,
+    Ls {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+    },
     /// Start a service now and after every wake.
     Start {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The service name.
-        name: String,
+        name: Option<String>,
     },
     /// Stop a service; it stays stopped across a sleep.
     Stop {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The service name.
-        name: String,
+        name: Option<String>,
     },
     /// Stop a service and start it again.
     Restart {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The service name.
-        name: String,
+        name: Option<String>,
     },
     /// Delete a service and stop it.
     Rm {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The service name.
-        name: String,
+        name: Option<String>,
     },
     /// Print the log of a service.
     Logs {
+        /// The SVM to use; defaults to the one set with si use.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The service name.
-        name: String,
+        name: Option<String>,
         /// Follow the log as it grows.
         #[arg(short, long)]
         follow: bool,
