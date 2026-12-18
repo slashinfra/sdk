@@ -34,7 +34,13 @@ class CliSurfaceMixin:
         def check_help(command):
             help = self.run_cli(*command['path'].split(),'--help').stdout.decode()
             self.assertIn('--help',help)
-            for flag in command['flags']: self.assertIn(flag['name'],help)
+            runs = not command['commands'] or command['path'] == 'svm inbox'
+            if runs:
+                for flag in command['flags']: self.assertIn(flag['name'],help)
+            elif command['path']:
+                self.assertIn('Commands:', help)
+            else:
+                self.assertIn('All commands as JSON: si --cli-schema', help)
             for child in command['commands']: check_help(child)
         check_help(actual)
         # The commands that act on one SVM name it SVM in their usage line: optional for `use` (the picker) and for the default SVM elsewhere.
@@ -73,22 +79,46 @@ Examples:
 
     def test_help_sections(self):
         lines = self.run_cli('--help').stdout.decode().splitlines()
-        titles = ['Start:', 'Work:', 'Manage:', 'Account:']
+        self.assertEqual(lines[0], 'si: the /infra CLI. An SVM is a VM in the cloud that comes set up for agents; si creates SVMs and runs commands, files, jobs, ports, services and coding agents on them.')
+        self.assertNotIn('SlashInfra', '\n'.join(lines))
+        self.assertIn('Usage: si [--json] [--project PROJECT] <command>', lines)
+        titles = ['SVMs:', 'Organization:', 'Account and CLI:']
         positions = [lines.index(title) for title in titles]
         self.assertEqual(positions, sorted(positions))
-        names = []
+        self.assertTrue(lines[positions[1] - 1] == '')
+        self.assertTrue(lines[positions[2] - 1] == '')
+        schema = json.loads(self.run_cli('--cli-schema').stdout)
+        expected = {}
+        def collect(command):
+            path = command['path']
+            if path and (not command['commands'] or path == 'svm inbox'):
+                expected[path] = command['about']
+            for child in command['commands']:
+                collect(child)
+        collect(schema)
+        actual = {}
         for title in titles:
             index = lines.index(title) + 1
             while index < len(lines) and lines[index].strip():
                 line = lines[index]
                 self.assertTrue(line.startswith('  '), line)
-                names.append(line.split()[0])
+                body = line[2:]
+                path, about = re.split(r' {2,}', body, maxsplit=1)
+                actual[path] = about
+                if title == 'SVMs:':
+                    self.assertTrue(path == 'svm' or path.startswith('svm '), path)
+                elif title == 'Organization:':
+                    self.assertTrue(path == 'org' or path.startswith('org '), path)
+                else:
+                    self.assertFalse(path.startswith('svm '), path)
+                    self.assertFalse(path.startswith('org '), path)
                 index += 1
-        schema = json.loads(self.run_cli('--cli-schema').stdout)
-        visible = {child['path'] for child in schema['commands']}
-        self.assertEqual(set(names), visible)
-        self.assertEqual(len(names), len(set(names)))
-        self.assertLessEqual(len(names), 21)
+            self.assertEqual(lines[index], '')
+        self.assertEqual(actual, expected)
+        for line in ['Each command: si <command> --help (flags, examples, JSON fields)',
+                     'All commands as JSON: si --cli-schema',
+                     'Docs: https://slashinfra.com/docs/reference/cli.md']:
+            self.assertIn(line, lines)
 
     def test_hints_name_real_commands(self):
         schema = json.loads(self.run_cli('--cli-schema').stdout)

@@ -40,7 +40,7 @@ pub(crate) use terminal::TerminalCommand;
     name = "si",
     disable_help_subcommand = true,
     version,
-    about = "SVMs, files, jobs and coding agents on slashinfra"
+    about = "The /infra CLI"
 )]
 pub(crate) struct Arguments {
     /// Print the result as JSON.
@@ -99,7 +99,7 @@ pub(crate) fn confirm_delete(yes: bool, prompt: &str) -> crate::Result<bool> {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    /// Sign in with the browser device flow.
+    /// Sign in with the browser
     Login {
         #[arg(
             id = "project",
@@ -111,7 +111,7 @@ pub(crate) enum Command {
         )]
         project: Option<String>,
     },
-    /// Create an SVM; print its name at a terminal, and its record when piped.
+    /// Create an SVM and print its name
     #[command(
         after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si create --name web\n  si exec web -- uname -a\n  NAME=$(si create --json | jq -r .name)\n  si use web            # later commands may omit the SVM"
     )]
@@ -190,7 +190,7 @@ pub(crate) enum Command {
         #[arg(long, value_name = "KEY=VALUE")]
         label: Vec<String>,
     },
-    /// Set the SVM that commands use when they name none.
+    /// Set, print or clear the SVM that si svm commands use when they name none
     Use {
         /// The SVM to make the default; without it, the only SVM or a picker.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
@@ -211,9 +211,9 @@ pub(crate) enum Command {
         #[arg(long)]
         keep_awake: bool,
     },
-    /// Run a program in an SVM; put program arguments after --.
+    /// Run a command in an SVM and print its output and exit code
     Exec(Execution),
-    /// Copy a file or tree between this computer and an SVM.
+    /// Copy files between this computer and an SVM, as scp does
     #[command(
         after_help = format!("The SVM side is <svm>:<path>, as in scp. A copy into a directory keeps the source's name.\n\nExamples:\n  si cp ./notes.md build-1:{HOME}/\n  si cp build-1:{HOME}/out.log .\n  si cp -r ./site build-1:{HOME}/site\n  echo hi | si cp - build-1:/tmp/hi.txt")
     )]
@@ -228,22 +228,22 @@ pub(crate) enum Command {
         #[arg(short, long)]
         recursive: bool,
     },
-    /// Start, list, read, wait for or kill background jobs.
+    /// Run commands in the background in an SVM and read their output
     Job {
         #[command(subcommand)]
         command: Job,
     },
-    /// Run and resume coding agents.
+    /// Run coding agents in an SVM and talk to their sessions
     Agent {
         #[command(subcommand)]
         command: Agent,
     },
-    /// List, open, close and forward the ports of an SVM, and print links to them.
+    /// Publish the ports of an SVM at HTTPS addresses and forward them to this computer
     Port {
         #[command(subcommand)]
         command: Port,
     },
-    /// Set up SSH access to SVMs.
+    /// Configure tools on this computer for /infra
     Ssh {
         #[command(subcommand)]
         command: SshCommand,
@@ -257,18 +257,18 @@ pub(crate) enum Command {
         #[arg(short, long)]
         yes: bool,
     },
-    /// Start, stop, pause and manage an SVM.
+    /// Create SVMs and work in them: commands, files, ports, jobs, services, agents and their inbox
     #[command(disable_help_subcommand = true)]
     Svm {
         #[command(subcommand)]
         command: SvmCommand,
     },
-    /// Take disk snapshots of an SVM, list, rename and delete them.
+    /// Take, list, rename and delete disk snapshots of SVMs
     Snapshot {
         #[command(subcommand)]
         command: Snapshot,
     },
-    /// List the toolsets, or choose the toolsets of an SVM.
+    /// List the toolsets, or set the toolsets of an SVM
     #[command(
         after_help = "Examples:\n  si toolsets\n  si toolsets build-1 node,python\n  si toolsets build-1 none"
     )]
@@ -292,7 +292,7 @@ pub(crate) enum Command {
         )]
         project: Option<String>,
     },
-    /// Print who this computer is signed in as.
+    /// Print the organization, role and identity of this login, key or SVM
     Whoami {
         #[arg(
             id = "project",
@@ -304,13 +304,13 @@ pub(crate) enum Command {
         )]
         project: Option<String>,
     },
-    /// Manage the projects, secrets, SSH keys, profiles, connections and databases of the organization.
+    /// The projects, secrets, SSH keys, profiles, connections, databases and audit log of the organization
     #[command(disable_help_subcommand = true)]
     Org {
         #[command(subcommand)]
         command: OrgCommand,
     },
-    /// Install the latest CLI release without an API login.
+    /// Install the latest si release and print what changed since your version
     #[command(after_help = "Examples:\n  si update\n  si update --json")]
     Update {
         #[arg(
@@ -323,7 +323,7 @@ pub(crate) enum Command {
         )]
         project: Option<String>,
     },
-    /// Send feedback or a bug report to the SlashInfra team
+    /// Send feedback or a bug report to the /infra team
     Feedback {
         /// The feedback; - reads it from standard input.
         text: String,

@@ -73,12 +73,12 @@ class ExecFilesMixin:
         self.assertEqual(failed.stderr,
                          f'error: no directory /srv in the SVM; its home is {HOME} (invalid_arguments)\n'
                          '  fix: run si exec --help\n'
-                         '  docs: https://slashinfra.com/docs/cli/exec\n'.encode())
+                         '  docs: https://slashinfra.com/docs/cli/exec.md\n'.encode())
         failed = self.run_cli('job', 'start', ID, '--cwd', 'site', '-c', 'pwd', code=2)
         self.assertEqual(failed.stderr,
                          f'error: no directory {HOME}/site in the SVM; its home is {HOME} (invalid_arguments)\n'
                          '  fix: run si job start --help\n'
-                         '  docs: https://slashinfra.com/docs/cli/job\n'.encode())
+                         '  docs: https://slashinfra.com/docs/cli/job.md\n'.encode())
 
     def test_exec_leaves_an_open_socket_stdin_unread(self):
         # A CI runner or a service manager can hand si a standard input that never ends: exec sends at once instead of waiting for its end.
@@ -194,7 +194,7 @@ class ExecFilesMixin:
         self.assertEqual(refused.stderr,
                          b'error: a copy from stdin needs a file name, such as build-1:/tmp/hi.txt (invalid_arguments)\n'
                          b'  fix: run si cp --help\n'
-                         b'  docs: https://slashinfra.com/docs/cli/cp\n')
+                         b'  docs: https://slashinfra.com/docs/cli/cp.md\n')
         self.assertEqual(len(self.server.requests), before)
 
     def test_copy_into_an_existing_directory_keeps_the_name(self):
@@ -212,7 +212,7 @@ class ExecFilesMixin:
         self.assertEqual(refused_stdin.stderr,
                          b'error: a copy from stdin needs a file name, such as build-1:/tmp/hi.txt (invalid_arguments)\n'
                          b'  fix: run si cp --help\n'
-                         b'  docs: https://slashinfra.com/docs/cli/cp\n')
+                         b'  docs: https://slashinfra.com/docs/cli/cp.md\n')
 
     def test_copy_of_a_remote_directory_needs_recursive(self):
         local = pathlib.Path(self.home.name)
@@ -221,7 +221,7 @@ class ExecFilesMixin:
         self.assertEqual(refused.stderr,
                          b'error: web:/d is a directory; copy it with si cp -r (cli_error)\n'
                          b'  fix: retry; if it repeats, run si feedback "web:/d is a directory; copy it with si cp -r"\n'
-                         b'  docs: https://slashinfra.com/docs/reference/errors#cli_error\n')
+                         b'  docs: https://slashinfra.com/docs/reference/errors.md#cli_error\n')
         self.assertFalse((local/'out.txt').exists())
 
     def test_recursive_upload_nests_in_an_existing_directory(self):
@@ -258,7 +258,7 @@ class ExecFilesMixin:
         self.assertEqual(refused.stderr,
                          b'error: ./missing.md: no such file or directory (invalid_arguments)\n'
                          b'  fix: Check the local path.\n'
-                         b'  docs: https://slashinfra.com/docs/cli/cp\n')
+                         b'  docs: https://slashinfra.com/docs/cli/cp.md\n')
         self.assertEqual(self.server.requests, [])
         help = self.run_cli('cp', '--help').stdout.decode()
         self.assertIn('The SVM side is <svm>:<path>, as in scp.', help)
@@ -267,7 +267,7 @@ class ExecFilesMixin:
         self.assertEqual(usage.stderr.decode(),
                          f'error: one side must be an SVM path, such as build-1:{HOME}/; got "a" and "b". In zsh write ${{SVM}}:path: $SVM:s is a zsh modifier (invalid_arguments)\n'
                          '  fix: run si cp --help\n'
-                         '  docs: https://slashinfra.com/docs/cli/cp\n')
+                         '  docs: https://slashinfra.com/docs/cli/cp.md\n')
 
     def test_copy_without_a_colon_names_both_operands(self):
         refused = self.run_cli('cp', 'index.html', 'hello-world-3', code=2)
@@ -291,13 +291,13 @@ class ExecFilesMixin:
         self.assertEqual(upload.stderr,
                          f'error: {upload_message} (cli_error)\n'
                          f'  fix: retry; if it repeats, run si feedback "{upload_message}"\n'
-                         '  docs: https://slashinfra.com/docs/reference/errors#cli_error\n'.encode())
+                         '  docs: https://slashinfra.com/docs/reference/errors.md#cli_error\n'.encode())
         download = self.run_cli('cp', f'web:{HOME}/.config/bash', '.', cwd=local, code=1)
         download_message = f'web:{HOME}/.config/bash: no such file'
         self.assertEqual(download.stderr,
                          f'error: {download_message} (cli_error)\n'
                          f'  fix: retry; if it repeats, run si feedback "{download_message}"\n'
-                         '  docs: https://slashinfra.com/docs/reference/errors#cli_error\n'.encode())
+                         '  docs: https://slashinfra.com/docs/reference/errors.md#cli_error\n'.encode())
 
     def test_jobs(self):
         def route(method,path,body):

@@ -5,19 +5,19 @@ use clap_complete::engine::ArgValueCandidates;
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum Inbox {
-    /// Turn the inbox on; the senders of its rule may then mail the SVM.
+    /// Turn email on for an SVM
     Enable {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Turn the inbox off; mail to it is rejected at SMTP.
+    /// Turn email off; mail to the SVM is refused
     Disable {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Set the senders that may mail the SVM: any by default, or the exact addresses that are allowed.
+    /// Set who may email the SVM: anyone, no one, or listed addresses
     Senders {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
@@ -29,7 +29,7 @@ pub(crate) enum Inbox {
         #[arg(long = "allow", value_name = "ADDRESS")]
         allow: Vec<String>,
     },
-    /// Wake the SVM when a new message arrives, or let the message wait in the mailbox.
+    /// Set whether a new message wakes a sleeping SVM
     #[command(allow_missing_positional = true)]
     Wake {
         /// The SVM to use; defaults to the one set with si use.

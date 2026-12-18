@@ -1,0 +1,8 @@
+$ si svm svc ls
+exit 2
+--- stdout
+--- stderr
+error: unknown command svc (invalid_arguments)
+  fix: si svm has: start, stop, pause, wait, sleep, github, desktop, service, terminal, schedule, inbox, grant
+  next: si svm service ls
+  docs: https://slashinfra.com/docs/cli/svm.md

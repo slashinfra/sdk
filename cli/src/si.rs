@@ -1,6 +1,9 @@
 //! si, the SlashInfra command-line client: the entry points and the dispatch to one module per command group.
 
-use clap::{CommandFactory, FromArgMatches, error::ErrorKind};
+use clap::{
+    CommandFactory, FromArgMatches,
+    error::{ContextKind, ContextValue, ErrorKind},
+};
 use commands::{Agent, Arguments, Command, Job, OrgCommand, Port};
 use serde_json::json;
 use std::{
@@ -188,10 +191,17 @@ fn top_level_command(values: &[String]) -> Option<String> {
 
 /// The deepest clap command that the words name, with its path of canonical names.
 fn clap_command(values: &[String]) -> (String, clap::Command) {
+    let (path, command, _) = clap_command_position(values);
+    (path, command)
+}
+
+/// The deepest clap command that the words name, with its path and the index of the first word that names no subcommand.
+fn clap_command_position(values: &[String]) -> (String, clap::Command, Option<usize>) {
     let mut command = Arguments::command();
     command.build();
     let mut path = Vec::new();
     let mut index = 0;
+    let mut unmatched = None;
     while let Some(value) = values.get(index) {
         match value.as_str() {
             "--json" => index += 1,
@@ -207,6 +217,7 @@ fn clap_command(values: &[String]) -> (String, clap::Command) {
                     })
                     .cloned();
                 let Some(child) = child else {
+                    unmatched = Some(index);
                     break;
                 };
                 path.push(child.get_name().to_owned());
@@ -215,38 +226,7 @@ fn clap_command(values: &[String]) -> (String, clap::Command) {
             }
         }
     }
-    (path.join(" "), command)
-}
-
-/// The index of `svc` after `svm` in an unknown-subcommand error, which G3 corrects to `service`.
-fn unknown_svc_index(values: &[String], kind: ErrorKind) -> Option<usize> {
-    if !matches!(
-        kind,
-        ErrorKind::InvalidSubcommand | ErrorKind::UnknownArgument
-    ) {
-        return None;
-    }
-    let mut words = Vec::new();
-    let mut index = 0;
-    while let Some(value) = values.get(index) {
-        match value.as_str() {
-            "--json" => index += 1,
-            "--project" => index += 2,
-            value if value.starts_with("--project=") => index += 1,
-            value if value.starts_with('-') => index += 1,
-            value => {
-                words.push((index, value));
-                index += 1;
-                if words.len() >= 2 {
-                    break;
-                }
-            }
-        }
-    }
-    match words.as_slice() {
-        [(_, "svm"), (svc_index, "svc")] => Some(*svc_index),
-        _ => None,
-    }
+    (path.join(" "), command, unmatched)
 }
 
 fn shell_join(words: &[String]) -> String {
@@ -267,6 +247,57 @@ fn shell_join(words: &[String]) -> String {
         .join(" ")
 }
 
+fn suggested_subcommand(error: &clap::Error) -> Option<String> {
+    let value = error.get(ContextKind::SuggestedSubcommand)?;
+    if let ContextValue::Strings(values) = value {
+        return values.last().cloned();
+    }
+    if let ContextValue::String(value) = value {
+        return Some(value.clone());
+    }
+    None
+}
+
+fn invalid_subcommand_report(error: &clap::Error, values: &[String]) -> Option<Report> {
+    let Some(ContextValue::String(word)) = error.get(ContextKind::InvalidSubcommand) else {
+        return None;
+    };
+    if error.kind() != ErrorKind::InvalidSubcommand {
+        return None;
+    }
+    let (path, command, index) = clap_command_position(values);
+    let names = command
+        .get_subcommands()
+        .filter(|child| !child.is_hide_set())
+        .map(|child| child.get_name().to_owned())
+        .collect::<Vec<_>>();
+    let fix = if path.is_empty() {
+        format!("si has: {}", names.join(", "))
+    } else {
+        format!("si {path} has: {}", names.join(", "))
+    };
+    let suggestion = if word == "svc" && path == "svm" {
+        Some("service".to_owned())
+    } else {
+        suggested_subcommand(error)
+    };
+    let next = suggestion.and_then(|suggestion| {
+        let mut words = values.to_vec();
+        let slot = words.get_mut(index?)?;
+        *slot = suggestion;
+        Some(format!("si {}", shell_join(&words)))
+    });
+    Some(Report {
+        error: format!("unknown command {word}"),
+        code: "invalid_arguments".to_owned(),
+        fix,
+        docs: docs::cli_page(top_level_command(values).as_deref()),
+        next,
+        field: None,
+        usage: None,
+    })
+}
+
 fn clap_report(error: &clap::Error, values: &[String]) -> Report {
     let rendered = error.to_string();
     let line = rendered.lines().next().unwrap_or_default().trim_end();
@@ -275,43 +306,48 @@ fn clap_report(error: &clap::Error, values: &[String]) -> Report {
         .unwrap_or(line)
         .trim()
         .to_owned();
-    let svc_index = unknown_svc_index(values, error.kind());
-    let path_values = match svc_index.and_then(|index| values.get(..index)) {
-        Some(prefix) => prefix,
-        None => values,
-    };
-    let (path, mut command) = clap_command(path_values);
+    let (path, mut command) = clap_command(values);
     let usage = command.render_usage().to_string();
-    let mut fix = help_fix(&path);
-    let mut next = None;
-    if let Some(index) = svc_index {
-        "The command is si svm service.".clone_into(&mut fix);
-        let mut words = values.to_vec();
-        if let Some(word) = words.get_mut(index) {
-            "service".clone_into(word);
-        }
-        next = Some(format!("si {}", shell_join(&words)));
-    }
     Report {
         error: message,
         code: "invalid_arguments".to_owned(),
-        fix,
+        fix: help_fix(&path),
         docs: docs::cli_page(top_level_command(values).as_deref()),
-        next,
+        next: None,
         field: None,
         usage: Some(usage.trim().to_owned()),
     }
 }
 
 fn clap_failure(error: &clap::Error, values: &[String]) -> u8 {
-    if !error.use_stderr() {
+    if matches!(
+        error.kind(),
+        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand | ErrorKind::DisplayHelp
+    ) {
+        let (path, command) = clap_command(values);
+        let root = Arguments::command();
+        if (path.is_empty() || help::is_pure_group(&command)) && !help::hidden_path(&root, &path) {
+            if let Err(failure) = help::print_index(&path, &command) {
+                eprintln!("{failure}");
+                return 1;
+            }
+            return 0;
+        }
+        if let Err(failure) = error.print() {
+            eprintln!("{failure}");
+            return 1;
+        }
+        return if error.use_stderr() { 2 } else { 0 };
+    }
+    if error.kind() == ErrorKind::DisplayVersion {
         if let Err(failure) = error.print() {
             eprintln!("{failure}");
             return 1;
         }
         return 0;
     }
-    let report = clap_report(error, values);
+    let report =
+        invalid_subcommand_report(error, values).unwrap_or_else(|| clap_report(error, values));
     let json_output = values.iter().any(|value| value == "--json");
     emit_failure(&report, json_output);
     2
@@ -558,8 +594,10 @@ fn run() -> u8 {
         }
         return 0;
     }
-    if help::requests_top_level_help(&values) {
-        if let Err(error) = help::print_top_level_help(Arguments::command()) {
+    let mut root = Arguments::command();
+    root.build();
+    if let Some((path, command)) = help::index_request(&root, &values) {
+        if let Err(error) = help::print_index(&path, &command) {
             eprintln!("{error}");
             return 1;
         }
@@ -796,8 +834,8 @@ fn read_stdin() -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Report, clap_report, unknown_svc_index};
-    use clap::error::ErrorKind;
+    use super::{Report, clap_report, invalid_subcommand_report};
+    use clap::{CommandFactory, error::ErrorKind};
 
     fn text(report: &Report) -> String {
         let field = report
@@ -824,20 +862,22 @@ mod tests {
     }
 
     #[test]
-    fn unknown_svc_gets_the_service_command_and_its_usage_line() {
+    fn unknown_svc_gets_the_service_command() {
         let values = vec!["svm".to_owned(), "svc".to_owned(), "ls".to_owned()];
-        assert_eq!(
-            unknown_svc_index(&values, ErrorKind::InvalidSubcommand),
-            Some(1)
+        let mut command = super::Arguments::command();
+        command.build();
+        let error = command
+            .try_get_matches_from(["si", "svm", "svc", "ls"])
+            .err()
+            .unwrap_or_else(|| clap::Error::raw(ErrorKind::InvalidSubcommand, "missing"));
+        let report = invalid_subcommand_report(&error, &values)
+            .unwrap_or_else(|| clap_report(&error, &values));
+        let text = text(&report);
+        assert!(
+            text.starts_with("error: unknown command svc (invalid_arguments)\n  fix: si svm has: ")
         );
-        let error = clap::Error::raw(
-            ErrorKind::InvalidSubcommand,
-            "unrecognized subcommand 'svc'",
-        );
-        let report = clap_report(&error, &values);
-        assert_eq!(
-            text(&report),
-            "error: unrecognized subcommand 'svc' (invalid_arguments)\n  fix: The command is si svm service.\n  next: si svm service ls\n  docs: https://slashinfra.com/docs/cli/svm\nUsage: si svm [OPTIONS] <COMMAND>\n"
-        );
+        assert!(text.contains("  next: si svm service ls\n"));
+        assert!(!text.contains("Usage:"));
+        assert!(text.ends_with("  docs: https://slashinfra.com/docs/cli/svm.md\n"));
     }
 }

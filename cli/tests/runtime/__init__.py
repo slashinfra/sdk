@@ -14,6 +14,7 @@ from .services import ServicesMixin
 from .errors import ErrorsMixin
 from .telemetry_feedback import TelemetryFeedbackMixin
 from .ssh_setup import SshSetupMixin
+from .golden import GoldenMixin
 from .fixture import RuntimeFixture
 
 
@@ -34,6 +35,7 @@ class Runtime(
     ErrorsMixin,
     TelemetryFeedbackMixin,
     SshSetupMixin,
+    GoldenMixin,
     RuntimeFixture,
 ):
     pass

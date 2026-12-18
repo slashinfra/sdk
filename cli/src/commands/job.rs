@@ -26,15 +26,15 @@ pub(crate) struct JobExecution {
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum Job {
-    /// Start a background job.
+    /// Start a command in the background in an SVM and print its job id
     Start(JobExecution),
-    /// List jobs.
+    /// List the jobs of an SVM
     Ls {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Print a job log.
+    /// Print the output of a job
     Logs {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
@@ -45,7 +45,7 @@ pub(crate) enum Job {
         #[arg(short, long)]
         follow: bool,
     },
-    /// Wait for a job and return its exit code.
+    /// Wait for a job to end and exit with its exit code
     Wait {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]

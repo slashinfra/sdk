@@ -9,13 +9,13 @@ use clap_complete::engine::ArgValueCandidates;
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum SvmCommand {
-    /// Wake an SVM.
+    /// Start or wake an SVM
     Start {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Stop an SVM; retain its disk.
+    /// Stop an SVM; its disk stays
     #[command(
         after_help = "A request to the SVM's address or an open port wakes it again, so check a stopped SVM through si ls, not by curl."
     )]
@@ -24,13 +24,13 @@ pub(crate) enum SvmCommand {
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Pause an SVM; retain its processes.
+    /// Pause an SVM; its memory and processes stay
     Pause {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Wait until an SVM reports a state for its generation.
+    /// Wait until an SVM reaches a state
     Wait {
         /// The SVM whose observed state to wait for; omit it for the default SVM.
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
@@ -45,7 +45,7 @@ pub(crate) enum SvmCommand {
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..=60))]
         timeout: Option<u64>,
     },
-    /// Print the sleep policy of an SVM; set it to auto, off or a timer duration.
+    /// Print or set when an SVM sleeps: auto, off or after an idle time
     #[command(
         after_help = "Examples:\n  si svm sleep build-1\n  si svm sleep build-1 auto\n  si svm sleep build-1 off\n  si svm sleep build-1 30m"
     )]
@@ -57,7 +57,7 @@ pub(crate) enum SvmCommand {
         #[arg(value_name = "MODE", add = ArgValueCandidates::new(|| client::fixed_candidates(&["auto", "off"])))]
         mode: Option<String>,
     },
-    /// Print the GitHub connection of an SVM; attach one by id or account, or remove it with off.
+    /// Print, attach or remove the GitHub connection of an SVM
     #[command(
         after_help = "Examples:\n  si svm github build-1\n  si svm github build-1 octo-org\n  si svm github build-1 off"
     )]
@@ -69,7 +69,7 @@ pub(crate) enum SvmCommand {
         #[arg(value_name = "CONNECTION", add = ArgValueCandidates::new(|| [client::fixed_candidates(&["off"]), client::list_candidates("/connections", "account")].into_iter().flatten().collect()))]
         connection: Option<String>,
     },
-    /// Print the address of the remote desktop of an SVM; the first visit starts the desktop.
+    /// Print the address of the remote desktop of an SVM
     #[command(
         after_help = "The page is noVNC on port 6080 of the SVM; members of its organization sign in once in the browser."
     )]
@@ -101,7 +101,7 @@ pub(crate) enum SvmCommand {
         #[command(subcommand)]
         command: Schedule,
     },
-    /// Show or change the email inbox of an SVM.
+    /// Print the inbox settings of an SVM and its count of new messages
     #[command(args_conflicts_with_subcommands = true)]
     Inbox {
         /// The SVM whose inbox to show; omit it when a subcommand follows.
@@ -110,7 +110,7 @@ pub(crate) enum SvmCommand {
         #[command(subcommand)]
         command: Option<Inbox>,
     },
-    /// Mint a scoped SVM API grant to share, or revoke one by its link.
+    /// Create and revoke links that let others call chosen paths of an SVM's API
     Grant {
         #[command(subcommand)]
         command: GrantCommand,

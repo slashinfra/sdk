@@ -5,13 +5,13 @@ use clap_complete::engine::ArgValueCandidates;
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum Port {
-    /// List the open ports of an SVM.
+    /// List the open ports of an SVM with their addresses
     Ls {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
-    /// Open a port to members or, with --public, to anyone.
+    /// Publish a port of an SVM at an HTTPS address, for members or with --public for anyone
     Open {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
@@ -35,7 +35,7 @@ pub(crate) enum Port {
         #[arg(value_parser = clap::value_parser!(u16).range(1..=65535))]
         port: Option<u16>,
     },
-    /// Print a link to an open port; a public port's link is its plain address and never expires.
+    /// Print a link to an open port
     Url {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]

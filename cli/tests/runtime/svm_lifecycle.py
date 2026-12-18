@@ -163,7 +163,7 @@ class SvmLifecycleMixin:
 
     def test_create_help_and_rm_answer(self):
         help = self.run_cli('create', '--help').stdout.decode()
-        self.assertIn('Create an SVM; print its name at a terminal, and its record when piped\n', help)
+        self.assertIn('Create an SVM and print its name\n', help)
         self.assertIn("""At a terminal it prints the name; piped or with --json it prints the record.
 Other commands take the name (or the id); host is the address, url opens the browser terminal.
 

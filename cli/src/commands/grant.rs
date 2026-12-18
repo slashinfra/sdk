@@ -5,7 +5,7 @@ use clap_complete::engine::ArgValueCandidates;
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum GrantCommand {
-    /// Mint a grant that admits these methods and paths; print its link.
+    /// Create a link that lets others call chosen paths of an SVM's API; print the link
     #[command(
         after_help = format!("Examples:\n  si svm grant create build-1 --method GET --path '{HOME}/out/**'\n  si svm grant create --method GET --method HEAD --path '{HOME}/site/**' --ttl 15m\n  si svm grant create build-1 --method POST --path /bin/bash --arg -c --arg 'make test'")
     )]
@@ -26,7 +26,7 @@ pub(crate) enum GrantCommand {
         #[arg(long, value_name = "DURATION")]
         ttl: Option<String>,
     },
-    /// Revoke one SVM API grant by its link.
+    /// Revoke a grant link
     Revoke {
         /// The grant link (`https://<host>/?si_access=<token>`).
         #[arg(value_name = "LINK")]

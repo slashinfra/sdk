@@ -278,7 +278,7 @@ fn a_revoked_login_retries_once_and_reports_the_expired_login() -> Result<()> {
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(
         String::from_utf8(output.stderr)?,
-        "error: The login expired. (unauthorized)\n  fix: run si login, or set SI_API_KEY\n  next: si login\n  docs: https://slashinfra.com/docs/reference/errors#unauthorized\n"
+        "error: The login expired. (unauthorized)\n  fix: run si login, or set SI_API_KEY\n  next: si login\n  docs: https://slashinfra.com/docs/reference/errors.md#unauthorized\n"
     );
     let requests = server.requests();
     assert_eq!(

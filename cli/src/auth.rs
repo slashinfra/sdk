@@ -801,7 +801,7 @@ fn clip_body(text: &str) -> String {
     text.chars().take(BODY_LIMIT).collect()
 }
 
-/// The error of a redirect answer: an access gate or proxy answered instead of the SlashInfra API.
+/// The error of a redirect answer: an access gate or proxy answered instead of the API.
 fn error_of_redirect(response: &Response) -> Box<dyn std::error::Error> {
     let status = response.status();
     let message = redirect_target(response).map_or_else(
@@ -821,7 +821,7 @@ fn error_of_redirect(response: &Response) -> Box<dyn std::error::Error> {
         svm: None,
         hint: String::new(),
         fix: Some(
-            "Check SI_API_URL: an access gate or another server answered instead of the SlashInfra API."
+            "Check SI_API_URL: an access gate or another server answered instead of the API."
                 .to_owned(),
         ),
         docs: Some(crate::docs::cli_page(None)),

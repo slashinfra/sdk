@@ -94,7 +94,7 @@ ERROR_MESSAGES = {
 def error_body(code, **extra):
     return json.dumps({'error': ERROR_MESSAGES[code], 'code': code, **extra}).encode()
 
-ERRORS_PAGE = 'https://slashinfra.com/docs/reference/errors#'
+ERRORS_PAGE = 'https://slashinfra.com/docs/reference/errors.md#'
 
 def api_error(code, fix=None, prevent=None, docs=None, field=None, message=None):
     """The stderr of an API refusal: the message and code, then the fix, the permanent fix and the docs page."""
@@ -369,9 +369,10 @@ class RuntimeFixture(unittest.TestCase):
         for name in ['SI_PROJECT', 'SSH_CONNECTION', 'SSH_TTY', 'SI_TELEMETRY_URL', 'SI_FEEDBACK_SURVEY_ID', 'DO_NOT_TRACK', 'CI', 'SI_TIMING', 'SI_DIAG']:
             self.environment.pop(name, None)
 
-    def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None, stderr_pty=False):
+    def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None, stderr_pty=False, environment=None):
+        env = {**self.environment, **(environment or {})}
         if piped:
-            process = run([BINARY, *args], input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.environment, timeout=4, cwd=cwd)
+            process = run([BINARY, *args], input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=4, cwd=cwd)
         else:
             # Most assertions are the text of a terminal user; a pipe is the JSON surface, tested explicitly.
             master, slave = pty.openpty()
@@ -385,7 +386,7 @@ class RuntimeFixture(unittest.TestCase):
                 stderr_attributes[1] &= ~termios.OPOST
                 termios.tcsetattr(stderr_slave, termios.TCSANOW, stderr_attributes)
             process = spawn([BINARY, *args], stdin=subprocess.PIPE if input else subprocess.DEVNULL,
-                            stdout=slave, stderr=stderr_slave if stderr_pty else subprocess.PIPE, env=self.environment, cwd=cwd)
+                            stdout=slave, stderr=stderr_slave if stderr_pty else subprocess.PIPE, env=env, cwd=cwd)
             output = []
             error_output = []
             def drain():
@@ -432,7 +433,8 @@ class RuntimeFixture(unittest.TestCase):
             if writer: writer.join(timeout=4)
             os.close(master)
             process = subprocess.CompletedProcess([BINARY, *args], returncode, b''.join(output), stderr)
-        self.assertEqual(process.returncode, code, process.stderr.decode())
+        if code is not None:
+            self.assertEqual(process.returncode, code, process.stderr.decode())
         return process
 
     def complete(self, words, index, cwd=None, environment=None):

@@ -166,3 +166,5 @@ process_test!(test_svm_stop_help_wake_note);
 process_test!(test_snapshot_create_wait);
 process_test!(test_rm_confirmation);
 process_test!(test_snapshot_rm_confirmation);
+// --- A2 ---
+process_test!(test_golden_files);

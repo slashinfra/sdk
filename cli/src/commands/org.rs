@@ -15,7 +15,7 @@ pub(crate) enum OrgCommand {
         #[command(subcommand)]
         command: Secret,
     },
-    /// Manage the SSH public keys that every SVM of the organization accepts.
+    /// The SSH public keys that every SVM of the organization accepts
     SshKey {
         #[command(subcommand)]
         command: SshKey,

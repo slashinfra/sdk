@@ -1,0 +1,7 @@
+$ si frobnicate
+exit 2
+--- stdout
+--- stderr
+error: unknown command frobnicate (invalid_arguments)
+  fix: si has: login, create, ls, use, shell, exec, cp, job, agent, port, ssh, rm, svm, snapshot, toolsets, logout, whoami, org, update, feedback, telemetry
+  docs: https://slashinfra.com/docs/reference/cli.md

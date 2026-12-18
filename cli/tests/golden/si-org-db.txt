@@ -1,0 +1,19 @@
+$ si org db
+exit 0
+--- stdout
+si org db: Create, list, read, delete, branch, back up and set a password of a database
+
+Usage: si org db <command>
+
+Commands:
+  org db create    Create a Postgres database and print its connection, password included, once
+  org db ls        List the databases of the project
+  org db get       Show one database, its branches and its connection without the password
+  org db rm        Delete a database, its branches, backups and passwords
+  org db branch    Create a branch of a database; print its connection, password included, once
+  org db backup    List the backups of a database, or schedule them with --cron and --keep
+  org db password  Set a new password of a branch and print it once
+
+Each command: si org db <command> --help (flags, examples, JSON fields)
+Docs: https://slashinfra.com/docs/cli/org.md
+--- stderr

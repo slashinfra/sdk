@@ -6,7 +6,8 @@ use clap_complete::engine::ArgValueCandidates;
 #[command(disable_help_subcommand = true)]
 pub(crate) enum Agent {
     #[command(
-        about = "Run an agent and stream its output. The agent runs with full access inside the SVM: it edits files and runs commands without asking."
+        about = "Run a coding agent in an SVM and stream its output",
+        long_about = "The agent runs with full access inside the SVM: it edits files and runs commands without asking."
     )]
     Run {
         /// The SVM to use; defaults to the one set with si use.
@@ -24,7 +25,7 @@ pub(crate) enum Agent {
         #[arg(last = true)]
         prompt: Vec<String>,
     },
-    /// List sessions, newest first.
+    /// List the coding agent sessions of an SVM, newest first
     Sessions {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
@@ -33,7 +34,7 @@ pub(crate) enum Agent {
         #[arg(long, value_parser = ["claude", "codex", "opencode"])]
         agent: Option<String>,
     },
-    /// Send text to a session.
+    /// Send a message to a coding agent session
     Send {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
@@ -44,7 +45,7 @@ pub(crate) enum Agent {
         #[arg(last = true)]
         message: Vec<String>,
     },
-    /// Attach to the terminal of a session.
+    /// Attach to the terminal of a coding agent session
     Attach {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]

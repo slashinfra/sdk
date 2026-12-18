@@ -154,7 +154,7 @@ class TerminalShellMixin:
         self.assertEqual(error,
                          b'error: Not logged in, or the key was revoked. (unauthorized)\n'
                          b'  fix: run si login, or set SI_API_KEY\n  next: si login\n'
-                         b'  docs: https://slashinfra.com/docs/reference/errors#unauthorized\n')
+                         b'  docs: https://slashinfra.com/docs/reference/errors.md#unauthorized\n')
         args = self.wait_cleanup_request(server)
         self.assertIsNotNone(args, server.requests)
         name = args[-1]

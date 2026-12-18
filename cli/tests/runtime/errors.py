@@ -51,7 +51,7 @@ class ErrorsMixin:
         self.assertEqual(body['error'], '--label takes KEY=VALUE; run si ls --help')
         self.assertEqual(body['code'], 'invalid_arguments')
         self.assertEqual(body['fix'], 'write --label as KEY=VALUE, such as --label app=web.')
-        self.assertEqual(body['docs'], 'https://slashinfra.com/docs/cli/ls')
+        self.assertEqual(body['docs'], 'https://slashinfra.com/docs/cli/ls.md')
 
     def test_svm_host_comes_from_the_api_url(self):
         self.environment.pop('SI_TEST_SVM_ORIGIN', None)
@@ -107,13 +107,13 @@ class ErrorsMixin:
         refused = self.run_cli('whoami', code=1)
         self.assertEqual(refused.stderr,
                          b'error: The API answered with a redirect to ' + origin.encode() + b'. (unexpected_redirect)\n'
-                         b'  fix: Check SI_API_URL: an access gate or another server answered instead of the SlashInfra API.\n'
-                         b'  docs: https://slashinfra.com/docs/reference/cli\n')
+                         b'  fix: Check SI_API_URL: an access gate or another server answered instead of the API.\n'
+                         b'  docs: https://slashinfra.com/docs/reference/cli.md\n')
         self.assertEqual([(method, path) for method, path, _, _ in self.server.requests], [('GET', '/whoami')])
         self.assertEqual(json.loads(self.run_cli('--json', 'whoami', code=1).stderr),
                          {'error': 'The API answered with a redirect to ' + origin + '.', 'code': 'unexpected_redirect',
-                          'fix': 'Check SI_API_URL: an access gate or another server answered instead of the SlashInfra API.',
-                          'docs': 'https://slashinfra.com/docs/reference/cli'})
+                          'fix': 'Check SI_API_URL: an access gate or another server answered instead of the API.',
+                          'docs': 'https://slashinfra.com/docs/reference/cli.md'})
         # A redirect without a usable Location still names the client code, not the body it did not read.
         self.server.route = lambda *args: (302, {}, '<html>login</html>')
         self.assertIn(b'error: The API answered with a redirect (HTTP 302) to no valid address. (unexpected_redirect)',
@@ -124,11 +124,11 @@ class ErrorsMixin:
         self.assertEqual(refused.stderr,
                          b'error: The API answered HTTP 200 with a body that is not JSON (text/html). (invalid_response)\n'
                          b'  fix: Check the request and try again.\n'
-                         b'  docs: https://slashinfra.com/docs/reference/errors#invalid_response\n')
+                         b'  docs: https://slashinfra.com/docs/reference/errors.md#invalid_response\n')
         self.assertEqual(json.loads(self.run_cli('--json', 'whoami', code=1).stderr),
                          {'error': 'The API answered HTTP 200 with a body that is not JSON (text/html).',
                           'code': 'invalid_response', 'fix': DEFAULT_FIX,
-                          'docs': 'https://slashinfra.com/docs/reference/errors#invalid_response'})
+                          'docs': 'https://slashinfra.com/docs/reference/errors.md#invalid_response'})
         # Body text of a refusal is capped so a gate's page cannot flood the terminal.
         self.server.route = lambda *args: (409, {'x-si-error': 'not_found', 'Content-Type': 'text/plain'}, 'x' * 300 + ' (not_found)')
         failed = json.loads(self.run_cli('--json', 'exec', ID, '--', 'true', code=4).stderr)
@@ -170,22 +170,26 @@ class ErrorsMixin:
             refused.stderr.decode(),
             "error: invalid value '3g' for '--size <SIZE>': size is 2g, 4g, 8g or 16g (invalid_arguments)\n"
             "  fix: run si create --help\n"
-            "  docs: https://slashinfra.com/docs/cli/create\n"
+            "  docs: https://slashinfra.com/docs/cli/create.md\n"
             "Usage: si create [OPTIONS]\n")
         body = json.loads(self.run_cli('--json', 'create', '--size', '3g', code=2).stderr)
         self.assertEqual(set(body), {'error', 'code', 'fix', 'docs'})
         self.assertEqual(body['error'], "invalid value '3g' for '--size <SIZE>': size is 2g, 4g, 8g or 16g")
         self.assertNotIn('Usage:', body['error'])
         self.assertEqual((body['code'], body['fix'], body['docs']),
-                         ('invalid_arguments', 'run si create --help', 'https://slashinfra.com/docs/cli/create'))
-        # Words that name no command link the start page and print the top-level usage line.
+                         ('invalid_arguments', 'run si create --help', 'https://slashinfra.com/docs/cli/create.md'))
+        # Words that name no command list the top-level commands and link the CLI reference.
+        names = ('login, create, ls, use, shell, exec, cp, job, agent, port, ssh, rm, svm, snapshot, toolsets, '
+                 'logout, whoami, org, update, feedback, telemetry')
         refused = self.run_cli('nonsense', code=2)
-        self.assertIn(b"(invalid_arguments)\n  fix: run si --help\n", refused.stderr)
-        self.assertTrue(refused.stderr.endswith(
-            b"  docs: https://slashinfra.com/docs/reference/cli\nUsage: si [OPTIONS] <COMMAND>\n"), refused.stderr)
+        self.assertEqual(refused.stderr.decode(),
+                         'error: unknown command nonsense (invalid_arguments)\n'
+                         f'  fix: si has: {names}\n'
+                         '  docs: https://slashinfra.com/docs/reference/cli.md\n')
         body = json.loads(self.run_cli('--json', 'nonsense', code=2).stderr)
-        self.assertEqual(body, {'error': "unrecognized subcommand 'nonsense'", 'code': 'invalid_arguments',
-                                'fix': 'run si --help', 'docs': 'https://slashinfra.com/docs/reference/cli'})
+        self.assertEqual(body, {'error': 'unknown command nonsense', 'code': 'invalid_arguments',
+                                'fix': 'si has: ' + names,
+                                'docs': 'https://slashinfra.com/docs/reference/cli.md'})
 
     def test_errors_share_one_shape(self):
         cases = [
@@ -241,7 +245,7 @@ class ErrorsMixin:
             'error: This project does not exist. (project_not_found)\n'
             '  fix: The project "missing" is not in your organization.\n'
             '  next: si org project ls\n'
-            '  docs: https://slashinfra.com/docs/reference/errors#project_not_found\n')
+            '  docs: https://slashinfra.com/docs/reference/errors.md#project_not_found\n')
         # project_required keeps the API's fix, which names the projects, and adds the command that lists them.
         self.server.route = lambda *args: (404, {}, {
             'error': 'The key does not cover the default project.',
@@ -293,7 +297,7 @@ class ErrorsMixin:
             'error: This is not an SVM name, id or address. (invalid_svm_reference)\n'
             '  fix: This is JSON, not an SVM name; pass the name field.\n'
             '  next: si create … --json | jq -r .name\n'
-            '  docs: https://slashinfra.com/docs/reference/errors#invalid_svm_reference\n')
+            '  docs: https://slashinfra.com/docs/reference/errors.md#invalid_svm_reference\n')
 
     def test_rate_limit_and_unavailable_retries(self):
         posts = []

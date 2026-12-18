@@ -218,15 +218,15 @@ class TelemetryFeedbackMixin:
         self.assertEqual(self.run_cli('feedback', '', code=2).stderr,
                          b'error: feedback text is empty (invalid_arguments)\n'
                          b'  fix: run si feedback --help\n'
-                         b'  docs: https://slashinfra.com/docs/cli/feedback\n')
+                         b'  docs: https://slashinfra.com/docs/cli/feedback.md\n')
         self.assertEqual(self.run_cli('feedback', '   ', code=2).stderr,
                          b'error: feedback text is empty (invalid_arguments)\n'
                          b'  fix: run si feedback --help\n'
-                         b'  docs: https://slashinfra.com/docs/cli/feedback\n')
+                         b'  docs: https://slashinfra.com/docs/cli/feedback.md\n')
         self.assertEqual(self.run_cli('feedback', '-', input=b'x'*(8*1024+1), code=2).stderr,
                          b'error: feedback is over 8 KiB; shorten it (invalid_arguments)\n'
                          b'  fix: run si feedback --help\n'
-                         b'  docs: https://slashinfra.com/docs/cli/feedback\n')
+                         b'  docs: https://slashinfra.com/docs/cli/feedback.md\n')
 
     def test_feedback_a_failed_send(self):
         server = self.telemetry_capture()
@@ -236,5 +236,5 @@ class TelemetryFeedbackMixin:
         self.assertTrue(refused.stderr.startswith(
             b'error: cannot send feedback: the capture endpoint answered 500 Internal Server Error (cli_error)\n'
             b'  fix: retry; if it repeats, run si feedback "cannot send feedback: the capture endpoint answered 500 Internal Server Error"\n'
-            b'  docs: https://slashinfra.com/docs/reference/errors#cli_error\n'), refused.stderr)
+            b'  docs: https://slashinfra.com/docs/reference/errors.md#cli_error\n'), refused.stderr)
         self.assertNotIn(b'Thanks', refused.stdout)

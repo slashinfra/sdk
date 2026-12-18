@@ -1,72 +1,200 @@
-//! The command tree as text: the grouped `si --help` layout and the `--cli-schema` JSON.
+//! The command tree as text: the command index, grouped help, and the `--cli-schema` JSON.
 
+use crate::docs;
 use crate::json::field;
 use serde_json::{Value, json};
-use std::io;
+use std::io::{self, Write};
 
-const SECTIONS: [(&str, &[&str]); 4] = [
-    ("Start:", &["login", "create", "ls", "use"]),
-    (
-        "Work:",
-        &["shell", "exec", "cp", "job", "agent", "port", "ssh"],
-    ),
-    ("Manage:", &["rm", "svm", "snapshot", "toolsets"]),
-    (
-        "Account:",
-        &["whoami", "logout", "org", "update", "telemetry", "feedback"],
-    ),
-];
+const TOP_INDEX_INTRO: &str = "si: the /infra CLI. An SVM is a VM in the cloud that comes set up for agents; si creates SVMs and runs commands, files, jobs, ports, services and coding agents on them.";
 
-/// `si --help` with only global flags before it, not the help of a subcommand.
-pub(super) fn requests_top_level_help(values: &[String]) -> bool {
-    let mut help = false;
+/// A command that runs something: a leaf, or a group whose subcommand is optional.
+fn command_runs(command: &clap::Command) -> bool {
+    command.get_subcommands().next().is_none() || !command.is_subcommand_required_set()
+}
+
+/// A pure group that only holds subcommands and requires one.
+pub(super) fn is_pure_group(command: &clap::Command) -> bool {
+    command.get_subcommands().next().is_some() && command.is_subcommand_required_set()
+}
+
+/// The index lines under a command, in declaration order, depth first.
+fn collect_lines(command: &clap::Command, prefix: &str, lines: &mut Vec<(String, String)>) {
+    for child in command.get_subcommands() {
+        if child.is_hide_set() {
+            continue;
+        }
+        let name = child.get_name();
+        let path = if prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{prefix} {name}")
+        };
+        if command_runs(child) {
+            let about = child.get_about().map_or_default(ToString::to_string);
+            lines.push((path.clone(), about.trim_end_matches('.').to_owned()));
+        }
+        if child.get_subcommands().next().is_some() {
+            collect_lines(child, &path, lines);
+        }
+    }
+}
+
+fn print_lines(
+    output: &mut impl Write,
+    lines: &[(String, String)],
+    width: usize,
+) -> io::Result<()> {
+    for (path, about) in lines {
+        let padding = width.saturating_sub(path.chars().count());
+        writeln!(output, "  {path}{}  {about}", " ".repeat(padding))?;
+    }
+    Ok(())
+}
+
+fn width_of(lines: &[(String, String)]) -> usize {
+    lines
+        .iter()
+        .map(|(path, _)| path.chars().count())
+        .max()
+        .unwrap_or(0)
+}
+
+/// Whether the words ask for the index of the root or a pure group, with only global flags and an optional help flag.
+pub(super) fn index_request(
+    root: &clap::Command,
+    values: &[String],
+) -> Option<(String, clap::Command)> {
+    let mut command = root.clone();
+    let mut path = Vec::new();
+    let mut hidden = false;
     let mut index = 0;
     while let Some(value) = values.get(index) {
         match value.as_str() {
             "--json" => index += 1,
-            "--help" | "-h" => {
-                help = true;
-                index += 1;
-            }
             "--project" => index += 2,
             value if value.starts_with("--project=") => index += 1,
-            _ => return false,
+            "--help" | "-h" => index += 1,
+            value if value.starts_with('-') => return None,
+            value => {
+                let child = command
+                    .get_subcommands()
+                    .find(|child| {
+                        child.get_name() == value
+                            || child.get_all_aliases().any(|alias| alias == value)
+                    })
+                    .cloned()?;
+                if child.is_hide_set() {
+                    hidden = true;
+                }
+                path.push(child.get_name().to_owned());
+                command = child;
+                index += 1;
+            }
         }
     }
-    help
+    if hidden {
+        return None;
+    }
+    let path = path.join(" ");
+    if path.is_empty() || is_pure_group(&command) {
+        Some((path, command))
+    } else {
+        None
+    }
 }
 
-pub(super) fn print_top_level_help(command: clap::Command) -> io::Result<()> {
-    let visible: Vec<&clap::Command> = command
-        .get_subcommands()
-        .filter(|child| !child.is_hide_set())
-        .collect();
-    let width = visible
-        .iter()
-        .map(|child| child.get_name().chars().count())
-        .max()
-        .unwrap_or(0);
-    let mut template = String::from("{about-with-newline}\n{usage-heading} {usage}\n\n");
-    for (title, names) in SECTIONS {
-        template.push_str(title);
-        template.push('\n');
-        for name in names {
-            let about = visible
-                .iter()
-                .find(|child| child.get_name() == *name)
-                .and_then(|child| child.get_about())
-                .map_or_else(String::new, ToString::to_string);
-            template.push_str("  ");
-            template.push_str(name);
-            template.push_str(&" ".repeat(width.saturating_sub(name.chars().count())));
-            template.push_str("  ");
-            template.push_str(&about);
-            template.push('\n');
+/// Whether any command on the path is hidden.
+pub(super) fn hidden_path(root: &clap::Command, path: &str) -> bool {
+    let mut command = root;
+    for word in path.split_whitespace() {
+        let Some(child) = command
+            .get_subcommands()
+            .find(|child| child.get_name() == word)
+        else {
+            return false;
+        };
+        if child.is_hide_set() {
+            return true;
         }
-        template.push('\n');
+        command = child;
     }
-    template.push_str("Options:\n{options}");
-    command.help_template(template).print_help()
+    false
+}
+
+/// Prints the top-level index when the path is empty, or the index of a pure group.
+pub(super) fn print_index(path: &str, command: &clap::Command) -> io::Result<()> {
+    let stdout = io::stdout();
+    let mut output = stdout.lock();
+    if path.is_empty() {
+        let mut lines = Vec::new();
+        collect_lines(command, "", &mut lines);
+        let width = width_of(&lines);
+        writeln!(output, "{TOP_INDEX_INTRO}")?;
+        writeln!(output)?;
+        writeln!(output, "Usage: si [--json] [--project PROJECT] <command>")?;
+        writeln!(output)?;
+        let sections = [
+            (
+                "SVMs:",
+                lines
+                    .iter()
+                    .filter(|(path, _)| path == "svm" || path.starts_with("svm "))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "Organization:",
+                lines
+                    .iter()
+                    .filter(|(path, _)| path == "org" || path.starts_with("org "))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "Account and CLI:",
+                lines
+                    .iter()
+                    .filter(|(path, _)| {
+                        path != "svm"
+                            && !path.starts_with("svm ")
+                            && path != "org"
+                            && !path.starts_with("org ")
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
+        ];
+        for (title, section) in &sections {
+            writeln!(output, "{title}")?;
+            print_lines(&mut output, section, width)?;
+            writeln!(output)?;
+        }
+        writeln!(
+            output,
+            "Each command: si <command> --help (flags, examples, JSON fields)"
+        )?;
+        writeln!(output, "All commands as JSON: si --cli-schema")?;
+        writeln!(output, "Docs: {}", docs::cli_page(None))?;
+        return Ok(());
+    }
+    let about = command.get_about().map_or_default(ToString::to_string);
+    let mut lines = Vec::new();
+    collect_lines(command, path, &mut lines);
+    let width = width_of(&lines);
+    let top_level = path.split_whitespace().next().unwrap_or_default();
+    writeln!(output, "si {path}: {}", about.trim_end_matches('.'))?;
+    writeln!(output)?;
+    writeln!(output, "Usage: si {path} <command>")?;
+    writeln!(output)?;
+    writeln!(output, "Commands:")?;
+    print_lines(&mut output, &lines, width)?;
+    writeln!(output)?;
+    writeln!(
+        output,
+        "Each command: si {path} <command> --help (flags, examples, JSON fields)"
+    )?;
+    writeln!(output, "Docs: {}", docs::cli_page(Some(top_level)))?;
+    Ok(())
 }
 
 pub(super) fn command_schema(command: &clap::Command, path: &str) -> Value {
