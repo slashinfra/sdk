@@ -59,6 +59,7 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "secrets.presets.list": ("client", ("secrets", "presets", "list")),
     "secrets.replace": ("client", ("secrets", "replace")),
     "secrets.update": ("client", ("secrets", "update")),
+    "self.get": ("client", ("self", "get")),
     "self.messages.ack": ("client", ("self", "messages", "ack")),
     "self.messages.attachment": ("client", ("self", "messages", "attachment")),
     "self.messages.get": ("client", ("self", "messages", "get")),
@@ -83,6 +84,12 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "svms.inbox.telegram.users.set": ("vm", ("inbox", "telegram", "users", "set")),
     "svms.inbox.webhook.rotate": ("vm", ("inbox", "webhook", "rotate")),
     "svms.list": ("client", ("svms", "list")),
+    "svms.messages.ack": ("vm", ("messages", "ack")),
+    "svms.messages.attachment": ("vm", ("messages", "attachment")),
+    "svms.messages.get": ("vm", ("messages", "get")),
+    "svms.messages.list": ("vm", ("messages", "list")),
+    "svms.messages.raw": ("vm", ("messages", "raw")),
+    "svms.messages.reply": ("vm", ("messages", "reply")),
     "svms.messages.send": ("vm", ("messages", "send")),
     "svms.pause": ("vm", ("pause",)),
     "svms.ports.close": ("vm", ("ports", "close")),
@@ -437,6 +444,18 @@ def test_self_messages(mode: str) -> None:
             return httpx.Response(204)
         if path == "/svms/self/messages":
             return httpx.Response(200, json={"messages": []})
+        if path == "/svms/self":
+            detail = svm_payload(ports=[], permissions=[])
+            detail["inbox"] = {
+                "address": "6f1c0f0e8a@slashinfra.dev",
+                "allowed_senders": None,
+                "enabled": False,
+                "new": 0,
+                "telegram": _telegram_status_payload(),
+                "wake": True,
+                "webhook_url": None,
+            }
+            return httpx.Response(200, json=detail)
         return httpx.Response(
             200,
             json={
@@ -465,7 +484,8 @@ def test_self_messages(mode: str) -> None:
             attachment = si.self.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0)
             raw = si.self.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA")
             si.self.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
-            return listed, message, attachment, raw
+            detail = si.self.get()
+            return listed, message, attachment, raw, detail
 
         async def go() -> object:
             listed = await si.self.messages.list(all=True, limit=5)
@@ -474,6 +494,100 @@ def test_self_messages(mode: str) -> None:
             attachment = await si.self.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0)
             raw = await si.self.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA")
             await si.self.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
+            detail = await si.self.get()
+            return listed, message, attachment, raw, detail
+
+        return go()
+
+    listed, message, attachment, raw, detail = Harness(
+        mode, handler, api_key="si_key_test.secret", base_url="https://api.test"
+    ).run(run)
+
+    assert listed.messages == []
+    assert message.subject == "Nightly backup"
+    assert attachment == b"\x89PNGdata"
+    assert raw == b"From: sender@example.com"
+    assert detail.id == "6f1c0f0e8a"
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/svms/self/messages"),
+        ("GET", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA"),
+        ("POST", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/ack"),
+        ("GET", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/attachments/0"),
+        ("GET", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/raw"),
+        ("POST", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/reply"),
+        ("GET", "/svms/self"),
+    ]
+    assert requests[0].url.params["all"] == "true"
+    assert requests[0].url.params["limit"] == "5"
+    assert json.loads(requests[5].content) == {"text": "on it"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_vm_messages(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        path = request.url.path
+        if path == "/svms/web":
+            return httpx.Response(
+                200,
+                json=svm_payload(
+                    id="web",
+                    name="web",
+                    host="web.slashinfra.dev",
+                    url="https://web.slashinfra.dev/bin/bash",
+                ),
+            )
+        if path.endswith("/attachments/0"):
+            return httpx.Response(200, content=b"\x89PNGdata")
+        if path.endswith("/raw"):
+            return httpx.Response(200, content=b"From: sender@example.com")
+        if request.method in {"POST", "DELETE"} and path.endswith(("/ack", "/reply")):
+            return httpx.Response(204)
+        if path == "/svms/web/messages":
+            return httpx.Response(200, json={"messages": []})
+        return httpx.Response(
+            200,
+            json={
+                "id": "01JCK3AAAAAAAAAAAAAAAAAAAA",
+                "channel": "email",
+                "received_at": 1767225600000,
+                "sender": "sender@example.com",
+                "sender_name": None,
+                "recipients": ["web@slashinfra.dev"],
+                "subject": "Nightly backup",
+                "tag": None,
+                "text": "done",
+                "html": None,
+                "thread_id": None,
+                "in_reply_to": None,
+                "attachments": [],
+                "auth": {"spf": None, "dkim": None, "dmarc": None},
+            },
+        )
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            vm = si.svms.get("web")
+            requests.clear()
+            listed = vm.messages.list(all=True, limit=5)
+            message = vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA")
+            vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA")
+            attachment = vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0)
+            raw = vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA")
+            vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
+            return listed, message, attachment, raw
+
+        async def go() -> object:
+            vm = await si.svms.get("web")
+            requests.clear()
+            listed = await vm.messages.list(all=True, limit=5)
+            message = await vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA")
+            await vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA")
+            attachment = await vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0)
+            raw = await vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA")
+            await vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
             return listed, message, attachment, raw
 
         return go()
@@ -487,12 +601,12 @@ def test_self_messages(mode: str) -> None:
     assert attachment == b"\x89PNGdata"
     assert raw == b"From: sender@example.com"
     assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", "/svms/self/messages"),
-        ("GET", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA"),
-        ("POST", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/ack"),
-        ("GET", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/attachments/0"),
-        ("GET", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/raw"),
-        ("POST", "/svms/self/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/reply"),
+        ("GET", "/svms/web/messages"),
+        ("GET", "/svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA"),
+        ("POST", "/svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/ack"),
+        ("GET", "/svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/attachments/0"),
+        ("GET", "/svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/raw"),
+        ("POST", "/svms/web/messages/01JCK3AAAAAAAAAAAAAAAAAAAA/reply"),
     ]
     assert requests[0].url.params["all"] == "true"
     assert requests[0].url.params["limit"] == "5"

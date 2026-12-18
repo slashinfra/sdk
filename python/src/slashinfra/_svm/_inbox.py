@@ -9,6 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from slashinfra import _core, _models
+from slashinfra._mailbox import AsyncMailbox, Mailbox
 
 if TYPE_CHECKING:
     from slashinfra import _fields
@@ -174,6 +175,92 @@ class SvmMessages:
 
     def __init__(self, svm: Svm) -> None:
         self._svm = svm
+        self._mailbox = Mailbox(svm._client._config, svm._client._send, svm.id, project=True)
+
+    def list(self, *, all: bool | None = None, limit: int | None = None) -> _models.MessageList:
+        """Return one page of the messages of the SVM.
+
+        Args:
+            all: Also list acknowledged messages; only new ones by default.
+            limit: The messages of this page, 1 to 200.
+
+        Returns:
+            The message summaries.
+
+        Example:
+            >>> vm.messages.list(limit=10).messages[0].channel
+            'email'
+        """
+        return self._mailbox.list(all=all, limit=limit)
+
+    def get(self, id: str) -> _models.Message:
+        """Return one message of the SVM with its body.
+
+        Args:
+            id: The message id.
+
+        Returns:
+            The full message.
+
+        Example:
+            >>> vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA").subject
+            'Nightly backup'
+        """
+        return self._mailbox.get(id)
+
+    def ack(self, id: str) -> None:
+        """Acknowledge one message of the SVM.
+
+        Args:
+            id: The message id.
+
+        Example:
+            >>> vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA")
+        """
+        self._mailbox.ack(id)
+
+    def attachment(self, id: str, index: int) -> bytes:
+        """Return the bytes of one attachment of a message.
+
+        Args:
+            id: The message id.
+            index: The attachment index, as listed on the message.
+
+        Returns:
+            The bytes of the attachment.
+
+        Example:
+            >>> vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0)[:4]
+            b'\\x89PNG'
+        """
+        return self._mailbox.attachment(id, index)
+
+    def raw(self, id: str) -> bytes:
+        """Return the stored raw object of a message.
+
+        Args:
+            id: The message id.
+
+        Returns:
+            The raw bytes: `message/rfc822` for email, JSON for Telegram and SVM messages.
+
+        Example:
+            >>> vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA")[:20]
+            b'From: sender@example.com'
+        """
+        return self._mailbox.raw(id)
+
+    def reply(self, id: str, **fields: Unpack[_fields.MessageReply]) -> None:
+        """Reply to one Telegram message of the SVM.
+
+        Args:
+            id: The message id.
+            **fields: The reply fields, such as `text`.
+
+        Example:
+            >>> vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
+        """
+        self._mailbox.reply(id, fields)
 
     def send(self, **fields: Unpack[_fields.MessageSend]) -> _models.MessageSent:
         """Send a message to the inbox of the SVM.
@@ -350,6 +437,92 @@ class AsyncSvmMessages:
 
     def __init__(self, svm: AsyncSvm) -> None:
         self._svm = svm
+        self._mailbox = AsyncMailbox(svm._client._config, svm._client._send, svm.id, project=True)
+
+    async def list(self, *, all: bool | None = None, limit: int | None = None) -> _models.MessageList:
+        """Return one page of the messages of the SVM.
+
+        Args:
+            all: Also list acknowledged messages; only new ones by default.
+            limit: The messages of this page, 1 to 200.
+
+        Returns:
+            The message summaries.
+
+        Example:
+            >>> (await vm.messages.list(limit=10)).messages[0].channel
+            'email'
+        """
+        return await self._mailbox.list(all=all, limit=limit)
+
+    async def get(self, id: str) -> _models.Message:
+        """Return one message of the SVM with its body.
+
+        Args:
+            id: The message id.
+
+        Returns:
+            The full message.
+
+        Example:
+            >>> (await vm.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA")).subject
+            'Nightly backup'
+        """
+        return await self._mailbox.get(id)
+
+    async def ack(self, id: str) -> None:
+        """Acknowledge one message of the SVM.
+
+        Args:
+            id: The message id.
+
+        Example:
+            >>> await vm.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA")
+        """
+        await self._mailbox.ack(id)
+
+    async def attachment(self, id: str, index: int) -> bytes:
+        """Return the bytes of one attachment of a message.
+
+        Args:
+            id: The message id.
+            index: The attachment index, as listed on the message.
+
+        Returns:
+            The bytes of the attachment.
+
+        Example:
+            >>> (await vm.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0))[:4]
+            b'\\x89PNG'
+        """
+        return await self._mailbox.attachment(id, index)
+
+    async def raw(self, id: str) -> bytes:
+        """Return the stored raw object of a message.
+
+        Args:
+            id: The message id.
+
+        Returns:
+            The raw bytes: `message/rfc822` for email, JSON for Telegram and SVM messages.
+
+        Example:
+            >>> (await vm.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA"))[:20]
+            b'From: sender@example.com'
+        """
+        return await self._mailbox.raw(id)
+
+    async def reply(self, id: str, **fields: Unpack[_fields.MessageReply]) -> None:
+        """Reply to one Telegram message of the SVM.
+
+        Args:
+            id: The message id.
+            **fields: The reply fields, such as `text`.
+
+        Example:
+            >>> await vm.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
+        """
+        await self._mailbox.reply(id, fields)
 
     async def send(self, **fields: Unpack[_fields.MessageSend]) -> _models.MessageSent:
         """Send a message to the inbox of the SVM.

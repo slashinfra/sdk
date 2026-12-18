@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Unpack
 
 import httpx
 
 from slashinfra import _core, _models
+from slashinfra._mailbox import AsyncMailbox, Mailbox
 
 if TYPE_CHECKING:
     from slashinfra import _fields
@@ -23,7 +23,7 @@ class SelfMessages:
     """
 
     def __init__(self, client: Slashinfra) -> None:
-        self._client = client
+        self._mailbox = Mailbox(client._config, client._send, "self", project=False)
 
     def list(self, *, all: bool | None = None, limit: int | None = None) -> _models.MessageList:
         """Return one page of the messages of the calling SVM.
@@ -39,7 +39,7 @@ class SelfMessages:
             >>> si.self.messages.list(limit=10).messages[0].channel
             'email'
         """
-        return _parse_message_list(self._client._send(_list_spec(self._client._config, all=all, limit=limit)))
+        return self._mailbox.list(all=all, limit=limit)
 
     def get(self, id: str) -> _models.Message:
         """Return one message of the calling SVM with its body.
@@ -54,7 +54,7 @@ class SelfMessages:
             >>> si.self.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA").subject
             'Nightly backup'
         """
-        return _parse_message(self._client._send(_get_spec(self._client._config, id)))
+        return self._mailbox.get(id)
 
     def ack(self, id: str) -> None:
         """Acknowledge one message of the calling SVM.
@@ -65,7 +65,7 @@ class SelfMessages:
         Example:
             >>> si.self.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA")
         """
-        _core.api_checked(self._client._send(_ack_spec(self._client._config, id)))
+        self._mailbox.ack(id)
 
     def attachment(self, id: str, index: int) -> bytes:
         """Return the bytes of one attachment of a message.
@@ -81,7 +81,7 @@ class SelfMessages:
             >>> si.self.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0)[:4]
             b'\\x89PNG'
         """
-        return _parse_bytes(self._client._send(_attachment_spec(self._client._config, id, index)))
+        return self._mailbox.attachment(id, index)
 
     def raw(self, id: str) -> bytes:
         """Return the stored raw object of a message.
@@ -96,7 +96,7 @@ class SelfMessages:
             >>> si.self.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA")[:20]
             b'From: sender@example.com'
         """
-        return _parse_bytes(self._client._send(_raw_spec(self._client._config, id)))
+        return self._mailbox.raw(id)
 
     def reply(self, id: str, **fields: Unpack[_fields.MessageReply]) -> None:
         """Reply to one Telegram message of the calling SVM.
@@ -108,7 +108,7 @@ class SelfMessages:
         Example:
             >>> si.self.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
         """
-        _core.api_checked(self._client._send(_reply_spec(self._client._config, id, fields)))
+        self._mailbox.reply(id, fields)
 
 
 class AsyncSelfMessages:
@@ -120,7 +120,7 @@ class AsyncSelfMessages:
     """
 
     def __init__(self, client: AsyncSlashinfra) -> None:
-        self._client = client
+        self._mailbox = AsyncMailbox(client._config, client._send, "self", project=False)
 
     async def list(self, *, all: bool | None = None, limit: int | None = None) -> _models.MessageList:
         """Return one page of the messages of the calling SVM.
@@ -136,7 +136,7 @@ class AsyncSelfMessages:
             >>> (await si.self.messages.list(limit=10)).messages[0].channel
             'email'
         """
-        return _parse_message_list(await self._client._send(_list_spec(self._client._config, all=all, limit=limit)))
+        return await self._mailbox.list(all=all, limit=limit)
 
     async def get(self, id: str) -> _models.Message:
         """Return one message of the calling SVM with its body.
@@ -151,7 +151,7 @@ class AsyncSelfMessages:
             >>> (await si.self.messages.get("01JCK3AAAAAAAAAAAAAAAAAAAA")).subject
             'Nightly backup'
         """
-        return _parse_message(await self._client._send(_get_spec(self._client._config, id)))
+        return await self._mailbox.get(id)
 
     async def ack(self, id: str) -> None:
         """Acknowledge one message of the calling SVM.
@@ -162,7 +162,7 @@ class AsyncSelfMessages:
         Example:
             >>> await si.self.messages.ack("01JCK3AAAAAAAAAAAAAAAAAAAA")
         """
-        _core.api_checked(await self._client._send(_ack_spec(self._client._config, id)))
+        await self._mailbox.ack(id)
 
     async def attachment(self, id: str, index: int) -> bytes:
         """Return the bytes of one attachment of a message.
@@ -178,7 +178,7 @@ class AsyncSelfMessages:
             >>> (await si.self.messages.attachment("01JCK3AAAAAAAAAAAAAAAAAAAA", 0))[:4]
             b'\\x89PNG'
         """
-        return _parse_bytes(await self._client._send(_attachment_spec(self._client._config, id, index)))
+        return await self._mailbox.attachment(id, index)
 
     async def raw(self, id: str) -> bytes:
         """Return the stored raw object of a message.
@@ -193,7 +193,7 @@ class AsyncSelfMessages:
             >>> (await si.self.messages.raw("01JCK3AAAAAAAAAAAAAAAAAAAA"))[:20]
             b'From: sender@example.com'
         """
-        return _parse_bytes(await self._client._send(_raw_spec(self._client._config, id)))
+        return await self._mailbox.raw(id)
 
     async def reply(self, id: str, **fields: Unpack[_fields.MessageReply]) -> None:
         """Reply to one Telegram message of the calling SVM.
@@ -205,7 +205,7 @@ class AsyncSelfMessages:
         Example:
             >>> await si.self.messages.reply("01JCK3AAAAAAAAAAAAAAAAAAAA", text="on it")
         """
-        _core.api_checked(await self._client._send(_reply_spec(self._client._config, id, fields)))
+        await self._mailbox.reply(id, fields)
 
 
 class SelfResource:
@@ -217,7 +217,20 @@ class SelfResource:
     """
 
     def __init__(self, client: Slashinfra) -> None:
+        self._client = client
         self.messages = SelfMessages(client)
+
+    def get(self) -> _models.SvmDetail:
+        """Return the calling SVM with its inbox, ports and permissions.
+
+        Returns:
+            The SVM with its inbox, ports and permissions.
+
+        Example:
+            >>> si.self.get().host
+            '6f1c0f0e8a.slashinfra.dev'
+        """
+        return _parse_svm_detail(self._client._send(_self_get_spec(self._client._config)))
 
 
 class AsyncSelfResource:
@@ -229,51 +242,25 @@ class AsyncSelfResource:
     """
 
     def __init__(self, client: AsyncSlashinfra) -> None:
+        self._client = client
         self.messages = AsyncSelfMessages(client)
 
+    async def get(self) -> _models.SvmDetail:
+        """Return the calling SVM with its inbox, ports and permissions.
 
-def _messages_path(id: str | None = None) -> str:
-    path = "/svms/self/messages"
-    return path if id is None else f"{path}/{_core.quote_path(id)}"
+        Returns:
+            The SVM with its inbox, ports and permissions.
 
-
-def _list_spec(config: _core.Config, *, all: bool | None, limit: int | None) -> _core.RequestSpec:
-    query: list[tuple[str, str]] = []
-    if all is not None:
-        query.append(("all", "true" if all else "false"))
-    if limit is not None:
-        query.append(("limit", str(limit)))
-    return _core.api_spec(config, "GET", _messages_path(), query=query)
+        Example:
+            >>> (await si.self.get()).host
+            '6f1c0f0e8a.slashinfra.dev'
+        """
+        return _parse_svm_detail(await self._client._send(_self_get_spec(self._client._config)))
 
 
-def _get_spec(config: _core.Config, id: str) -> _core.RequestSpec:
-    return _core.api_spec(config, "GET", _messages_path(id))
+def _self_get_spec(config: _core.Config) -> _core.RequestSpec:
+    return _core.api_spec(config, "GET", "/svms/self")
 
 
-def _ack_spec(config: _core.Config, id: str) -> _core.RequestSpec:
-    return _core.api_spec(config, "POST", f"{_messages_path(id)}/ack")
-
-
-def _attachment_spec(config: _core.Config, id: str, index: int) -> _core.RequestSpec:
-    return _core.api_spec(config, "GET", f"{_messages_path(id)}/attachments/{index}")
-
-
-def _raw_spec(config: _core.Config, id: str) -> _core.RequestSpec:
-    return _core.api_spec(config, "GET", f"{_messages_path(id)}/raw")
-
-
-def _reply_spec(config: _core.Config, id: str, fields: Mapping[str, object]) -> _core.RequestSpec:
-    body = _models.MessageReply.model_validate(dict(fields))
-    return _core.api_spec(config, "POST", f"{_messages_path(id)}/reply", body=body)
-
-
-def _parse_message_list(response: httpx.Response) -> _models.MessageList:
-    return _core.api_model(response, _models.MessageList)
-
-
-def _parse_message(response: httpx.Response) -> _models.Message:
-    return _core.api_model(response, _models.Message)
-
-
-def _parse_bytes(response: httpx.Response) -> bytes:
-    return _core.api_checked(response).content
+def _parse_svm_detail(response: httpx.Response) -> _models.SvmDetail:
+    return _core.api_model(response, _models.SvmDetail)
