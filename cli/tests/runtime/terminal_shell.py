@@ -228,7 +228,7 @@ class TerminalShellMixin:
         self.assertEqual(self.cleanup_requests(server), [])
 
     def test_shell_sleep_names_the_session_and_the_flag(self):
-        for flags, hint in [([], 'To keep it awake next time: si shell ' + ID + ' --keep-awake\n'), (['--keep-awake'], '')]:
+        for flags, tip in [([], ' (tip: add --keep-awake to prevent this)'), (['--keep-awake'], '')]:
             with self.subTest(flags=flags):
                 server, origin = self.shell_server()
                 def websocket(connection):
@@ -239,8 +239,8 @@ class TerminalShellMixin:
                 _, error = child.communicate(timeout=10)
                 self.assertEqual(child.returncode, 0, error)
                 name = urllib.parse.parse_qs(urllib.parse.urlsplit(server.paths[0]).query)['name'][0]
-                self.assertEqual(error.decode(), '\r\x1b[2KYour SVM went to sleep.\n'
-                                 'To return to this session: si shell ' + ID + ' --name ' + name + '\n' + hint)
+                self.assertEqual(error.decode(), '\r\x1b[2Kidle session paused; si shell ' + ID + ' --name ' + name
+                                 + ' to resume it' + tip + '\n')
                 self.assertEqual(self.cleanup_requests(server), [])
 
     def test_shell_persistent_local_exit_ends_the_generated_terminal(self):

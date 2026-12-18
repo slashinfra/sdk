@@ -334,11 +334,12 @@ pub(super) fn cleanup_remote(base: &str, resource: Option<&str>, name: &str) -> 
 /// The end of a shell whose SVM went to sleep: how to come back, and how to prevent it unless the user already did.
 fn slept(reference: &str, target: &str, keep_awake: bool) -> Result<()> {
     status("")?;
-    eprintln!("Your SVM went to sleep.");
-    eprintln!("To return to this session: si shell {reference} {target}");
-    if !keep_awake {
-        eprintln!("To keep it awake next time: si shell {reference} --keep-awake");
-    }
+    let tip = if keep_awake {
+        ""
+    } else {
+        " (tip: add --keep-awake to prevent this)"
+    };
+    eprintln!("idle session paused; si shell {reference} {target} to resume it{tip}");
     Ok(())
 }
 
