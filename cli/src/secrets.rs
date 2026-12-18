@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Secret,
+    commands::{Secret, delete_json, reference_name},
     json::{field, table, text, timestamp, write_json},
     usage,
 };
@@ -101,7 +101,7 @@ pub(super) fn run(command: &Secret, json_output: bool, project: Option<&str>) ->
                 connection.send(Method::DELETE, &connection.scoped(&path(secret)), vec![])?;
             auth::checked(response, "run si org secret ls")?;
             if json_output {
-                write_json(&json!({ "id": secret }))?;
+                write_json(&delete_json(secret, reference_name("sec_", secret)))?;
             } else {
                 eprintln!("deleted secret {secret}");
             }

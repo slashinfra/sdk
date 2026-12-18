@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Pool,
+    commands::{Pool, delete_json, reference_name},
     json::{field, table, text, write_json},
 };
 use reqwest::Method;
@@ -74,7 +74,7 @@ pub(super) fn run(command: &Pool, json_output: bool) -> Result<u8> {
                 "run si org pool list",
             )?;
             if json_output {
-                write_json(&json!({ "id": pool }))?;
+                write_json(&delete_json(pool, reference_name("pool_", pool)))?;
             } else {
                 eprintln!("deleted pool {pool}");
             }

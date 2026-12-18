@@ -57,8 +57,14 @@ class CliSurfaceMixin:
         for command in commands.values(): self.assertTrue(command['about'],command['path'])
         create = commands['create']
         self.assertIn('--name',[flag['name'] for flag in create['flags']])
-        # si create has no after_help and its --name has no doc comment; the only create with after_help is
-        # svm grant create and the only --name flag with help is on svm schedule add.
+        self.assertEqual(create['examples'], """At a terminal it prints the name; piped or with --json it prints the record.
+Other commands take the name (or the id); host is the address, url opens the browser terminal.
+
+Examples:
+  si create --name web
+  si exec web -- uname -a
+  NAME=$(si create --json | jq -r .name)
+  si use web            # later commands may omit the SVM""")
         grant = commands['svm grant create']
         self.assertIn(f"si svm grant create build-1 --method GET --path '{HOME}/out/**'",grant['examples'])
         name = next(flag for flag in commands['svm schedule add']['flags'] if flag['name'] == '--name')

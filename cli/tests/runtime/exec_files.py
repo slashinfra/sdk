@@ -300,7 +300,11 @@ class ExecFilesMixin:
                          '  docs: https://slashinfra.com/docs/reference/errors#cli_error\n'.encode())
 
     def test_jobs(self):
-        self.server.route = lambda method,path,body: (200,{'X-Exit-Code':'0'},b'12\n' if urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('arg') == ['-q'] else b'job output\n')
+        def route(method,path,body):
+            if method == 'GET' and path == '/svms/web':
+                return 200, {}, {'id': ID, 'name': 'web', 'host': 'web-k4m2.slashinfra.dev', 'state': 'running'}
+            return 200,{'X-Exit-Code':'0'},b'12\n' if urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('arg') == ['-q'] else b'job output\n'
+        self.server.route = route
         started = self.run_cli('job','start',ID,'-c','echo test','--env','FOO=job', stderr_pty=True)
         self.assertEqual(started.stdout,b'12\n')
         self.assertEqual(started.stderr,b'job 12 started; si job logs 12 -f follows it, si job wait 12 waits for it\n')
@@ -310,6 +314,10 @@ class ExecFilesMixin:
         self.assertEqual((quiet.stdout, quiet.stderr), (b'12\n', b''))
         piped = self.run_cli('job','start',ID,'-c','echo test', piped=True)
         self.assertEqual((piped.stdout, piped.stderr), (b'12\n', b''))
+        as_json = self.run_cli('job','start',ID,'-c','echo test','--json')
+        self.assertEqual((json.loads(as_json.stdout), as_json.stderr), ({'svm': ID, 'job': 12}, b''))
+        named_json = self.run_cli('job','start','web','-c','echo test','--json')
+        self.assertEqual((json.loads(named_json.stdout), named_json.stderr), ({'svm': 'web', 'job': 12}, b''))
         for command in ['ls','kill','wait','logs']:
             args = ['job',command,ID] + ([] if command == 'ls' else ['12'])
             self.assertEqual(self.run_cli(*args).stdout,b'job output\n')

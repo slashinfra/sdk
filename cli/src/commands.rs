@@ -1,6 +1,7 @@
 use crate::{client, copy, guest::HOME, resources};
 use clap::{Parser, Subcommand};
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter};
+use std::io::{self, IsTerminal, Write};
 
 mod agent;
 mod exec;
@@ -52,6 +53,50 @@ pub(crate) struct Arguments {
     pub(crate) command: Command,
 }
 
+pub(crate) fn delete_json(id: &str, name: Option<&str>) -> serde_json::Value {
+    serde_json::json!({"id": id, "name": name, "deleted": true})
+}
+
+pub(crate) fn reference_name<'a>(prefix: &str, reference: &'a str) -> Option<&'a str> {
+    let Some(suffix) = reference.strip_prefix(prefix) else {
+        return Some(reference);
+    };
+    let is_id = suffix.len() == 10
+        && suffix
+            .bytes()
+            .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte));
+    (!is_id).then_some(reference)
+}
+
+pub(crate) fn confirm_delete(yes: bool, prompt: &str) -> crate::Result<bool> {
+    if yes {
+        return Ok(true);
+    }
+    if io::stdin().is_terminal() && io::stderr().is_terminal() {
+        eprint!("{prompt}");
+        io::stderr().flush()?;
+        let mut answer = String::new();
+        io::stdin().read_line(&mut answer)?;
+        let answer = answer.trim();
+        if answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            return Ok(true);
+        }
+        eprintln!("Not deleted.");
+        return Ok(false);
+    }
+    let next = std::iter::once("si".to_owned())
+        .chain(std::env::args().skip(1))
+        .chain(std::iter::once("--yes".to_owned()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Err(crate::refusal(
+        "confirmation_required",
+        "Deleting needs confirmation.",
+        "Deleting needs --yes without a terminal.",
+        Some(next),
+    ))
+}
+
 #[derive(Subcommand)]
 pub(crate) enum Command {
     /// Sign in with the browser device flow.
@@ -67,6 +112,9 @@ pub(crate) enum Command {
         project: Option<String>,
     },
     /// Create an SVM; print its name at a terminal, and its record when piped.
+    #[command(
+        after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si create --name web\n  si exec web -- uname -a\n  NAME=$(si create --json | jq -r .name)\n  si use web            # later commands may omit the SVM"
+    )]
     Create {
         /// The SVM's name, unique in its project; its address is the name plus a random ending, such as web-k4m2.slashinfra.dev.
         #[arg(long)]
@@ -205,6 +253,9 @@ pub(crate) enum Command {
         /// The SVM to delete; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
+        /// Skip the confirmation prompt; needed without a terminal.
+        #[arg(short, long)]
+        yes: bool,
     },
     /// Start, stop, pause and manage an SVM.
     #[command(disable_help_subcommand = true)]

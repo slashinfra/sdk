@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Schedule,
+    commands::{Schedule, delete_json},
     json::{field, table, text, timestamp, write_json},
     svm::svm_and_value,
     usage,
@@ -214,7 +214,7 @@ fn delete(
         "run si svm schedule ls",
     )?;
     if json_output {
-        write_json(&json!({ "id": schedule }))?;
+        write_json(&delete_json(schedule, None))?;
     } else {
         eprintln!("deleted schedule {schedule}");
     }

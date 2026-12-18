@@ -5,9 +5,12 @@ use crate::{
     client::{Connection, exit_code, query},
     commands::Job,
     exec::execution_words,
-    guest, usage,
+    guest,
+    json::write_json,
+    usage,
 };
 use reqwest::Method;
+use serde_json::json;
 use std::{
     io::{self, IsTerminal, Write},
     time::{Duration, Instant},
@@ -40,11 +43,15 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
                         .text()?,
                 )?
             };
-            println!("{number}");
-            if !json && io::stderr().is_terminal() {
-                eprintln!(
-                    "job {number} started; si job logs {number} -f follows it, si job wait {number} waits for it"
-                );
+            if json {
+                write_json(&json!({"svm": connection.svm, "job": number}))?;
+            } else {
+                println!("{number}");
+                if io::stderr().is_terminal() {
+                    eprintln!(
+                        "job {number} started; si job logs {number} -f follows it, si job wait {number} waits for it"
+                    );
+                }
             }
             Ok(0)
         }

@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::Storage,
+    commands::{Storage, delete_json},
     json::{table, text, timestamp, write_json},
     usage,
 };
@@ -112,7 +112,7 @@ pub(super) fn run(command: &Storage, json_output: bool) -> Result<u8> {
                 "run si org storage list",
             )?;
             if json_output {
-                write_json(&json!({ "id": id }))?;
+                write_json(&delete_json(id, None))?;
             } else {
                 eprintln!("deleted storage connection {id}");
             }

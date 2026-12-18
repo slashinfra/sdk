@@ -47,7 +47,7 @@ class CredentialsMixin:
         self.assertIn(b'deleted connection conn_0123456789', self.run_cli('org', 'connection', 'rm', 'conn_0123456789').stderr)
         self.assertEqual(self.server.requests[-1][:2], ('DELETE', '/connections/conn_0123456789'))
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'connection', 'rm', 'conn_0123456789').stdout),
-                         {'id': 'conn_0123456789'})
+                         {'id': 'conn_0123456789', 'name': None, 'deleted': True})
         self.server.route = lambda *args: (409, {}, error_body('connection_in_use'))
         self.assertIn(b'error: This connection is in use. (connection_in_use)', self.run_cli('org', 'connection', 'rm', 'conn_0123456789', code=1).stderr)
 
@@ -203,7 +203,8 @@ class CredentialsMixin:
         self.server.route = lambda *args: (204, {}, b'')
         self.assertIn(b'deleted profile dev', self.run_cli('org', 'profile', 'rm', 'dev').stderr)
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/profiles/dev'))
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'profile', 'rm', 'dev').stdout), {'id': 'dev'})
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'profile', 'rm', 'dev').stdout),
+                         {'id': 'dev', 'name': 'dev', 'deleted': True})
 
     def test_secrets(self):
         secret = {'id': 'sec_0123456789', 'name': 'openai', 'description': None, 'version': 1, 'created_ms': 0, 'updated_ms': 0}
@@ -268,7 +269,8 @@ class CredentialsMixin:
 
         self.assertIn(b'deleted secret openai', self.run_cli('org', 'secret', 'rm', 'openai').stderr)
         self.assertEqual(self.server.requests[-1][:2], ('DELETE', '/secrets/openai'))
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'secret', 'rm', 'openai').stdout), {'id': 'openai'})
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'secret', 'rm', 'openai').stdout),
+                         {'id': 'openai', 'name': 'openai', 'deleted': True})
 
         # A preset expands to an explicit rule with the id of the named secret; a custom rule keeps its prefix.
         self.run_cli('create', '--inject', 'openai:openai', '--inject-rule', 'api.example.com:Authorization:anthropic-key:Bearer ')
@@ -341,7 +343,8 @@ class CredentialsMixin:
         self.assertEqual(self.server.requests[-1][1], '/ssh-keys/key0000002')
         self.assertIn(b'deleted server', self.run_cli('org', 'ssh-key', 'rm', 'server').stderr)
         self.assertEqual(self.server.requests[-1][1], '/ssh-keys/key0000002')
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'ssh-key', 'rm', 'laptop').stdout), {'id': 'key0000001'})
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'ssh-key', 'rm', 'laptop').stdout),
+                         {'id': 'key0000001', 'name': 'laptop', 'deleted': True})
         keys = [{**key, 'id': 'key0000003', 'name': 'dup', 'fingerprint': 'SHA256:one'},
                 {**key, 'id': 'key0000004', 'name': 'dup', 'fingerprint': 'SHA256:two'}]
         error = self.run_cli('org', 'ssh-key', 'rm', 'dup', code=1).stderr

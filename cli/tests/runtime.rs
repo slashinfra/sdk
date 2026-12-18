@@ -162,3 +162,7 @@ process_test!(test_help_usage_shows_service_and_svm);
 process_test!(test_service_json_rows_and_table);
 process_test!(test_service_mutations_and_rm_json);
 process_test!(test_svm_stop_help_wake_note);
+// --- W3 ---
+process_test!(test_snapshot_create_wait);
+process_test!(test_rm_confirmation);
+process_test!(test_snapshot_rm_confirmation);

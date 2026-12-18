@@ -502,3 +502,38 @@ class RuntimeFixture(unittest.TestCase):
 
 # --- W2 ---
 ERROR_MESSAGES["svm_not_found"] = "This SVM does not exist."
+
+# --- W3 ---
+def run_with_terminal_answer(arguments, environment, answer):
+    import select
+    master, slave = pty.openpty()
+    process = spawn(arguments, stdin=slave, stdout=slave, stderr=slave, env=environment)
+    os.close(slave)
+    output = b''
+    try:
+        deadline = time.monotonic() + 3
+        while b'[y/N]' not in output and time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], max(0, deadline - time.monotonic()))
+            if not ready:
+                break
+            output += os.read(master, 4096)
+        os.write(master, answer)
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], max(0, deadline - time.monotonic()))
+            if not ready:
+                break
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            output += chunk
+        returncode = process.wait(timeout=3)
+    finally:
+        os.close(master)
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    return returncode, output
