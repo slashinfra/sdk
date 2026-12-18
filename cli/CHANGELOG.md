@@ -1,5 +1,27 @@
 # CLI changelog
 
+## [0.8.0](https://github.com/slashinfra/sdk/compare/cli-v0.7.0...cli-v0.8.0) (2026-12-18)
+
+
+### Features
+
+* **cli:** add si ssh setup for SVM SSH access ([d40063e](https://github.com/slashinfra/sdk/commit/d40063ef18fe9d5e0d12b7b0dca30103b344be6e))
+* **cli:** show SVM names in listing and messages ([179c4c9](https://github.com/slashinfra/sdk/commit/179c4c901cd4ba1280444c8bc9b67f3f569d503b))
+
+
+### Bug Fixes
+
+* **cli:** add list alias and correct port help text ([e68b58b](https://github.com/slashinfra/sdk/commit/e68b58bf9901fe0873c2be77f7d9245f62f08fb5))
+* **cli:** describe the plain link of a public port ([f3ff876](https://github.com/slashinfra/sdk/commit/f3ff876eae1aa69632d21f9bced2b73f84d71a4b))
+* **cli:** fill and keep the name cache from list and create answers ([2fee4f0](https://github.com/slashinfra/sdk/commit/2fee4f03c2654c5d342c8e029167bd2d2dbd7019))
+* **cli:** make create, rm and job start output answer the question ([12bec16](https://github.com/slashinfra/sdk/commit/12bec1637b457cc3ffabc153bf03ccad30c520fd))
+* **cli:** name both operands when si cp has no SVM path ([140a3dc](https://github.com/slashinfra/sdk/commit/140a3dc8109426886dc0cc81210eee2a4a73b790))
+* **cli:** parse address labels as a name and a tail ([97f9af0](https://github.com/slashinfra/sdk/commit/97f9af0134044395ddfad3e15a88b02c27bf77d8))
+* **cli:** resolve --cwd like si cp and name missing directories ([c3ce7f7](https://github.com/slashinfra/sdk/commit/c3ce7f7b81873960cf406b1437708e6a1267292d))
+* **cli:** shorten the idle session paused message ([005c8f5](https://github.com/slashinfra/sdk/commit/005c8f54c684ae9deb89c87169054923d7b8886d))
+* **cli:** show the telemetry notice only at a terminal ([88cf016](https://github.com/slashinfra/sdk/commit/88cf016f2a3c9e60dde76b025bccb2a3ecc48b7c))
+* **cli:** use doc comments for help text consistently ([88f6c9e](https://github.com/slashinfra/sdk/commit/88f6c9e8c92ecb71a107270423e0dd43fbd2f57f))
+
 ## [0.7.0](https://github.com/slashinfra/sdk/compare/cli-v0.6.0...cli-v0.7.0) (2026-12-17)
 
 
