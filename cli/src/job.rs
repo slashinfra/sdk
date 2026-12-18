@@ -9,11 +9,11 @@ use crate::{
 };
 use reqwest::Method;
 use std::{
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     time::{Duration, Instant},
 };
 
-pub(super) fn run(command: &Job, project: Option<&str>) -> Result<u8> {
+pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8> {
     match command {
         Job::Start(execution) => {
             execution_words(execution.command.as_ref(), &execution.program)?;
@@ -41,6 +41,11 @@ pub(super) fn run(command: &Job, project: Option<&str>) -> Result<u8> {
                 )?
             };
             println!("{number}");
+            if !json && io::stderr().is_terminal() {
+                eprintln!(
+                    "job {number} started; si job logs {number} -f follows it, si job wait {number} waits for it"
+                );
+            }
             Ok(0)
         }
         Job::Ls { svm } => job_result(&Connection::svm(svm.as_deref(), project)?, &["ls".into()]),

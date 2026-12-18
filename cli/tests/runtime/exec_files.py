@@ -247,9 +247,15 @@ class ExecFilesMixin:
 
     def test_jobs(self):
         self.server.route = lambda method,path,body: (200,{'X-Exit-Code':'0'},b'12\n' if urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('arg') == ['-q'] else b'job output\n')
-        self.assertEqual(self.run_cli('job','start',ID,'-c','echo test','--env','FOO=job').stdout,b'12\n')
+        started = self.run_cli('job','start',ID,'-c','echo test','--env','FOO=job', stderr_pty=True)
+        self.assertEqual(started.stdout,b'12\n')
+        self.assertEqual(started.stderr,b'job 12 started; si job logs 12 -f follows it, si job wait 12 waits for it\n')
         self.assertEqual(self.server.requests[-1][3],b'echo test')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query).get('env'),['FOO=job'])
+        quiet = self.run_cli('job','start',ID,'-c','echo test')
+        self.assertEqual((quiet.stdout, quiet.stderr), (b'12\n', b''))
+        piped = self.run_cli('job','start',ID,'-c','echo test', piped=True)
+        self.assertEqual((piped.stdout, piped.stderr), (b'12\n', b''))
         for command in ['ls','kill','wait','logs']:
             args = ['job',command,ID] + ([] if command == 'ls' else ['12'])
             self.assertEqual(self.run_cli(*args).stdout,b'job output\n')

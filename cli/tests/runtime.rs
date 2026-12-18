@@ -39,6 +39,7 @@ process_test!(test_completion_survives_a_down_api);
 process_test!(test_completion_registration_script);
 process_test!(test_svm_commands);
 process_test!(test_svm_labels_in_outputs);
+process_test!(test_create_help_and_rm_answer);
 process_test!(test_create_flags);
 process_test!(test_toolsets);
 process_test!(test_toolset_missing_hint);

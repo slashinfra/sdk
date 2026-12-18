@@ -291,7 +291,7 @@ fn run() -> u8 {
             *recursive,
             arguments.project.as_deref(),
         ),
-        Command::Job { command } => job::run(command, arguments.project.as_deref()),
+        Command::Job { command } => job::run(command, arguments.json, arguments.project.as_deref()),
         Command::Agent { command } => {
             agents::run(command, arguments.json, arguments.project.as_deref())
         }

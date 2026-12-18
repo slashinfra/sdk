@@ -144,14 +144,26 @@ class SvmLifecycleMixin:
         self.server.route = rm_route
         self.run_cli('use', 'web')
         removed = self.run_cli('rm', 'web')
-        self.assertEqual(removed.stderr, b'deleted quiet-otter-k4m2\n')
+        self.assertEqual(removed.stderr, b'deleted SVM "quiet-otter-k4m2" and its disk\n')
         self.assertNotIn('default_svm', json.loads(config.read_text()))
         removed = self.run_cli('rm', 'quiet-otter-k4m2.slashinfra.dev')
-        self.assertEqual(removed.stderr, b'deleted quiet-otter-k4m2\n')
+        self.assertEqual(removed.stderr, b'deleted SVM "quiet-otter-k4m2" and its disk\n')
         removed = self.run_cli('rm', 'k4m2p9q4ra', '--json')
-        self.assertEqual(json.loads(removed.stdout), {'id': 'k4m2p9q4ra'})
+        self.assertEqual(json.loads(removed.stdout), {'id': 'k4m2p9q4ra', 'deleted': True})
         removed = self.run_cli('rm', 'k4m2p9q4ra')
-        self.assertEqual(removed.stderr, b'deleted k4m2p9q4ra\n')
+        self.assertEqual(removed.stderr, b'deleted SVM "k4m2p9q4ra" and its disk\n')
+
+    def test_create_help_and_rm_answer(self):
+        self.assertIn('Create an SVM; print its name at a terminal, and its record when piped.',
+                      self.run_cli('create', '--help').stdout.decode())
+        record = {'id': ID, 'name': 'web', 'host': 'quiet-otter-k4m2.slashinfra.dev', 'state': 'running', 'created_ms': 0}
+        self.server.route = lambda method, path, body: (200, {}, record) if method == 'GET' else (204, {}, b'')
+        self.run_cli('use', 'web')
+        removed = self.run_cli('rm', 'web')
+        self.assertEqual((removed.stdout, removed.stderr), (b'', b'deleted SVM "quiet-otter-k4m2" and its disk\n'))
+        removed = self.run_cli('rm', ID, piped=True)
+        self.assertEqual(json.loads(removed.stdout), {'id': ID, 'deleted': True})
+        self.assertEqual(removed.stderr, b'')
 
     def test_create_flags(self):
         self.server.route = lambda *args: (201, {}, {'id': ID})
@@ -388,7 +400,7 @@ class SvmLifecycleMixin:
         self.assertEqual(json.loads(self.run_cli('create','--default','--json').stdout), {'id': ID, 'url': 'https://'+ID+'.slashinfra.dev', 'default': True})
         # Deleting the default clears it.
         self.server.route = lambda *args: (204, {}, b'')
-        self.assertIn(b'deleted '+ID.encode(), self.run_cli('rm').stderr)
+        self.assertIn(b'deleted SVM "'+ID.encode()+b'" and its disk', self.run_cli('rm').stderr)
         self.assertNotIn('default_svm', saved())
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
         self.assertIn(b'name the SVM to delete: si rm <svm>', self.run_cli('rm',code=2).stderr)

@@ -64,7 +64,7 @@ pub(crate) enum Command {
         )]
         project: Option<String>,
     },
-    /// Create an SVM and print its id.
+    #[command(about = "Create an SVM; print its name at a terminal, and its record when piped.")]
     Create {
         /// The name: lowercase letters, digits and hyphens, at most 32 characters; unique in the project.
         #[arg(long)]

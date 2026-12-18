@@ -195,9 +195,12 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
         let id = path.rsplit('/').next().ok_or("missing SVM id")?;
         clear_default_svm(id)?;
         if arguments.json {
-            write_json(&json!({"id":id}))?;
+            write_json(&json!({"id":id,"deleted":true}))?;
         } else {
-            eprintln!("deleted {}", rm_display.as_deref().unwrap_or(id));
+            eprintln!(
+                "deleted SVM \"{}\" and its disk",
+                rm_display.as_deref().unwrap_or(id)
+            );
         }
         return Ok(0);
     }
