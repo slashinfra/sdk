@@ -3,12 +3,12 @@ exit 0
 --- stdout
 access-rules  The access rules of the project.
 agent-session-summary  One coding agent session of an SVM.
-audit-entry  One page of the audit log of the organization.
+audit-entry  One mutation of the organization: who changed what, when and from where.
 closed-port  The port that was closed.
-connection  Every connection of the organization, newest first; `[]` when there are none.
+connection  One connection of the organization, which holds no token.
 connection-authorization  The authorize URL of the provider; the connection exists only after its callback.
 created-svm  The SVM that the create made or reused, with its expiry, generation, labels, toolsets, any exec result and whether it became the default.
-database  Every database of the project, newest first; a project with none gets `[]`.
+database  One Postgres database of the project and its branches.
 database-backup  The backup schedule of a database, or its backups.
 database-branch  A new branch of a database, with its own connection and the copied password that is answered once.
 database-created  A new database, with its connection and the password that is answered once.
@@ -25,26 +25,26 @@ inbox  The inbox of one SVM.
 inbox-issued  The inbox of one SVM, with a webhook secret when one was set or rotated.
 login-status  The pending sign-in link, or the finished login.
 logout  The result of signing out.
-port  The open ports of the SVM, by port; a port that is not listed is closed.
+port  One open port of an SVM.
 port-link  A presigned link of one port and its expiry.
-profile  Every workload profile of the project, by name; `[]` when the project has none.
-project  Every project of the organization, oldest first; every organization has `default`, so the list is never empty.
+profile  One reusable workload profile of the organization.
+project  One project of the organization.
 revoked  The result of revoking a grant.
 schedule  One schedule of an SVM.
-schedule-run  The last 50 runs of the schedule, newest first; a schedule that never ran gets `[]`.
+schedule-run  One fire of a schedule.
 schedule-run-started  The run is queued and the next tick does not change; `GET …/runs` shows its outcome.
-secret  Every secret of the project, by name; `[]` when the project has none.
+secret  One write-only secret of the organization; answers never include its value.
 service  One service of an SVM.
-sleep  One reusable workload profile of the organization.
-snapshot  The `backup` snapshots of the database, newest first; a database without a backup gets `[]`.
-ssh-key  The SSH keys of the organization, oldest first; `[]` when there are none.
+sleep  The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes.
+snapshot  One disk-only snapshot.
+ssh-key  One SSH public key of the organization.
 ssh-setup  The result of setting up SSH access on this computer.
 started-job  The job that a background command started.
-svm  One page of the SVMs of a project.
-svm-action-result  The `pause` action ran and answered with the new state and generation of the SVM.
+svm  One SVM of the organization.
+svm-action-result  SvmActionResult
 telegram-connected  The connected bot and the pairing code that a user sends to it.
 telegram-pair-code  A new pairing code and its expiry.
-telegram-status  The inbox of one SVM.
+telegram-status  The Telegram bot of an SVM; its token lives in the vault and is never part of an answer.
 telemetry-status  Whether anonymous usage data is on and why it is off.
 terminal  One persistent terminal of an SVM.
 terminal-new  The new terminal that was started.

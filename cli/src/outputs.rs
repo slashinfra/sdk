@@ -68,66 +68,6 @@ pub(crate) fn kebab_case(name: &str) -> String {
     output
 }
 
-fn find_ref(value: &Value, name: &str) -> bool {
-    match value {
-        Value::Object(map) => {
-            if map.get("$ref").and_then(Value::as_str)
-                == Some(format!("#/components/schemas/{name}").as_str())
-            {
-                return true;
-            }
-            map.values().any(|value| find_ref(value, name))
-        }
-        Value::Array(items) => items.iter().any(|value| find_ref(value, name)),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
-    }
-}
-
-fn describes_schema(schema: &Value, name: &str, depth: usize) -> bool {
-    if depth > 6 {
-        return false;
-    }
-    if find_ref(schema, name) {
-        return true;
-    }
-    let Some(reference) = schema
-        .get("$ref")
-        .and_then(Value::as_str)
-        .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
-    else {
-        return false;
-    };
-    api_schema(reference).is_some_and(|target| describes_schema(&target, name, depth + 1))
-}
-
-fn response_description(name: &str) -> Option<String> {
-    let paths = api_spec().get("paths")?.as_object()?;
-    for operations in paths.values() {
-        let Some(operations) = operations.as_object() else {
-            continue;
-        };
-        for operation in operations.values() {
-            let Some(responses) = operation.get("responses").and_then(Value::as_object) else {
-                continue;
-            };
-            for response in responses.values() {
-                let schema = response
-                    .get("content")
-                    .and_then(|content| content.get("application/json"))
-                    .and_then(|body| body.get("schema"));
-                if let Some(schema) = schema
-                    && describes_schema(schema, name, 0)
-                    && let Some(description) = response.get("description").and_then(Value::as_str)
-                    && !description.is_empty()
-                {
-                    return Some(description.to_owned());
-                }
-            }
-        }
-    }
-    None
-}
-
 pub(crate) fn description(name: &str) -> String {
     let schema = schema_value(name).unwrap_or(Value::Null);
     if let Some(description) = schema.get("description").and_then(Value::as_str)
@@ -140,7 +80,7 @@ pub(crate) fn description(name: &str) -> String {
     {
         return title.to_owned();
     }
-    response_description(name).unwrap_or_else(|| name.to_owned())
+    name.to_owned()
 }
 
 fn resolve_ref(value: &Value) -> Value {
