@@ -563,6 +563,26 @@ fn next_command_word(values: &[String], mut index: usize) -> Option<(usize, Stri
     None
 }
 
+/// The words of `si svm port forward` for the `port forward --stdio` form that a 0.9 ssh config runs, or `None` for any other command line.
+fn ssh_config_proxy(values: &[String]) -> Option<Vec<String>> {
+    match values {
+        [port, forward, rest @ ..]
+            if port == "port"
+                && forward == "forward"
+                && rest.iter().any(|value| value == "--stdio") =>
+        {
+            Some(
+                ["svm", "port", "forward"]
+                    .into_iter()
+                    .map(str::to_owned)
+                    .chain(rest.iter().cloned())
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
+}
+
 fn moved_command(values: &[String]) -> Option<Report> {
     let index = first_command_word(values)?;
     let word = values.get(index)?.as_str();
@@ -657,6 +677,10 @@ fn run() -> u8 {
         }
         return 0;
     }
+    // `si ssh setup` of 0.9 wrote `ProxyCommand "<si>" port forward --stdio %h 22` into ~/.ssh/config, which si does not rewrite: that form runs
+    // as `si svm port forward` for good, unlike the other moved commands, so ssh, scp and editors keep reaching SVMs after an update.
+    let proxy = ssh_config_proxy(&values);
+    let values = proxy.clone().unwrap_or(values);
     if let Some(report) = moved_command(&values) {
         let json_output = values.iter().any(|value| value == "--json");
         emit_failure(&report, json_output);
@@ -672,7 +696,13 @@ fn run() -> u8 {
         return 0;
     }
     let command = help::augment_output_help(Arguments::command(), "");
-    let matches = match command.try_get_matches_from(std::env::args_os()) {
+    let arguments_os: Vec<std::ffi::OsString> = match &proxy {
+        Some(words) => std::iter::once("si".into())
+            .chain(words.iter().map(Into::into))
+            .collect(),
+        None => std::env::args_os().collect(),
+    };
+    let matches = match command.try_get_matches_from(arguments_os) {
         Ok(matches) => matches,
         Err(error) => return clap_failure(&error, &values),
     };

@@ -222,8 +222,11 @@ class PortsForwardMixin:
     def test_forward_stdio(self):
         downlink = bytes(value % 256 for value in range(200 * 1024))
         uplink = b'\x00from stdin\xff' * 4096
-        for host in (ID + '.slashinfra.dev', 'quiet-otter-k4m2.slashinfra.dev'):
-            with self.subTest(host=host):
+        # The second command line is the one that `si ssh setup` of 0.9 wrote into ~/.ssh/config: it must keep carrying ssh.
+        cases = [(command, host) for command in (['svm', 'port', 'forward'], ['port', 'forward'])
+                 for host in (ID + '.slashinfra.dev', 'quiet-otter-k4m2.slashinfra.dev')]
+        for command, host in cases:
+            with self.subTest(command=' '.join(command), host=host):
                 received = []
                 failures = []
                 listener = socket.socket()
@@ -246,13 +249,13 @@ class PortsForwardMixin:
                     except BaseException as error: failures.append(error)
                 threading.Thread(target=server, daemon=True).start()
                 environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
-                process = run([BINARY, 'svm', 'port', 'forward', '--stdio', host, '22'], input=uplink, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
+                process = run([BINARY, *command, '--stdio', host, '22'], input=uplink, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment, timeout=4)
                 if failures: raise failures[0]
                 self.assertEqual(process.returncode, 0, process.stderr)
                 self.assertEqual(process.stdout, downlink, 'standard output must carry the remote bytes byte for byte')
                 self.assertEqual(b''.join(received), uplink, 'standard input must reach the SVM in order')
         self.assertEqual([request[1] for request in self.server.requests if request[1].startswith('/svms/')],
-                         ['/svms/' + ID + '.slashinfra.dev', '/svms/quiet-otter-k4m2.slashinfra.dev'],
+                         ['/svms/' + host for _, host in cases],
                          'a typed host without a saved template resolves once through the API')
 
         for args in [['svm', 'port', 'forward', '--stdio', ID, '3000', '8000'], ['--json', 'svm', 'port', 'forward', '--stdio', ID, '3000'], ['svm', 'port', 'forward', '--stdio', ID, '3000:8000']]:
