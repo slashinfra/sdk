@@ -154,3 +154,4 @@ process_test!(test_github);
 
 // --- W2 ---
 process_test!(test_error_fixes_match_the_action);
+process_test!(test_forward_stdio_resolves_named_hosts);

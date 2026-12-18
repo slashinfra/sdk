@@ -1,4 +1,5 @@
 import json
+import pathlib
 import socket
 import subprocess
 import threading
@@ -167,6 +168,56 @@ class PortsForwardMixin:
         _, error = child.communicate(timeout=4)
         self.assertEqual(child.returncode, 0, error)
         self.assertIn(b'nothing listens on port 3000 in this SVM', error)
+
+    def test_forward_stdio_resolves_named_hosts(self):
+        cache = pathlib.Path(self.home.name)/'cache.json'
+        for host, template_host, expected_path in [
+            ('devbox.slashinfra.dev', ID + '.slashinfra.dev', '/svms/devbox'),
+            ('devbox-dev.slashinfra.dev', ID + '-dev.slashinfra.dev', '/svms/devbox'),
+        ]:
+            with self.subTest(host=host):
+                if cache.exists(): cache.unlink()
+                self.server.route = lambda method, path, body, record_host=template_host: (
+                    (200, {}, {'id': ID, 'name': 'web', 'host': record_host}) if path.startswith('/svms/web') else
+                    (200, {}, {'id': ID, 'name': 'devbox'}) if path.startswith('/svms/devbox') else
+                    (200, {}, {'id': ID, 'state': 'running', 'created_ms': 0}))
+                self.run_cli('use', 'web')
+                self.server.requests.clear()
+                listener = socket.socket()
+                listener.bind(('127.0.0.1', 0))
+                listener.listen(1)
+                listener.settimeout(3)
+                self.addCleanup(listener.close)
+                failures = []
+                def server():
+                    try:
+                        stream, _ = listener.accept()
+                        with stream:
+                            stream.settimeout(3)
+                            accept_websocket(stream, b'/_/forward/22', failures)
+                            stream.sendall(frame(8, b'\x03\xe8'))
+                    except BaseException as error: failures.append(error)
+                threading.Thread(target=server, daemon=True).start()
+                environment = {**self.environment, 'SI_TEST_SVM_ORIGIN': 'http://127.0.0.1:' + str(listener.getsockname()[1])}
+                process = run([BINARY, 'port', 'forward', '--stdio', host, '22'], input=b'', stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, env=environment, timeout=4)
+                if failures: raise failures[0]
+                self.assertEqual(process.returncode, 0, process.stderr)
+                self.assertEqual([request[1].split('?')[0] for request in self.server.requests if request[1].startswith('/svms/')],
+                                 [expected_path])
+        # A name host under a saved template that names no SVM keeps the host form in the G3 fix.
+        if cache.exists(): cache.unlink()
+        self.server.route = lambda *args: (200, {}, {'id': ID, 'name': 'web', 'host': ID + '.slashinfra.dev'})
+        self.run_cli('use', 'web')
+        self.server.route = lambda *args: (404, {}, error_body('svm_not_found'))
+        self.server.requests.clear()
+        failed = self.run_cli('--json', 'exec', 'unknown.slashinfra.dev', '--', 'true', code=4)
+        self.assertEqual([request[1].split('?')[0] for request in self.server.requests if request[1].startswith('/svms/')],
+                         ['/svms/unknown'])
+        body = json.loads(failed.stderr)
+        self.assertEqual(body['code'], 'svm_not_found')
+        self.assertEqual(body['fix'], 'unknown.slashinfra.dev is not an SVM address; addresses are <name>-<tail>.slashinfra.dev.')
+        self.assertEqual(body['next'], 'si ls')
 
     def test_forward_stdio(self):
         downlink = bytes(value % 256 for value in range(200 * 1024))

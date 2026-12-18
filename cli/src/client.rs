@@ -254,7 +254,8 @@ impl Connection {
             });
         }
         if svm.contains('.') {
-            // `%h` of an SSH ProxyCommand is the SVM's host: a host that matches the saved template resolves without a lookup.
+            // `%h` of an SSH ProxyCommand is the SVM's host: a host that matches the saved template resolves without a lookup,
+            // and a host whose template value is a name resolves that name in the command's project.
             if let Some((host, value)) = self.typed_host_match(svm)? {
                 if is_svm_id(&value) {
                     return Ok(Resolved::Known {
@@ -264,10 +265,13 @@ impl Connection {
                         label: None,
                     });
                 }
-                return Ok(Resolved::Reference {
-                    reference: svm.into(),
-                    origin: format!("https://{host}"),
-                });
+                if is_svm_label(&value) {
+                    return Ok(Resolved::Reference {
+                        reference: svm.into(),
+                        origin: format!("https://{host}"),
+                    });
+                }
+                return self.resolve_name(&value);
             }
             let (id, origin, label) = self.fetch_resolution(svm)?;
             return Ok(Resolved::Known {
@@ -285,6 +289,10 @@ impl Connection {
                 origin,
             });
         }
+        self.resolve_name(svm)
+    }
+
+    fn resolve_name(&self, svm: &str) -> Result<Resolved> {
         let credential = crate::oauth::credential_for(&self.api_base)?;
         if let Some(credential) = credential.as_deref()
             && let Some(cached) =
@@ -379,7 +387,7 @@ impl Connection {
         else {
             return Ok(None);
         };
-        if !(is_svm_id(value) || is_svm_label(value)) {
+        if !(is_svm_id(value) || is_svm_label(value) || is_svm_name(value)) {
             return Ok(None);
         }
         let value = value.to_owned();
@@ -861,6 +869,17 @@ fn is_svm_label(value: &str) -> bool {
             .bytes()
             .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte))
         && tail.bytes().any(|byte| byte.is_ascii_digit())
+}
+
+fn is_svm_name(value: &str) -> bool {
+    let mut characters = value.bytes();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    first.is_ascii_lowercase()
+        && value.len() <= 32
+        && characters.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && !is_svm_id(value)
 }
 
 fn address_label_of_first(first: &str) -> Option<&str> {
