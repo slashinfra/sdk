@@ -157,3 +157,7 @@ class ServicesMixin:
         self.assertEqual(json.loads(deleted.stdout), {'id': ID, 'name': 'web', 'deleted': True})
         self.assertEqual(json.loads(self.run_cli('svm', 'service', 'rm', ID, 'web', piped=True).stdout),
                          {'id': ID, 'name': 'web', 'deleted': True})
+
+    def test_svm_stop_help_wake_note(self):
+        help = self.run_cli('svm', 'stop', '--help').stdout.decode()
+        self.assertIn("A request to the SVM's address or an open port wakes it again, so check a stopped SVM through si ls, not by curl.\n", help)

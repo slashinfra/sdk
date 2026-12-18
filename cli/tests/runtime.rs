@@ -158,3 +158,4 @@ process_test!(test_terminal_grammar);
 process_test!(test_help_usage_shows_service_and_svm);
 process_test!(test_service_json_rows_and_table);
 process_test!(test_service_mutations_and_rm_json);
+process_test!(test_svm_stop_help_wake_note);

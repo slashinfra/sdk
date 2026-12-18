@@ -16,6 +16,9 @@ pub(crate) enum SvmCommand {
         svm: Option<String>,
     },
     /// Stop an SVM; retain its disk.
+    #[command(
+        after_help = "A request to the SVM's address or an open port wakes it again, so check a stopped SVM through si ls, not by curl."
+    )]
     Stop {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
