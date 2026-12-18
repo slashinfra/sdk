@@ -175,19 +175,35 @@ class TelemetryFeedbackMixin:
         payload = json.loads(server.posts[0][2])
         self.assertEqual(payload['event'], 'survey sent')
         properties = payload['properties']
-        self.assertEqual(set(properties), {'$survey_id', '$survey_response', 'distinct_id', 'version', 'os', 'arch', 'ci',
-                                           'interactive', '$process_person_profile', '$geoip_disable'})
+        self.assertEqual(set(properties), {'$survey_id', '$survey_response', '$survey_response_7f696537-cddf-4017-8b81-2d40a5e85ae4',
+                                           '$survey_questions', '$survey_submission_id', '$survey_completed', 'distinct_id', 'version',
+                                           'os', 'arch', 'ci', 'interactive', '$process_person_profile', '$geoip_disable'})
         self.assertEqual(properties['$survey_id'], 'survey-9f3c')
         self.assertEqual(properties['$survey_response'], '[redacted] leaked and the app hangs')
+        self.assertEqual(properties['$survey_response_7f696537-cddf-4017-8b81-2d40a5e85ae4'], '[redacted] leaked and the app hangs')
+        self.assertEqual(properties['$survey_questions'], [{
+            'id': '7f696537-cddf-4017-8b81-2d40a5e85ae4',
+            'question': "Got feedback? Tell us what's on your mind – bugs, ideas, or anything else.",
+            'response': '[redacted] leaked and the app hangs',
+        }])
+        self.assertRegex(properties['$survey_submission_id'],
+                         r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+        self.assertTrue(properties['$survey_completed'])
         self.assertEqual(properties['distinct_id'], '11111111-1111-4111-8111-111111111111')
         self.assertNotIn(b'si_abcdefgh', server.posts[0][2])
-        self.assertEqual(json.loads(self.run_cli('--json', 'feedback', 'another note').stdout), {'sent': True})
+        another = self.run_cli('--json', 'feedback', 'another note')
+        self.assertEqual(json.loads(another.stdout)['sent'], True)
+        self.assertTrue(server.received.wait(2), 'no feedback event arrived')
+        self.assertEqual(len(server.posts), 2)
+        submission_id = json.loads(server.posts[1][2])['properties']['$survey_submission_id']
+        self.assertEqual(json.loads(another.stdout), {'sent': True, 'id': submission_id})
+        self.assertNotEqual(submission_id, properties['$survey_submission_id'])
 
     def test_feedback_goes_to_the_product_survey_by_default(self):
         server = self.telemetry_capture()
         self.run_cli('feedback', 'the docs are clear')
         self.assertTrue(server.received.wait(2), 'no feedback event arrived')
-        self.assertEqual(json.loads(server.posts[0][2])['properties']['$survey_id'], '7f696537-cddf-4017-8b81-2d40a5e85ae4')
+        self.assertEqual(json.loads(server.posts[0][2])['properties']['$survey_id'], '01a27516-e0fd-0000-e7f2-6720cbc09cb9')
 
     def test_feedback_reads_standard_input_and_enforces_its_limits(self):
         server = self.telemetry_capture()

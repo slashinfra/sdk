@@ -3,11 +3,14 @@
 use crate::{
     Result, config::read_config, environment::environment, json::write_json, telemetry, usage,
 };
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use std::time::Duration;
 
 /// The `PostHog` API survey that collects `si feedback`.
-const FEEDBACK_SURVEY_ID: &str = "7f696537-cddf-4017-8b81-2d40a5e85ae4";
+const FEEDBACK_SURVEY_ID: &str = "01a27516-e0fd-0000-e7f2-6720cbc09cb9";
+const FEEDBACK_QUESTION_ID: &str = "7f696537-cddf-4017-8b81-2d40a5e85ae4";
+const FEEDBACK_QUESTION: &str =
+    "Got feedback? Tell us what's on your mind – bugs, ideas, or anything else.";
 const LIMIT: usize = 8 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -29,9 +32,12 @@ pub(super) fn run(text: &str, as_json: bool) -> Result<u8> {
         Ok(config) if !config.telemetry_id.is_empty() => config.telemetry_id,
         Ok(_) | Err(_) => telemetry::uuid_v4()?,
     };
-    let mut properties = telemetry::platform_properties();
+    let submission_id = telemetry::uuid_v4()?;
+    let mut properties = survey_properties(text, &submission_id);
     properties.insert("$survey_id".into(), json!(survey));
-    properties.insert("$survey_response".into(), json!(redact(text)));
+    for (key, value) in telemetry::platform_properties() {
+        properties.insert(key, value);
+    }
     properties.insert("distinct_id".into(), json!(distinct_id));
     properties.insert("$process_person_profile".into(), json!(false));
     properties.insert("$geoip_disable".into(), json!(true));
@@ -39,11 +45,33 @@ pub(super) fn run(text: &str, as_json: bool) -> Result<u8> {
         return Err(format!("cannot send feedback: {error}").into());
     }
     if as_json {
-        write_json(&json!({"sent": true}))?;
+        write_json(&json!({"sent": true, "id": submission_id}))?;
     } else {
         println!("Thanks, your feedback was sent.");
     }
     Ok(0)
+}
+
+fn survey_properties(text: &str, submission_id: &str) -> Map<String, Value> {
+    let response = redact(text);
+    let mut properties = Map::new();
+    properties.insert("$survey_id".into(), json!(FEEDBACK_SURVEY_ID));
+    properties.insert(
+        format!("$survey_response_{FEEDBACK_QUESTION_ID}"),
+        json!(response),
+    );
+    properties.insert("$survey_response".into(), json!(response));
+    properties.insert(
+        "$survey_questions".into(),
+        json!([{
+            "id": FEEDBACK_QUESTION_ID,
+            "question": FEEDBACK_QUESTION,
+            "response": response,
+        }]),
+    );
+    properties.insert("$survey_submission_id".into(), json!(submission_id));
+    properties.insert("$survey_completed".into(), json!(true));
+    properties
 }
 
 fn survey_id() -> Result<String> {
@@ -148,6 +176,26 @@ fn is_not_space(byte: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn survey_properties_carry_the_question_and_submission() {
+        let properties = survey_properties("si_abcdefgh leaked", "submission-1");
+        assert_eq!(
+            Value::Object(properties),
+            json!({
+                "$survey_id": "01a27516-e0fd-0000-e7f2-6720cbc09cb9",
+                "$survey_response_7f696537-cddf-4017-8b81-2d40a5e85ae4": "[redacted] leaked",
+                "$survey_response": "[redacted] leaked",
+                "$survey_questions": [{
+                    "id": "7f696537-cddf-4017-8b81-2d40a5e85ae4",
+                    "question": "Got feedback? Tell us what's on your mind – bugs, ideas, or anything else.",
+                    "response": "[redacted] leaked",
+                }],
+                "$survey_submission_id": "submission-1",
+                "$survey_completed": true,
+            })
+        );
+    }
 
     #[test]
     fn each_credential_is_redacted() {
