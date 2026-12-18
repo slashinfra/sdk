@@ -39,6 +39,8 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "mcpConnections.delete": ("client", ("mcp_connections", "delete")),
     "mcpConnections.list": ("client", ("mcp_connections", "list")),
     "mcpConnections.save": ("client", ("mcp_connections", "save")),
+    "sessions.delete": ("client", ("sessions", "delete")),
+    "sessions.list": ("client", ("sessions", "list")),
     "profiles.create": ("client", ("profiles", "create")),
     "profiles.delete": ("client", ("profiles", "delete")),
     "profiles.get": ("client", ("profiles", "get")),

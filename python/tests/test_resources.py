@@ -430,6 +430,45 @@ def test_audit_list_resource(mode: str) -> None:
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
+def test_sessions(mode: str) -> None:
+    requests: list[httpx.Request] = []
+    session = {
+        "id": "grt_6f1c0f0e8a",
+        "kind": "cli",
+        "current": False,
+        "created_ms": 1767225600000,
+        "last_used_ms": 1767225600000,
+        "expires_ms": 1769817600000,
+        "ip": None,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(204) if request.method == "DELETE" else httpx.Response(200, json=[session])
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            listed = si.sessions.list()
+            si.sessions.delete("grt_6f1c0f0e8a")
+            return listed
+
+        async def go() -> object:
+            listed = await si.sessions.list()
+            await si.sessions.delete("grt_6f1c0f0e8a")
+            return listed
+
+        return go()
+
+    listed = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert [(item.id, item.kind, item.current) for item in listed] == [("grt_6f1c0f0e8a", "cli", False)]
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/sessions"),
+        ("DELETE", "/sessions/grt_6f1c0f0e8a"),
+    ]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
 def test_mcp_connections(mode: str) -> None:
     requests: list[httpx.Request] = []
     connection = {

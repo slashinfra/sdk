@@ -34,6 +34,8 @@ const MAPPING: Record<string, [string, string[]]> = {
   "mcpConnections.delete": ["client", ["mcpConnections", "delete"]],
   "mcpConnections.list": ["client", ["mcpConnections", "list"]],
   "mcpConnections.save": ["client", ["mcpConnections", "save"]],
+  "sessions.delete": ["client", ["sessions", "delete"]],
+  "sessions.list": ["client", ["sessions", "list"]],
   "profiles.create": ["client", ["profiles", "create"]],
   "profiles.delete": ["client", ["profiles", "delete"]],
   "profiles.get": ["client", ["profiles", "get"]],

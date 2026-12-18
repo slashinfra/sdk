@@ -20,6 +20,7 @@ from ._profiles import AsyncProfiles, Profiles
 from ._projects import AsyncProjects, AsyncProjectsAccessRules, Projects, ProjectsAccessRules
 from ._secrets import AsyncSecrets, AsyncSecretsPresets, Secrets, SecretsPresets
 from ._self import AsyncSelfMessages, AsyncSelfResource, SelfMessages, SelfResource
+from ._sessions import AsyncSessions, Sessions
 from ._snapshots import AsyncSnapshots, Snapshots
 from ._ssh_keys import AsyncSshKeys, SshKeys
 from ._svms import AsyncSvms, Svms
@@ -44,6 +45,7 @@ __all__ = [
     "AsyncSecretsPresets",
     "AsyncSelfMessages",
     "AsyncSelfResource",
+    "AsyncSessions",
     "AsyncSnapshots",
     "AsyncSshKeys",
     "AsyncSvms",
@@ -64,6 +66,7 @@ __all__ = [
     "SecretsPresets",
     "SelfMessages",
     "SelfResource",
+    "Sessions",
     "Snapshots",
     "SshKeys",
     "Svms",

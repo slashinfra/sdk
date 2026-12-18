@@ -207,6 +207,7 @@ def svm_payload(**overrides: object) -> dict[str, object]:
 def svm_created_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "id": "6f1c0f0e8a",
+        "name": "user-ada",
         "host": "6f1c0f0e8a.slashinfra.dev",
         "project": "proj_6f1c0f0e8a",
         "labels": {},

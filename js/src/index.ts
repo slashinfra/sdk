@@ -64,6 +64,7 @@ export type {
   McpConnectionSave,
   McpConnectionSaveOptions,
 } from "./api/mcp-connections.js";
+export type { Session } from "./api/sessions.js";
 export { PERMISSIONS, type Permission } from "./permissions.js";
 export type {
   Message,

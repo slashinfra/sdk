@@ -179,6 +179,29 @@ describe("audit list", () => {
   });
 });
 
+describe("sessions", () => {
+  it("lists the person's sessions and signs one out", async () => {
+    const session = {
+      id: "grt_6f1c0f0e8a",
+      kind: "cli",
+      current: false,
+      created_ms: 1767225600000,
+      last_used_ms: 1767225600000,
+      expires_ms: 1769817600000,
+      ip: null,
+    };
+    const { si, requests } = client((request) =>
+      request.method === "DELETE" ? empty(204) : json([session]),
+    );
+
+    const listed = await si.sessions.list();
+    await si.sessions.delete("grt_6f1c0f0e8a");
+
+    expect(listed).toEqual([session]);
+    expect(requests.map(shape)).toEqual(["GET /sessions", "DELETE /sessions/grt_6f1c0f0e8a"]);
+  });
+});
+
 describe("MCP connections", () => {
   it("lists, saves and deletes the person's connections", async () => {
     const connection = {

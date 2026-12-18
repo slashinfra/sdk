@@ -32,6 +32,7 @@ from ._resources import (
     AsyncProjects,
     AsyncSecrets,
     AsyncSelfResource,
+    AsyncSessions,
     AsyncSnapshots,
     AsyncSshKeys,
     AsyncSvms,
@@ -47,6 +48,7 @@ from ._resources import (
     Projects,
     Secrets,
     SelfResource,
+    Sessions,
     Snapshots,
     SshKeys,
     Svms,
@@ -109,6 +111,7 @@ class Slashinfra:
         self.databases = Databases(self)
         self.keys = Keys(self)
         self.mcp_connections = McpConnections(self)
+        self.sessions = Sessions(self)
         self.toolsets = Toolsets(self)
         self.self = SelfResource(self)
 
@@ -277,6 +280,7 @@ class AsyncSlashinfra:
         self.databases = AsyncDatabases(self)
         self.keys = AsyncKeys(self)
         self.mcp_connections = AsyncMcpConnections(self)
+        self.sessions = AsyncSessions(self)
         self.toolsets = AsyncToolsets(self)
         self.self = AsyncSelfResource(self)
 
