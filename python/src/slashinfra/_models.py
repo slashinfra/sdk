@@ -823,6 +823,7 @@ class ErrorCode(StrEnum):
     secret_pending = "secret_pending"
     secret_unavailable = "secret_unavailable"
     service_busy = "service_busy"
+    session_not_found = "session_not_found"
     size_not_allowed = "size_not_allowed"
     size_unavailable = "size_unavailable"
     sleep_shared_auto = "sleep_shared_auto"
@@ -992,11 +993,13 @@ class Port(BaseModel):
 
 class PortLink(BaseModel):
     expires_at: Annotated[
-        int, Field(description="The expiry of the link in milliseconds since the Unix epoch.", examples=[1767229200000])
+        int | None,
+        Field(description="The expiry of the link in milliseconds since the Unix epoch.", examples=[1767229200000]),
     ]
     jti: Annotated[
-        str, Field(description="The id of the link as a grant, as its audit row names it.", examples=["37d3aq0k2m"])
-    ]
+        str | None,
+        Field(description="The id of the link as a grant, as its audit row names it.", examples=["37d3aq0k2m"]),
+    ] = None
     url: Annotated[
         str,
         Field(
@@ -1268,6 +1271,8 @@ class ProtectedResourceMetadata(BaseModel):
         Field(description="The exact RFC 8707 identifier of this resource.", examples=["https://api.slashinfra.com"]),
     ]
     resource_documentation: Annotated[str, Field(description="The docs home of the resource.")]
+    resource_logo_uri: Annotated[str, Field(description="The logo of the resource.")]
+    resource_name: Annotated[str, Field(description="The human-readable name of the resource.")]
     scopes_supported: list[str]
 
 
@@ -1616,6 +1621,32 @@ class SecretUpdate(BaseModel):
     ]
 
 
+class Kind2(StrEnum):
+    console = "console"
+    cli = "cli"
+    agent = "agent"
+
+
+class Session(BaseModel):
+    created_ms: Annotated[int, Field(description="When the session was created, in milliseconds since the Unix epoch.")]
+    current: Annotated[bool, Field(description="Whether this is the session that made the request.")]
+    expires_ms: Annotated[int, Field(description="When the session expires, in milliseconds since the Unix epoch.")]
+    id: Annotated[
+        str,
+        Field(
+            description="The session id: `ses_` + the console session id, or `grt_` + the OAuth grant id.",
+            examples=["ses_6f1c0f0e8a"],
+        ),
+    ]
+    ip: Annotated[
+        str | None, Field(description="The client address of a console session, or `null` for a CLI or agent login.")
+    ]
+    kind: Kind2
+    last_used_ms: Annotated[
+        int, Field(description="When the session was last used, in milliseconds since the Unix epoch.")
+    ]
+
+
 class Sleep1(BaseModel):
     mode: Literal["auto"]
 
@@ -1662,7 +1693,7 @@ class SleepSet(BaseModel):
     ]
 
 
-class Kind2(StrEnum):
+class Kind3(StrEnum):
     user = "user"
     fork = "fork"
     backup = "backup"
@@ -1691,7 +1722,7 @@ class Snapshot(BaseModel):
         Field(description="The snapshot id: ten symbols of the same alphabet as an SVM id.", examples=["0zs0pshr3x"]),
     ]
     kind: Annotated[
-        Kind2,
+        Kind3,
         Field(
             description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, or `backup` for a schedule run; only `user` snapshots count against the plan quota.",
             examples=["user"],
@@ -1984,7 +2015,7 @@ class Svm(BaseModel):
     host: Annotated[
         str,
         Field(
-            description="The host name of the SVM. It never changes and is never given to another SVM.",
+            description="The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
             examples=["quiet-otter-k4m2.slashinfra.dev"],
         ),
     ]
@@ -2017,7 +2048,13 @@ class Svm(BaseModel):
             examples=[2048],
         ),
     ]
-    name: Annotated[str | None, Field(description="The name of the SVM.", examples=["build-1"])]
+    name: Annotated[
+        str | None,
+        Field(
+            description="The SVM's name, unique in its project; generated as two words when none is given.",
+            examples=["build-1"],
+        ),
+    ]
     project: Annotated[
         str,
         Field(
@@ -2251,7 +2288,7 @@ class SvmCreated(BaseModel):
     host: Annotated[
         str,
         Field(
-            description="The host name of the SVM. It never changes and is never given to another SVM.",
+            description="The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
             examples=["quiet-otter-k4m2.slashinfra.dev"],
         ),
     ]
@@ -2267,6 +2304,13 @@ class SvmCreated(BaseModel):
         Field(
             description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
             examples=[{"app": "web", "tier": "api"}],
+        ),
+    ]
+    name: Annotated[
+        str,
+        Field(
+            description="The SVM's name, unique in its project; generated as two words when none is given.",
+            examples=["web"],
         ),
     ]
     project: Annotated[str, Field(description="The id of the project of the SVM.", examples=["proj_6f1c0f0e8a"])]
@@ -2568,7 +2612,7 @@ class SvmUpdated(BaseModel):
     host: Annotated[
         str,
         Field(
-            description="The host name of the SVM. It never changes and is never given to another SVM.",
+            description="The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
             examples=["quiet-otter-k4m2.slashinfra.dev"],
         ),
     ]
@@ -2601,7 +2645,13 @@ class SvmUpdated(BaseModel):
             examples=[2048],
         ),
     ]
-    name: Annotated[str | None, Field(description="The name of the SVM.", examples=["build-1"])]
+    name: Annotated[
+        str | None,
+        Field(
+            description="The SVM's name, unique in its project; generated as two words when none is given.",
+            examples=["build-1"],
+        ),
+    ]
     project: Annotated[
         str,
         Field(
@@ -3641,7 +3691,7 @@ class SvmCreate(BaseModel):
     name: Annotated[
         str | None,
         Field(
-            description="The name of the new SVM, unique in its project: `^[a-z][a-z0-9-]{0,31}$`, and never a valid id; without one the SVM has none.",
+            description="The SVM's name, unique in its project; generated as two words when none is given.",
             examples=["build-1"],
         ),
     ] = None

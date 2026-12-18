@@ -426,6 +426,7 @@ ErrorCode: TypeAlias = Literal[
     "secret_pending",
     "secret_unavailable",
     "service_busy",
+    "session_not_found",
     "size_not_allowed",
     "size_unavailable",
     "sleep_shared_auto",
@@ -516,8 +517,8 @@ class Port(TypedDict):
 
 
 class PortLink(TypedDict):
-    expires_at: int
-    jti: str
+    expires_at: int | None
+    jti: NotRequired[str]
     url: str
 
 
@@ -589,6 +590,8 @@ class ProtectedResourceMetadata(TypedDict):
     bearer_methods_supported: list[str]
     resource: str
     resource_documentation: str
+    resource_logo_uri: str
+    resource_name: str
     scopes_supported: list[str]
 
 
@@ -696,6 +699,16 @@ class SecretReplace(TypedDict):
 
 class SecretUpdate(TypedDict):
     description: str | None
+
+
+class Session(TypedDict):
+    created_ms: int
+    current: bool
+    expires_ms: int
+    id: str
+    ip: str | None
+    kind: Literal["console", "cli", "agent"]
+    last_used_ms: int
 
 
 class Sleep1(TypedDict):
@@ -900,6 +913,7 @@ class SvmCreated(TypedDict):
     host: str
     id: str
     labels: dict[str, str]
+    name: str
     project: str
     region: str | None
     toolsets: list[Literal["node", "python", "go", "rust", "java", "docker", "browser", "desktop", "editors", "agents"]]

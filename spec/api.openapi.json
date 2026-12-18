@@ -2031,6 +2031,7 @@
           "secret_pending",
           "secret_unavailable",
           "service_busy",
+          "session_not_found",
           "size_not_allowed",
           "size_unavailable",
           "sleep_shared_auto",
@@ -2705,7 +2706,10 @@
             "examples": [
               1767229200000
             ],
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "jti": {
             "description": "The id of the link as a grant, as its audit row names it.",
@@ -2724,8 +2728,7 @@
         },
         "required": [
           "url",
-          "expires_at",
-          "jti"
+          "expires_at"
         ],
         "type": "object"
       },
@@ -3652,6 +3655,14 @@
             "description": "The docs home of the resource.",
             "type": "string"
           },
+          "resource_logo_uri": {
+            "description": "The logo of the resource.",
+            "type": "string"
+          },
+          "resource_name": {
+            "description": "The human-readable name of the resource.",
+            "type": "string"
+          },
           "scopes_supported": {
             "items": {
               "description": "The role-ceiling scopes of an access token.",
@@ -3665,7 +3676,9 @@
           "authorization_servers",
           "bearer_methods_supported",
           "scopes_supported",
-          "resource_documentation"
+          "resource_documentation",
+          "resource_name",
+          "resource_logo_uri"
         ],
         "type": "object"
       },
@@ -4394,6 +4407,58 @@
         ],
         "type": "object"
       },
+      "Session": {
+        "properties": {
+          "created_ms": {
+            "description": "When the session was created, in milliseconds since the Unix epoch.",
+            "type": "integer"
+          },
+          "current": {
+            "description": "Whether this is the session that made the request.",
+            "type": "boolean"
+          },
+          "expires_ms": {
+            "description": "When the session expires, in milliseconds since the Unix epoch.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The session id: `ses_` + the console session id, or `grt_` + the OAuth grant id.",
+            "examples": [
+              "ses_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "ip": {
+            "description": "The client address of a console session, or `null` for a CLI or agent login.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "console",
+              "cli",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "last_used_ms": {
+            "description": "When the session was last used, in milliseconds since the Unix epoch.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "current",
+          "created_ms",
+          "last_used_ms",
+          "expires_ms",
+          "ip"
+        ],
+        "type": "object"
+      },
       "Sleep": {
         "anyOf": [
           {
@@ -4845,7 +4910,7 @@
             "type": "integer"
           },
           "host": {
-            "description": "The host name of the SVM. It never changes and is never given to another SVM.",
+            "description": "The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
             "examples": [
               "quiet-otter-k4m2.slashinfra.dev"
             ],
@@ -4966,7 +5031,7 @@
             "type": "integer"
           },
           "name": {
-            "description": "The name of the SVM.",
+            "description": "The SVM's name, unique in its project; generated as two words when none is given.",
             "examples": [
               "build-1"
             ],
@@ -5378,7 +5443,7 @@
             "type": "integer"
           },
           "name": {
-            "description": "The name of the new SVM, unique in its project: `^[a-z][a-z0-9-]{0,31}$`, and never a valid id; without one the SVM has none.",
+            "description": "The SVM's name, unique in its project; generated as two words when none is given.",
             "examples": [
               "build-1"
             ],
@@ -5718,7 +5783,7 @@
             "type": "integer"
           },
           "host": {
-            "description": "The host name of the SVM. It never changes and is never given to another SVM.",
+            "description": "The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
             "examples": [
               "quiet-otter-k4m2.slashinfra.dev"
             ],
@@ -5749,6 +5814,13 @@
               }
             },
             "type": "object"
+          },
+          "name": {
+            "description": "The SVM's name, unique in its project; generated as two words when none is given.",
+            "examples": [
+              "web"
+            ],
+            "type": "string"
           },
           "project": {
             "description": "The id of the project of the SVM.",
@@ -5805,6 +5877,7 @@
           "id",
           "host",
           "project",
+          "name",
           "url",
           "region",
           "expires_at",
@@ -6202,7 +6275,7 @@
             "type": "integer"
           },
           "host": {
-            "description": "The host name of the SVM. It never changes and is never given to another SVM.",
+            "description": "The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.",
             "examples": [
               "quiet-otter-k4m2.slashinfra.dev"
             ],
@@ -6323,7 +6396,7 @@
             "type": "integer"
           },
           "name": {
-            "description": "The name of the SVM.",
+            "description": "The SVM's name, unique in its project; generated as two words when none is given.",
             "examples": [
               "build-1"
             ],
@@ -7446,7 +7519,7 @@
     },
     "/agent-sessions/{id}": {
       "delete": {
-        "description": "Deletes one agent session of the organization. An unknown id, or the id of another organization, is 404 `not_found`.",
+        "description": "Deletes one agent session of the organization. An id that is already gone, or that the credential cannot see, answers the same 204 and changes nothing.",
         "operationId": "agentSessions.delete",
         "parameters": [
           {
@@ -7497,17 +7570,6 @@
               }
             },
             "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`not_found`: Nothing exists at this address."
-                }
-              }
-            },
-            "description": "`not_found`: Nothing exists at this address."
           }
         },
         "security": [
@@ -11349,7 +11411,7 @@
           {
             "label": "curl",
             "lang": "bash",
-            "source": "curl -sS -X PUT \"https://api.slashinfra.com/projects/staging/access-rules\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"rules\":[{\"from\":{\"role\":\"orchestrator\"},\"to\":{\"role\":\"worker\"},\"role\":\"member\"}]}'"
+            "source": "curl -sS -X PUT \"https://api.slashinfra.com/projects/staging/access-rules\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"rules\":[{\"from\":{\"role\":\"orchestrator\"},\"to\":{\"role\":\"worker\"},\"permissions\":[\"svms:read\",\"svms:exec\"]}]}'"
           }
         ]
       }
@@ -12042,6 +12104,137 @@
             "lang": "bash",
             "source": "curl -sS -X PUT \"https://api.slashinfra.com/secrets/openai\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"value\":\"sk-...\"}'"
           }
+        ]
+      }
+    },
+    "/sessions": {
+      "get": {
+        "description": "Returns the signed-in person’s unexpired console sessions and CLI and agent logins, newest first. A CLI or agent login is grouped by its OAuth grant. A key, an SVM, a delegated token and an MCP connection are refused.",
+        "operationId": "sessions.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The active sessions of the signed-in person, newest first.",
+                  "items": {
+                    "$ref": "#/components/schemas/Session",
+                    "description": "One active console session or CLI or agent login of the signed-in person."
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The active sessions of the signed-in person, newest first."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the active sessions",
+        "tags": [
+          "Sessions"
+        ]
+      }
+    },
+    "/sessions/{id}": {
+      "delete": {
+        "description": "Revokes one of the signed-in person’s active sessions: a `ses_` console session row is deleted, and a `grt_` CLI or agent login loses every refresh token of its grant. Another person’s session and an unknown id both answer 404 `session_not_found`.",
+        "operationId": "sessions.delete",
+        "parameters": [
+          {
+            "description": "The session id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The session id.",
+              "examples": [
+                "ses_6f1c0f0e8a"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The session is revoked.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The session is revoked."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`session_not_found`: This session does not exist."
+                }
+              }
+            },
+            "description": "`session_not_found`: This session does not exist."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Revoke a session",
+        "tags": [
+          "Sessions"
         ]
       }
     },
@@ -15589,7 +15782,7 @@
     },
     "/svms/{ref}/ports/{port}/url": {
       "post": {
-        "description": "Mints a stateless link for one SVM, one port and the current generation of an `authenticated` or `public` port, valid for `ttl_s`, and writes one audit row for the mint. Closing or rotating the port invalidates it. A link for the desktop (port 6080) needs the `member` role, because it is full control of the SVM.",
+        "description": "Mints a stateless link for one SVM, one port and the current generation of an `authenticated` port, valid for `ttl_s`, and writes one audit row for the mint. A public port’s link is its plain address with `expires_at` null. Closing or rotating the port invalidates it. A link for the desktop (port 6080) needs the `member` role, because it is full control of the SVM.",
         "operationId": "svms.ports.presign",
         "parameters": [
           {
@@ -17716,6 +17909,10 @@
     {
       "description": "The MCP clients that people of the organization connected, and what each may do",
       "name": "MCP connections"
+    },
+    {
+      "description": "The active sessions of the signed-in person, and their revocation",
+      "name": "Sessions"
     },
     {
       "description": "How a client finds the authorization server: the RFC 9728 metadata of the API",

@@ -76,7 +76,7 @@ export interface paths {
     post?: never;
     /**
      * Delete an agent session
-     * @description Deletes one agent session of the organization. An unknown id, or the id of another organization, is 404 `not_found`.
+     * @description Deletes one agent session of the organization. An id that is already gone, or that the credential cannot see, answers the same 204 and changes nothing.
      */
     delete: operations["agentSessions.delete"];
     options?: never;
@@ -668,6 +668,46 @@ export interface paths {
     patch: operations["secrets.update"];
     trace?: never;
   };
+  "/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the active sessions
+     * @description Returns the signed-in person’s unexpired console sessions and CLI and agent logins, newest first. A CLI or agent login is grouped by its OAuth grant. A key, an SVM, a delegated token and an MCP connection are refused.
+     */
+    get: operations["sessions.list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sessions/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke a session
+     * @description Revokes one of the signed-in person’s active sessions: a `ses_` console session row is deleted, and a `grt_` CLI or agent login loses every refresh token of its grant. Another person’s session and an unknown id both answer 404 `session_not_found`.
+     */
+    delete: operations["sessions.delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/snapshots": {
     parameters: {
       query?: never;
@@ -1171,7 +1211,7 @@ export interface paths {
     put?: never;
     /**
      * Make a presigned link of a port
-     * @description Mints a stateless link for one SVM, one port and the current generation of an `authenticated` or `public` port, valid for `ttl_s`, and writes one audit row for the mint. Closing or rotating the port invalidates it. A link for the desktop (port 6080) needs the `member` role, because it is full control of the SVM.
+     * @description Mints a stateless link for one SVM, one port and the current generation of an `authenticated` port, valid for `ttl_s`, and writes one audit row for the mint. A public port’s link is its plain address with `expires_at` null. Closing or rotating the port invalidates it. A link for the desktop (port 6080) needs the `member` role, because it is full control of the SVM.
      */
     post: operations["svms.ports.presign"];
     delete?: never;
@@ -2527,6 +2567,7 @@ export interface components {
       | "secret_pending"
       | "secret_unavailable"
       | "service_busy"
+      | "session_not_found"
       | "size_not_allowed"
       | "size_unavailable"
       | "sleep_shared_auto"
@@ -2822,12 +2863,12 @@ export interface components {
        * @description The expiry of the link in milliseconds since the Unix epoch.
        * @example 1767229200000
        */
-      expires_at: number;
+      expires_at: number | null;
       /**
        * @description The id of the link as a grant, as its audit row names it.
        * @example 37d3aq0k2m
        */
-      jti: string;
+      jti?: string;
       /**
        * @description The presigned URL of the port: `https://<port>-<id>.<SVM domain>/?si_access=<token>`; the first `GET` answers a 303 without the token and sets the access cookie.
        * @example https://3000-6f1c0f0e8a.slashinfra.dev/?si_access=...
@@ -3313,6 +3354,10 @@ export interface components {
       resource: string;
       /** @description The docs home of the resource. */
       resource_documentation: string;
+      /** @description The logo of the resource. */
+      resource_logo_uri: string;
+      /** @description The human-readable name of the resource. */
+      resource_name: string;
       scopes_supported: string[];
     };
     Schedule: {
@@ -3714,6 +3759,25 @@ export interface components {
        */
       description: string | null;
     };
+    Session: {
+      /** @description When the session was created, in milliseconds since the Unix epoch. */
+      created_ms: number;
+      /** @description Whether this is the session that made the request. */
+      current: boolean;
+      /** @description When the session expires, in milliseconds since the Unix epoch. */
+      expires_ms: number;
+      /**
+       * @description The session id: `ses_` + the console session id, or `grt_` + the OAuth grant id.
+       * @example ses_6f1c0f0e8a
+       */
+      id: string;
+      /** @description The client address of a console session, or `null` for a CLI or agent login. */
+      ip: string | null;
+      /** @enum {string} */
+      kind: "console" | "cli" | "agent";
+      /** @description When the session was last used, in milliseconds since the Unix epoch. */
+      last_used_ms: number;
+    };
     /**
      * @example {
      *       "mode": "auto"
@@ -3947,7 +4011,7 @@ export interface components {
        */
       guest_vcpus: number;
       /**
-       * @description The host name of the SVM. It never changes and is never given to another SVM.
+       * @description The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.
        * @example quiet-otter-k4m2.slashinfra.dev
        */
       host: string;
@@ -4026,7 +4090,7 @@ export interface components {
         | 15872
         | 16384;
       /**
-       * @description The name of the SVM.
+       * @description The SVM's name, unique in its project; generated as two words when none is given.
        * @example build-1
        */
       name: string | null;
@@ -4230,7 +4294,7 @@ export interface components {
        */
       memory_mib?: 2048 | 4096 | 8192 | 16384;
       /**
-       * @description The name of the new SVM, unique in its project: `^[a-z][a-z0-9-]{0,31}$`, and never a valid id; without one the SVM has none.
+       * @description The SVM's name, unique in its project; generated as two words when none is given.
        * @example build-1
        */
       name?: string;
@@ -4415,7 +4479,7 @@ export interface components {
        */
       generation: number;
       /**
-       * @description The host name of the SVM. It never changes and is never given to another SVM.
+       * @description The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.
        * @example quiet-otter-k4m2.slashinfra.dev
        */
       host: string;
@@ -4434,6 +4498,11 @@ export interface components {
       labels: {
         [key: string]: string;
       };
+      /**
+       * @description The SVM's name, unique in its project; generated as two words when none is given.
+       * @example web
+       */
+      name: string;
       /**
        * @description The id of the project of the SVM.
        * @example proj_6f1c0f0e8a
@@ -4669,7 +4738,7 @@ export interface components {
        */
       guest_vcpus: number;
       /**
-       * @description The host name of the SVM. It never changes and is never given to another SVM.
+       * @description The SVM's address: its name and a random four-character tail, such as web-k4m2. It never changes.
        * @example quiet-otter-k4m2.slashinfra.dev
        */
       host: string;
@@ -4748,7 +4817,7 @@ export interface components {
         | 15872
         | 16384;
       /**
-       * @description The name of the SVM.
+       * @description The SVM's name, unique in its project; generated as two words when none is given.
        * @example build-1
        */
       name: string | null;
@@ -5388,15 +5457,6 @@ export interface operations {
        *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `not_found`: Nothing exists at this address. */
-      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -8288,6 +8348,100 @@ export interface operations {
       };
       /** @description `secret_in_use`: This secret is in use. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "sessions.list": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The active sessions of the signed-in person, newest first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Session"][];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "sessions.delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The session id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The session is revoked. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `session_not_found`: This session does not exist. */
+      404: {
         headers: {
           [name: string]: unknown;
         };
