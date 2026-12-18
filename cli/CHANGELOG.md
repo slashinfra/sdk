@@ -1,5 +1,29 @@
 # CLI changelog
 
+## [0.10.0](https://github.com/slashinfra/sdk/compare/cli-v0.9.1...cli-v0.10.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** piped output is text; pass --json or set SI_JSON=1 for JSON
+* **cli:** SVM commands moved under si svm, si use is si svm default and si ssh setup is si setup ssh; the old forms print the new command.
+
+### Features
+
+* **cli:** add si update --check and download the release notes beside the update without waiting on them ([9c24d04](https://github.com/slashinfra/sdk/commit/9c24d040451e3e0fb2e442987e8c79ab1b087ad9))
+* **cli:** move SVM commands under si svm and ssh setup under si setup ([49a55a3](https://github.com/slashinfra/sdk/commit/49a55a3b0261e20dfe7d167dc6b200aed5b3e244))
+* **cli:** print JSON only with --json or SI_JSON and name the JSON fields in every help ([bddb623](https://github.com/slashinfra/sdk/commit/bddb623c07e651a15d31cdc93d875e2aa2ac5a22))
+* **cli:** print the command index for si and every bare group ([9bdbf3c](https://github.com/slashinfra/sdk/commit/9bdbf3c95e6e276082c54a831a3e7b6414111f61))
+* **cli:** read, save, acknowledge, reply to and send inbox messages with si svm inbox ([5e80d1a](https://github.com/slashinfra/sdk/commit/5e80d1a0c570cce3ea1a235f7eb792abe6d39930))
+* **cli:** schedule get, project get and rename, branch delete, webhook rotation and usage ([3dea1b6](https://github.com/slashinfra/sdk/commit/3dea1b658cf7a469040220d46623824abfe279af))
+* **cli:** si svm get prints everything about one SVM ([384275d](https://github.com/slashinfra/sdk/commit/384275de741a07da865ed6c913710439ab4f8f2f))
+
+
+### Bug Fixes
+
+* **cli:** describe schemas from the spec in si schema ([cbf78d6](https://github.com/slashinfra/sdk/commit/cbf78d62bfed95b96f5448510239cc42fc382d36))
+* **cli:** send feedback to the survey with its question and submission id ([767918c](https://github.com/slashinfra/sdk/commit/767918cafc26bc6cfda185b6046ce6da52aa200b))
+
 ## [0.9.1](https://github.com/slashinfra/sdk/compare/cli-v0.9.0...cli-v0.9.1) (2026-12-18)
 
 
