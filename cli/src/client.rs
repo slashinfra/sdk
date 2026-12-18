@@ -6,7 +6,7 @@ use crate::{
     config::{Config, read_config},
     environment::{Environment, environment},
     timing::{self, Client, Response},
-    usage,
+    usage_with_fix,
 };
 use clap_complete::engine::CompletionCandidate;
 use reqwest::Method;
@@ -143,9 +143,12 @@ impl Connection {
         }
         let rows = svm_rows(self, &[])?;
         match rows.as_slice() {
-            [] => Err(usage("no SVM yet; run si create")),
+            [] => Err(usage_with_fix("no SVM yet; run si create", "run si create")),
             [row] => svm_id(row),
-            _ => Err(usage("several SVMs; name one or run si use")),
+            _ => Err(usage_with_fix(
+                "several SVMs; name one or run si use",
+                "run si use <svm>",
+            )),
         }
     }
 
@@ -713,11 +716,17 @@ pub(super) fn exit_code(response: &Response, required: bool) -> Result<u8> {
 
 /// One `--label KEY=VALUE` pair; the first `=` splits it, so a value may hold more.
 pub(super) fn label_pair<'a>(label: &'a str, hint: &str) -> Result<(&'a str, &'a str)> {
-    let (key, value) = label
-        .split_once('=')
-        .ok_or_else(|| usage(format!("--label takes KEY=VALUE; run {hint}")))?;
+    let (key, value) = label.split_once('=').ok_or_else(|| {
+        usage_with_fix(
+            format!("--label takes KEY=VALUE; run {hint}"),
+            "write --label as KEY=VALUE, such as --label app=web.",
+        )
+    })?;
     if key.is_empty() {
-        return Err(usage("--label needs a non-empty KEY in KEY=VALUE"));
+        return Err(usage_with_fix(
+            "--label needs a non-empty KEY in KEY=VALUE",
+            "write --label as KEY=VALUE, such as --label app=web.",
+        ));
     }
     Ok((key, value))
 }

@@ -184,7 +184,7 @@ class SvmLifecycleMixin:
         # 2 GiB is shared only, and the CLI refuses it for dedicated before any request.
         self.server.requests.clear()
         refused = self.run_cli('create', '--compute', 'dedicated', '--size', '2g', code=1)
-        self.assertEqual(refused.stderr, api_error('invalid_memory'))
+        self.assertEqual(refused.stderr, api_error('invalid_memory', fix='Check the request and try again.'))
         self.assertEqual(self.server.requests, [])
         for size in ['1g', '3g', '2048', '2G', '']:
             self.run_cli('create', '--size', size, code=2)
@@ -203,7 +203,7 @@ class SvmLifecycleMixin:
         self.run_cli('create', '--sleep', 'soon', code=2)
         self.server.route = lambda *args: (400, {}, error_body('sleep_shared_auto'))
         refused = self.run_cli('create', '--sleep', 'off', code=1)
-        self.assertEqual(refused.stderr, api_error('sleep_shared_auto'))
+        self.assertEqual(refused.stderr, api_error('sleep_shared_auto', fix='Check the request and try again.'))
 
         # --ssh-key: all, or names and ids resolved through the key list.
         keys = [
@@ -224,7 +224,7 @@ class SvmLifecycleMixin:
         self.assertEqual(self.server.requests[-1][1], '/svms')
         self.server.requests.clear()
         refused = self.run_cli('create', '--fork', 'web', '--ssh-key', 'laptop', code=1)
-        self.assertEqual(refused.stderr, api_error('ssh_keys_fork'))
+        self.assertEqual(refused.stderr, api_error('ssh_keys_fork', fix='Check the request and try again.'))
         self.assertEqual(self.server.requests, [])
         # A key that no name or id matches goes to the API, which answers ssh_key_not_found.
         def missing_route(method, path, body):

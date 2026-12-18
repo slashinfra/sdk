@@ -400,7 +400,12 @@ fn agent_login_denied_clears_pending_and_reports_access_denied() -> Result<()> {
     assert_eq!(denied.stdout, b"");
     assert_eq!(
         parse_json(&denied.stderr),
-        json!({"error": "the user denied the login; run si login to ask again", "code": "access_denied", "fix": null})
+        json!({
+            "error": "the user denied the login; run si login to ask again",
+            "code": "access_denied",
+            "fix": "retry; if it repeats, run si feedback \"the user denied the login; run si login to ask again\"",
+            "docs": "https://slashinfra.com/docs/reference/errors#access_denied"
+        })
     );
     let saved = parse_json(&std::fs::read(&credentials)?);
     assert!(saved.get("pending").is_none());

@@ -4,7 +4,7 @@ use crate::{
     client::{Connection, encode},
     commands::Port,
     json::{table, write_json},
-    usage,
+    usage_with_fix,
 };
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -145,12 +145,27 @@ fn svm_and_port(
         (Some(svm), None) => match svm.parse::<u64>() {
             Ok(port) => match u16::try_from(port) {
                 Ok(port) if port > 0 => (None, port),
-                _ => return Err(usage("the port must be 1 to 65535; run si port --help")),
+                _ => {
+                    return Err(usage_with_fix(
+                        "the port must be 1 to 65535; run si port --help",
+                        "use a port number from 1 to 65535.",
+                    ));
+                }
             },
-            Err(_) => return Err(usage("give a port; run si port --help")),
+            Err(_) => {
+                return Err(usage_with_fix(
+                    "give a port; run si port --help",
+                    "give the port number, such as si port open web 3000.",
+                ));
+            }
         },
         (None, Some(port)) => (None, port),
-        (None, None) => return Err(usage("give a port; run si port --help")),
+        (None, None) => {
+            return Err(usage_with_fix(
+                "give a port; run si port --help",
+                "give the port number, such as si port open web 3000.",
+            ));
+        }
     };
     Ok((connection.reference(svm)?, port))
 }
@@ -177,20 +192,25 @@ pub(super) fn duration_seconds(value: &str, name: &str) -> Result<u64> {
         Some(b'd') => (&value[..value.len() - 1], 86_400),
         Some(character) if character.is_ascii_digit() => (value, 1),
         _ => {
-            return Err(usage(format!(
-                "{name} must be seconds or a number with s, m, h or d; for example 1h"
-            )));
+            return Err(usage_with_fix(
+                format!("{name} must be seconds or a number with s, m, h or d; for example 1h"),
+                "use a duration such as 30m, 1h or 7d.",
+            ));
         }
     };
     let number: u64 = number.parse().map_err(|_| {
-        usage(format!(
-            "{name} must be seconds or a number with s, m, h or d; for example 1h"
-        ))
+        usage_with_fix(
+            format!("{name} must be seconds or a number with s, m, h or d; for example 1h"),
+            "use a duration such as 30m, 1h or 7d.",
+        )
     })?;
     if number == 0 {
-        return Err(usage(format!("{name} must be longer than zero")));
+        return Err(usage_with_fix(
+            format!("{name} must be longer than zero"),
+            "use a duration longer than zero.",
+        ));
     }
     number
         .checked_mul(factor)
-        .ok_or_else(|| usage(format!("{name} is too long")))
+        .ok_or_else(|| usage_with_fix(format!("{name} is too long"), "use a shorter duration."))
 }

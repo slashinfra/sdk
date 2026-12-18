@@ -618,12 +618,11 @@ struct ApiErrorBody {
     field: Option<String>,
     toolset: Option<String>,
     fix: Option<String>,
-    prevent: Option<String>,
     docs: Option<String>,
 }
 
-/// A refusal of the API: the catalog message, its code when it has one, the field it names, the fix, the permanent fix and the
-/// docs page, and the hint of the call.
+/// A refusal of the API: the catalog message, its code when it has one, the field it names, the fix and the docs page, and the hint
+/// of the call.
 #[derive(Debug)]
 pub(super) struct ApiError {
     message: String,
@@ -634,9 +633,8 @@ pub(super) struct ApiError {
     /// The SVM that the command named, or None when it named none: the fix of a `toolset_missing` refusal prints it.
     svm: Option<String>,
     hint: String,
-    /// The fix, the permanent fix and the docs page of the body; each has a fallback below.
+    /// The fix and the docs page of the body; each has a fallback below.
     fix: Option<String>,
-    prevent: Option<String>,
     docs: Option<String>,
     status: Option<StatusCode>,
 }
@@ -647,22 +645,27 @@ impl ApiError {
         self.code.as_deref()
     }
 
-    /// The JSON answer of `--json`: the message, the code, the fix, the permanent fix and the docs page, and the field when it names one.
-    pub(super) fn body(&self) -> Value {
-        let mut body = json!({ "error": self.message, "code": &self.code, "fix": self.fix() });
-        let Some(object) = body.as_object_mut() else {
-            return body;
-        };
-        if let Some(field) = self.field.as_deref().filter(|value| !value.is_empty()) {
-            object.insert("field".to_owned(), json!(field));
-        }
-        if let Some(prevent) = &self.prevent {
-            object.insert("prevent".to_owned(), json!(prevent));
-        }
-        if let Some(docs) = self.docs() {
-            object.insert("docs".to_owned(), json!(docs));
-        }
-        body
+    pub(super) fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub(super) fn field(&self) -> Option<&str> {
+        self.field.as_deref().filter(|value| !value.is_empty())
+    }
+
+    pub(super) fn status(&self) -> Option<StatusCode> {
+        self.status
+    }
+
+    /// The fix that the CLI prints for an API refusal: never empty, with the catalog fix as its fallback.
+    pub(super) fn report_fix(&self) -> String {
+        self.fix()
+            .unwrap_or_else(|| "Check the request and try again.".to_owned())
+    }
+
+    /// The docs page that the CLI prints for an API refusal: never empty.
+    pub(super) fn report_docs(&self) -> String {
+        self.docs().unwrap_or_else(|| crate::docs::cli_page(None))
     }
 
     /// The immediate fix: the CLI's own command hint wins, then the fix that the API body sends.
@@ -717,11 +720,7 @@ impl std::fmt::Display for ApiError {
                 write!(formatter, " [field: {field}]")?;
             }
         }
-        let lines = [
-            ("fix", self.fix()),
-            ("prevent", self.prevent.clone()),
-            ("docs", self.docs()),
-        ];
+        let lines = [("fix", self.fix()), ("docs", self.docs())];
         for (label, value) in lines {
             if let Some(value) = value {
                 write!(formatter, "\n  {label}: {value}")?;
@@ -759,7 +758,6 @@ impl JsonBody for Response {
                 svm: None,
                 hint: String::new(),
                 fix: None,
-                prevent: None,
                 docs: None,
                 status: Some(status),
             })
@@ -821,7 +819,6 @@ fn error_of_redirect(response: &Response) -> Box<dyn std::error::Error> {
             "Check SI_API_URL: an access gate or another server answered instead of the SlashInfra API."
                 .to_owned(),
         ),
-        prevent: None,
         docs: Some(crate::docs::cli_page(None)),
         status: Some(status),
     })
@@ -865,7 +862,6 @@ fn error_of_text(
         svm: None,
         hint: hint.to_owned(),
         fix: None,
-        prevent: None,
         docs: None,
         status: Some(status),
     })
@@ -913,7 +909,6 @@ fn error_of_status(status: StatusCode, body: &str, hint: &str) -> Box<dyn std::e
             field,
             toolset,
             fix,
-            prevent,
             docs,
         }) => {
             let hint = code.as_deref().and_then(limit_hint).unwrap_or(hint);
@@ -925,7 +920,6 @@ fn error_of_status(status: StatusCode, body: &str, hint: &str) -> Box<dyn std::e
                 svm: None,
                 hint: hint.to_owned(),
                 fix,
-                prevent,
                 docs,
                 status: Some(status),
             })
@@ -938,7 +932,6 @@ fn error_of_status(status: StatusCode, body: &str, hint: &str) -> Box<dyn std::e
             svm: None,
             hint: hint.to_owned(),
             fix: None,
-            prevent: None,
             docs: None,
             status: Some(status),
         }),
@@ -966,7 +959,6 @@ pub(super) fn svm_not_found(reference: &str) -> Box<dyn std::error::Error> {
         svm: None,
         hint: String::new(),
         fix: None,
-        prevent: None,
         docs: None,
         status: Some(StatusCode::NOT_FOUND),
     })

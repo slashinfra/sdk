@@ -199,15 +199,26 @@ class TelemetryFeedbackMixin:
         self.assertRegex(payload['properties']['distinct_id'],
                          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
         self.assertNotIn('telemetry_id', json.loads((pathlib.Path(self.home.name)/'config.json').read_text()))
-        self.assertEqual(self.run_cli('feedback', '', code=2).stderr, b'feedback text is empty\n')
-        self.assertEqual(self.run_cli('feedback', '   ', code=2).stderr, b'feedback text is empty\n')
+        self.assertEqual(self.run_cli('feedback', '', code=2).stderr,
+                         b'error: feedback text is empty (invalid_arguments)\n'
+                         b'  fix: run si feedback --help\n'
+                         b'  docs: https://slashinfra.com/docs/cli/feedback\n')
+        self.assertEqual(self.run_cli('feedback', '   ', code=2).stderr,
+                         b'error: feedback text is empty (invalid_arguments)\n'
+                         b'  fix: run si feedback --help\n'
+                         b'  docs: https://slashinfra.com/docs/cli/feedback\n')
         self.assertEqual(self.run_cli('feedback', '-', input=b'x'*(8*1024+1), code=2).stderr,
-                         b'feedback is over 8 KiB; shorten it\n')
+                         b'error: feedback is over 8 KiB; shorten it (invalid_arguments)\n'
+                         b'  fix: run si feedback --help\n'
+                         b'  docs: https://slashinfra.com/docs/cli/feedback\n')
 
     def test_feedback_a_failed_send(self):
         server = self.telemetry_capture()
         self.environment['SI_FEEDBACK_SURVEY_ID'] = 'survey-9f3c'
         server.status = 500
         refused = self.run_cli('feedback', 'hello', code=1)
-        self.assertTrue(refused.stderr.startswith(b'cannot send feedback: '), refused.stderr)
+        self.assertTrue(refused.stderr.startswith(
+            b'error: cannot send feedback: the capture endpoint answered 500 Internal Server Error (cli_error)\n'
+            b'  fix: retry; if it repeats, run si feedback "cannot send feedback: the capture endpoint answered 500 Internal Server Error"\n'
+            b'  docs: https://slashinfra.com/docs/reference/errors#cli_error\n'), refused.stderr)
         self.assertNotIn(b'Thanks', refused.stdout)

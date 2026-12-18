@@ -278,7 +278,7 @@ fn a_revoked_login_retries_once_and_reports_the_expired_login() -> Result<()> {
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(
         String::from_utf8(output.stderr)?,
-        "not logged in: the login expired; run si login\n"
+        "error: not logged in: the login expired; run si login (cli_error)\n  fix: retry; if it repeats, run si feedback \"not logged in: the login expired; run si login\"\n  docs: https://slashinfra.com/docs/reference/errors#cli_error\n"
     );
     let requests = server.requests();
     assert_eq!(

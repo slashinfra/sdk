@@ -455,7 +455,10 @@ fn expired_refresh_and_invalid_token_all_exit_three() -> Result<()> {
             String::from_utf8_lossy(&output.stderr)
         );
         let stderr = String::from_utf8(output.stderr)?;
-        assert_eq!(stderr, "not logged in: the login expired; run si login\n");
+        assert_eq!(
+            stderr,
+            "error: not logged in: the login expired; run si login (cli_error)\n  fix: retry; if it repeats, run si feedback \"not logged in: the login expired; run si login\"\n  docs: https://slashinfra.com/docs/reference/errors#cli_error\n"
+        );
         server.assert_clean();
     }
     Ok(())

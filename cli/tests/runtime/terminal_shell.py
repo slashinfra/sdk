@@ -151,7 +151,10 @@ class TerminalShellMixin:
         _, _, _, child = self.shell_pty(origin, None, [], program=False)
         _, error = child.communicate(timeout=10)
         self.assertEqual(child.returncode, 3, error)
-        self.assertEqual(error, b'not logged in or the key was revoked; run si login\n')
+        self.assertEqual(error,
+                         b'error: not logged in or the key was revoked; run si login (cli_error)\n'
+                         b'  fix: retry; if it repeats, run si feedback "not logged in or the key was revoked; run si login"\n'
+                         b'  docs: https://slashinfra.com/docs/reference/errors#cli_error\n')
         args = self.wait_cleanup_request(server)
         self.assertIsNotNone(args, server.requests)
         name = args[-1]

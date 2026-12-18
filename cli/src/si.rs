@@ -1,9 +1,10 @@
 //! si, the SlashInfra command-line client: the entry points and the dispatch to one module per command group.
 
-use clap::{CommandFactory, FromArgMatches};
+use clap::{CommandFactory, FromArgMatches, error::ErrorKind};
 use commands::{Agent, Arguments, Command, Job, OrgCommand, Port};
 use serde_json::json;
 use std::{
+    cell::RefCell,
     io::{self, IsTerminal, Read, Write},
     process::ExitCode,
     time::Instant,
@@ -54,6 +55,18 @@ mod timing;
 mod update;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+thread_local! {
+    static COMMAND_PATH: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+fn set_command_path(path: &str) {
+    COMMAND_PATH.with(|slot| path.clone_into(&mut slot.borrow_mut()));
+}
+
+fn current_command_path() -> String {
+    COMMAND_PATH.with(|slot| slot.borrow().clone())
+}
 
 /// Commands whose standard output is a program, a log or an attached terminal, never a result.
 fn streams_output(command: &Command) -> bool {
@@ -119,6 +132,282 @@ fn top_level_command(values: &[String]) -> Option<String> {
     None
 }
 
+/// The deepest clap command that the words name, with its path of canonical names.
+fn clap_command(values: &[String]) -> (String, clap::Command) {
+    let mut command = Arguments::command();
+    command.build();
+    let mut path = Vec::new();
+    let mut index = 0;
+    while let Some(value) = values.get(index) {
+        match value.as_str() {
+            "--json" => index += 1,
+            "--project" => index += 2,
+            value if value.starts_with("--project=") => index += 1,
+            value if value.starts_with('-') => break,
+            value => {
+                let child = command
+                    .get_subcommands()
+                    .find(|child| {
+                        child.get_name() == value
+                            || child.get_all_aliases().any(|alias| alias == value)
+                    })
+                    .cloned();
+                let Some(child) = child else {
+                    break;
+                };
+                path.push(child.get_name().to_owned());
+                command = child;
+                index += 1;
+            }
+        }
+    }
+    (path.join(" "), command)
+}
+
+/// The index of `svc` after `svm` in an unknown-subcommand error, which G3 corrects to `service`.
+fn unknown_svc_index(values: &[String], kind: ErrorKind) -> Option<usize> {
+    if !matches!(
+        kind,
+        ErrorKind::InvalidSubcommand | ErrorKind::UnknownArgument
+    ) {
+        return None;
+    }
+    let mut words = Vec::new();
+    let mut index = 0;
+    while let Some(value) = values.get(index) {
+        match value.as_str() {
+            "--json" => index += 1,
+            "--project" => index += 2,
+            value if value.starts_with("--project=") => index += 1,
+            value if value.starts_with('-') => index += 1,
+            value => {
+                words.push((index, value));
+                index += 1;
+                if words.len() >= 2 {
+                    break;
+                }
+            }
+        }
+    }
+    match words.as_slice() {
+        [(_, "svm"), (svc_index, "svc")] => Some(*svc_index),
+        _ => None,
+    }
+}
+
+fn shell_join(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|word| {
+            if !word.is_empty()
+                && word.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || "-_./:=@%+,".contains(character)
+                })
+            {
+                word.clone()
+            } else {
+                format!("'{}'", word.replace('\'', "'\\''"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn clap_report(error: &clap::Error, values: &[String]) -> Report {
+    let rendered = error.to_string();
+    let line = rendered.lines().next().unwrap_or_default().trim_end();
+    let message = line
+        .strip_prefix("error: ")
+        .unwrap_or(line)
+        .trim()
+        .to_owned();
+    let svc_index = unknown_svc_index(values, error.kind());
+    let path_values = match svc_index.and_then(|index| values.get(..index)) {
+        Some(prefix) => prefix,
+        None => values,
+    };
+    let (path, mut command) = clap_command(path_values);
+    let usage = command.render_usage().to_string();
+    let mut fix = help_fix(&path);
+    let mut next = None;
+    if let Some(index) = svc_index {
+        "The command is si svm service.".clone_into(&mut fix);
+        let mut words = values.to_vec();
+        if let Some(word) = words.get_mut(index) {
+            "service".clone_into(word);
+        }
+        next = Some(format!("si {}", shell_join(&words)));
+    }
+    Report {
+        error: message,
+        code: "invalid_arguments".to_owned(),
+        fix,
+        docs: docs::cli_page(top_level_command(values).as_deref()),
+        next,
+        field: None,
+        usage: Some(usage.trim().to_owned()),
+    }
+}
+
+fn clap_failure(error: &clap::Error, values: &[String]) -> u8 {
+    if !error.use_stderr() {
+        if let Err(failure) = error.print() {
+            eprintln!("{failure}");
+            return 1;
+        }
+        return 0;
+    }
+    let report = clap_report(error, values);
+    let json_output = values.iter().any(|value| value == "--json");
+    emit_failure(&report, json_output);
+    2
+}
+
+/// One refusal in the G2 shape: every field is present, `next` only when known, and `prevent` is never printed.
+struct Report {
+    error: String,
+    code: String,
+    fix: String,
+    docs: String,
+    next: Option<String>,
+    field: Option<String>,
+    usage: Option<String>,
+}
+
+fn generic_cli_fix(message: &str) -> String {
+    format!("retry; if it repeats, run si feedback \"{message}\"")
+}
+
+fn cli_error_report(message: &str) -> Report {
+    Report {
+        error: message.to_owned(),
+        code: "cli_error".to_owned(),
+        fix: generic_cli_fix(message),
+        docs: docs::error_page("cli_error"),
+        next: None,
+        field: None,
+        usage: None,
+    }
+}
+
+fn upstream_report(status: u16) -> Report {
+    Report {
+        error: format!("The service failed to answer (HTTP {status})."),
+        code: "upstream_error".to_owned(),
+        fix: "retry in a few seconds".to_owned(),
+        docs: docs::error_page("upstream_error"),
+        next: None,
+        field: None,
+        usage: None,
+    }
+}
+
+fn command_docs() -> String {
+    match current_command_path().split_whitespace().next() {
+        Some(command) => docs::cli_page(Some(command)),
+        None => docs::error_page("invalid_arguments"),
+    }
+}
+
+fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
+    if let Some(api) = error.downcast_ref::<auth::ApiError>() {
+        if api.code().is_none()
+            && let Some(status) = api.status()
+            && status.is_server_error()
+        {
+            return upstream_report(status.as_u16());
+        }
+        if let Some(code) = api.code() {
+            return Report {
+                error: api.message().to_owned(),
+                code: code.to_owned(),
+                fix: api.report_fix(),
+                docs: api.report_docs(),
+                next: None,
+                field: api.field().map(str::to_owned),
+                usage: None,
+            };
+        }
+        return cli_error_report(api.message());
+    }
+    if let Some(failure) = error.downcast_ref::<Failure>() {
+        let fix = if failure.fix.is_empty() {
+            generic_cli_fix(&failure.message)
+        } else {
+            failure.fix.clone()
+        };
+        if let Some(code) = &failure.error_code {
+            let docs = if code == "invalid_arguments" {
+                command_docs()
+            } else {
+                docs::error_page(code)
+            };
+            return Report {
+                error: failure.message.clone(),
+                code: code.clone(),
+                fix,
+                docs,
+                next: failure.next.clone(),
+                field: None,
+                usage: None,
+            };
+        }
+        return Report {
+            error: failure.message.clone(),
+            code: "cli_error".to_owned(),
+            fix,
+            docs: docs::error_page("cli_error"),
+            next: failure.next.clone(),
+            field: None,
+            usage: None,
+        };
+    }
+    cli_error_report(&error.to_string())
+}
+
+fn emit_failure(report: &Report, json_output: bool) {
+    if json_output {
+        let mut body = json!({
+            "error": &report.error,
+            "code": &report.code,
+            "fix": &report.fix,
+            "docs": &report.docs,
+        });
+        if let Some(object) = body.as_object_mut() {
+            if let Some(next) = report.next.as_deref().filter(|value| !value.is_empty()) {
+                object.insert("next".to_owned(), json!(next));
+            }
+            if let Some(field) = report.field.as_deref() {
+                object.insert("field".to_owned(), json!(field));
+            }
+        }
+        eprintln!("{body}");
+    } else {
+        let field = report
+            .field
+            .as_deref()
+            .map_or_else(String::new, |field| format!(" [field: {field}]"));
+        eprintln!("error: {} ({}){field}", report.error, report.code);
+        eprintln!("  fix: {}", report.fix);
+        if let Some(next) = report.next.as_deref().filter(|value| !value.is_empty()) {
+            eprintln!("  next: {next}");
+        }
+        eprintln!("  docs: {}", report.docs);
+        if let Some(usage) = report.usage.as_deref() {
+            eprintln!("{usage}");
+        }
+    }
+}
+
+fn help_fix(path: &str) -> String {
+    let suffix = if path.is_empty() {
+        String::new()
+    } else {
+        format!(" {path}")
+    };
+    format!("run si{suffix} --help")
+}
+
 fn main() -> ExitCode {
     timing::start();
     let code = run();
@@ -178,40 +467,14 @@ fn run() -> u8 {
     }
     let matches = match Arguments::command().try_get_matches_from(std::env::args_os()) {
         Ok(matches) => matches,
-        Err(error) => {
-            if !error.use_stderr() {
-                if let Err(failure) = error.print() {
-                    eprintln!("{failure}");
-                    return 1;
-                }
-                return 0;
-            }
-            let page = docs::cli_page(top_level_command(&values).as_deref());
-            if values.iter().any(|value| value == "--json") {
-                eprintln!(
-                    "{}",
-                    json!({"error": error.to_string(), "code": null, "fix": null, "docs": page})
-                );
-                return 2;
-            }
-            if let Err(failure) = error.print() {
-                eprintln!("{failure}");
-                return 1;
-            }
-            eprintln!("  docs: {page}");
-            return 2;
-        }
+        Err(error) => return clap_failure(&error, &values),
     };
     let mut arguments = match Arguments::from_arg_matches(&matches) {
         Ok(arguments) => arguments,
-        Err(error) => {
-            if let Err(failure) = error.print() {
-                eprintln!("{failure}");
-            }
-            return 2;
-        }
+        Err(error) => return clap_failure(&error, &values),
     };
     let command = command_path(&matches);
+    set_command_path(&command);
     // A pipe is a program or a script: JSON is the stable answer there unless the command writes a stream. The auth commands print
     // their own text unless `--json` is given, so a captured `si login` stays in agent mode and prints the handoff to stderr.
     let explicit_text = matches!(
@@ -312,35 +575,9 @@ fn run() -> u8 {
     let (code, error_code) = match result {
         Ok(code) => (code, None),
         Err(error) => {
-            let api = error.downcast_ref::<auth::ApiError>();
-            let failure = error.downcast_ref::<Failure>();
-            let error_code = api
-                .and_then(auth::ApiError::code)
-                .map(String::from)
-                .or_else(|| failure.and_then(|failure| failure.error_code.clone()));
-            if arguments.json {
-                match (api, failure) {
-                    (Some(api), _) => eprintln!("{}", api.body()),
-                    (None, Some(failure)) if !failure.fix.is_empty() => eprintln!(
-                        "{}",
-                        json!({"error": failure.message, "code": error_code, "fix": failure.fix, "next": failure.next})
-                    ),
-                    _ => eprintln!(
-                        "{}",
-                        json!({"error": error.to_string(), "code": error_code, "fix": null})
-                    ),
-                }
-            } else if let Some(failure) = failure.filter(|failure| !failure.fix.is_empty()) {
-                eprintln!("error: {error}\n  fix: {}", failure.fix);
-                if let Some(next) = &failure.next {
-                    eprintln!("  next: {next}");
-                }
-            } else if api.is_some() || error.is::<copy::LocalError>() {
-                eprintln!("error: {error}");
-            } else {
-                eprintln!("{error}");
-            }
-            (auth::exit_code(error.as_ref()), error_code)
+            let report = report_of(error.as_ref());
+            emit_failure(&report, arguments.json);
+            (auth::exit_code(error.as_ref()), Some(report.code.clone()))
         }
     };
     if updates && let Err(error) = notice::finish(arguments.json) {
@@ -408,7 +645,15 @@ impl std::fmt::Display for Failure {
 }
 impl std::error::Error for Failure {}
 fn usage(message: impl Into<String>) -> Box<dyn std::error::Error> {
-    failure(message, 2, None)
+    let path = current_command_path();
+    usage_with_fix(message, help_fix(&path))
+}
+
+fn usage_with_fix(
+    message: impl Into<String>,
+    fix: impl Into<String>,
+) -> Box<dyn std::error::Error> {
+    refusal("invalid_arguments", message, fix, None)
 }
 
 fn failure(
@@ -446,4 +691,52 @@ fn read_stdin() -> Result<String> {
     let mut text = String::new();
     io::stdin().read_to_string(&mut text)?;
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Report, clap_report, unknown_svc_index};
+    use clap::error::ErrorKind;
+
+    fn text(report: &Report) -> String {
+        let field = report
+            .field
+            .as_deref()
+            .map_or_else(String::new, |field| format!(" [field: {field}]"));
+        let mut text = format!(
+            "error: {} ({}){field}\n  fix: {}\n",
+            report.error, report.code, report.fix
+        );
+        if let Some(next) = &report.next {
+            text.push_str("  next: ");
+            text.push_str(next);
+            text.push('\n');
+        }
+        text.push_str("  docs: ");
+        text.push_str(&report.docs);
+        text.push('\n');
+        if let Some(usage) = &report.usage {
+            text.push_str(usage);
+            text.push('\n');
+        }
+        text
+    }
+
+    #[test]
+    fn unknown_svc_gets_the_service_command_and_its_usage_line() {
+        let values = vec!["svm".to_owned(), "svc".to_owned(), "ls".to_owned()];
+        assert_eq!(
+            unknown_svc_index(&values, ErrorKind::InvalidSubcommand),
+            Some(1)
+        );
+        let error = clap::Error::raw(
+            ErrorKind::InvalidSubcommand,
+            "unrecognized subcommand 'svc'",
+        );
+        let report = clap_report(&error, &values);
+        assert_eq!(
+            text(&report),
+            "error: unrecognized subcommand 'svc' (invalid_arguments)\n  fix: The command is si svm service.\n  next: si svm service ls\n  docs: https://slashinfra.com/docs/cli/svm\nUsage: si svm [OPTIONS] <COMMAND>\n"
+        );
+    }
 }

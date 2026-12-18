@@ -71,7 +71,7 @@ fn logout_revokes_deletes_and_reports_a_failed_revoke() -> Result<()> {
     assert_eq!(failed.status.code(), Some(1));
     let stderr = String::from_utf8(failed.stderr)?;
     assert!(
-        stderr.starts_with("logged out here; the server did not confirm the revoke ("),
+        stderr.starts_with("error: logged out here; the server did not confirm the revoke ("),
         "{stderr}"
     );
     assert!(!credentials.exists());

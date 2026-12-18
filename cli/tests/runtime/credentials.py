@@ -314,9 +314,9 @@ class CredentialsMixin:
         self.run_cli('org', 'ssh-key', 'add', '-', '--name', 'server', input=b'ssh-ed25519 piped\n')
         self.assertEqual(json.loads(self.server.requests[-1][3]), {'public_key': 'ssh-ed25519 piped', 'name': 'server'})
         self.server.route = lambda *args: (409, {}, error_body('key_exists'))
-        self.assertEqual(self.run_cli('org', 'ssh-key', 'add', '-', input=b'ssh-ed25519 x', code=1).stderr, api_error('key_exists'))
+        self.assertEqual(self.run_cli('org', 'ssh-key', 'add', '-', input=b'ssh-ed25519 x', code=1).stderr, api_error('key_exists', fix='Check the request and try again.'))
         self.server.route = lambda *args: (400, {}, error_body('invalid_ssh_key'))
-        self.assertEqual(self.run_cli('org', 'ssh-key', 'add', '-', input=b'not a key', code=1).stderr, api_error('invalid_ssh_key'))
+        self.assertEqual(self.run_cli('org', 'ssh-key', 'add', '-', input=b'not a key', code=1).stderr, api_error('invalid_ssh_key', fix='Check the request and try again.'))
         # Without the default file, the error names the path.
         empty = tempfile.TemporaryDirectory()
         self.addCleanup(empty.cleanup)
