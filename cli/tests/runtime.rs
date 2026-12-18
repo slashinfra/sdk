@@ -138,6 +138,7 @@ process_test!(test_completion_flag_values);
 process_test!(test_completion_toolsets_with_a_down_api);
 process_test!(test_copy_into_a_directory_keeps_the_file_name);
 process_test!(test_copy_names_the_local_path_and_shows_examples);
+process_test!(test_copy_without_a_colon_names_both_operands);
 process_test!(test_copy_remote_home_tilde_is_the_guest_home);
 process_test!(test_copy_missing_remote_paths_name_the_path);
 process_test!(test_copy_into_an_existing_directory_keeps_the_name);

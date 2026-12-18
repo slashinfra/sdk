@@ -35,7 +35,7 @@ pub(super) fn run(
         }
         _ => {
             return Err(usage(format!(
-                "one side must be an SVM path, such as build-1:{HOME}/; run si cp --help"
+                "one side must be an SVM path, such as build-1:{HOME}/; got \"{source}\" and \"{destination}\". In zsh write ${{SVM}}:path: $SVM:s is a zsh modifier"
             )));
         }
     };

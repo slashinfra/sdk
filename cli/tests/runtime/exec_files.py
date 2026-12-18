@@ -179,7 +179,12 @@ class ExecFilesMixin:
         self.assertIn('The SVM side is <svm>:<path>, as in scp.', help)
         self.assertIn('echo hi | si cp - build-1:/tmp/hi.txt', help)
         usage = self.run_cli('cp', 'a', 'b', code=2)
-        self.assertEqual(usage.stderr.decode(), f'one side must be an SVM path, such as build-1:{HOME}/; run si cp --help\n')
+        self.assertEqual(usage.stderr.decode(), f'one side must be an SVM path, such as build-1:{HOME}/; got "a" and "b". In zsh write ${{SVM}}:path: $SVM:s is a zsh modifier\n')
+
+    def test_copy_without_a_colon_names_both_operands(self):
+        refused = self.run_cli('cp', 'index.html', 'hello-world-3', code=2)
+        self.assertIn(b'got "index.html" and "hello-world-3"', refused.stderr)
+        self.assertIn(b'In zsh write ${SVM}:path: $SVM:s is a zsh modifier', refused.stderr)
 
     def test_copy_remote_home_tilde_is_the_guest_home(self):
         self.copy_route(lambda method, path, body: (200, {}, b'bytes'))
