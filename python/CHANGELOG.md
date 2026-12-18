@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.4.0](https://github.com/slashinfra/sdk/compare/python-v0.3.0...python-v0.4.0) (2026-12-18)
+
+
+### Features
+
+* list and sign out sessions ([813065e](https://github.com/slashinfra/sdk/commit/813065ebb7818b1df6f3528556f25aeca6ae641c))
+* sessions and SVM names in the generated clients ([b907475](https://github.com/slashinfra/sdk/commit/b90747537e8ba98a1d5a74403589e2afe3a04960))
+
 ## [0.3.0](https://github.com/slashinfra/sdk/compare/python-v0.2.0...python-v0.3.0) (2026-12-17)
 
 
