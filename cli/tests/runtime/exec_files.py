@@ -229,9 +229,9 @@ class ExecFilesMixin:
     def test_copy_names_the_local_path_and_shows_examples(self):
         refused = self.run_cli('cp', './missing.md', ID + ':/tmp/', code=1, cwd=self.home.name)
         self.assertEqual(refused.stderr,
-                         b'error: ./missing.md: no such file or directory (cli_error)\n'
-                         b'  fix: retry; if it repeats, run si feedback "./missing.md: no such file or directory"\n'
-                         b'  docs: https://slashinfra.com/docs/reference/errors#cli_error\n')
+                         b'error: ./missing.md: no such file or directory (invalid_arguments)\n'
+                         b'  fix: Check the local path.\n'
+                         b'  docs: https://slashinfra.com/docs/cli/cp\n')
         self.assertEqual(self.server.requests, [])
         help = self.run_cli('cp', '--help').stdout.decode()
         self.assertIn('The SVM side is <svm>:<path>, as in scp.', help)

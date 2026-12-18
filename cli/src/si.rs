@@ -330,6 +330,17 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
         }
         return cli_error_report(api.message());
     }
+    if error.downcast_ref::<copy::LocalError>().is_some() {
+        return Report {
+            error: error.to_string(),
+            code: "invalid_arguments".to_owned(),
+            fix: "Check the local path.".to_owned(),
+            docs: docs::cli_page(Some("cp")),
+            next: None,
+            field: None,
+            usage: None,
+        };
+    }
     if let Some(failure) = error.downcast_ref::<Failure>() {
         let fix = if failure.fix.is_empty() {
             generic_cli_fix(&failure.message)
