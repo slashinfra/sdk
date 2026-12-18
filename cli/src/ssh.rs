@@ -1,4 +1,4 @@
-//! `si ssh setup`: the SSH config block that lets ssh, scp, rsync and editors reach every SVM as `<name>.slashinfra.dev`.
+//! `si ssh setup`: the SSH config block that lets ssh, scp, rsync and editors reach every SVM as `<name>.slashinfra.dev` or its address.
 
 use crate::{
     Result,
