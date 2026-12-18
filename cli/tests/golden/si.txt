@@ -60,6 +60,12 @@ SVMs:
   svm schedule enable            Turn the minute tick on for a schedule
   svm schedule disable           Turn the minute tick off for a schedule; its next fire stays stored
   svm inbox                      Print the inbox settings of an SVM and its count of new messages
+  svm inbox ls                   List the new messages of an SVM's inbox, oldest first
+  svm inbox read                 Print one message: sender, subject, text and attachments
+  svm inbox get                  Save one message and its attachments to a directory
+  svm inbox ack                  Mark messages as handled so inbox ls no longer lists them
+  svm inbox reply                Reply to a Telegram message in the chat that sent it
+  svm inbox send                 Send a message to the inbox of an SVM
   svm inbox enable               Turn email on for an SVM
   svm inbox disable              Turn email off; mail to the SVM is refused
   svm inbox senders              Set who may email the SVM: anyone, no one, or listed addresses

@@ -21,7 +21,7 @@ mod terminal;
 pub(crate) use agent::Agent;
 pub(crate) use exec::Execution;
 pub(crate) use grant::GrantCommand;
-pub(crate) use inbox::{Inbox, Telegram};
+pub(crate) use inbox::{Inbox, MessageInput, Telegram};
 pub(crate) use job::Job;
 pub(crate) use org::{
     ConnectionCommand, Db, Node, OrgCommand, Pool, Profile, Project, Secret, SshKey, Storage,

@@ -2,6 +2,7 @@ $ si schema
 exit 0
 --- stdout
 access-rules  The access rules of the project.
+acked  The message ids that were acknowledged.
 agent-session-summary  One coding agent session of an SVM.
 audit-entry  One mutation of the organization: who changed what, when and from where.
 closed-port  The port that was closed.
@@ -21,15 +22,20 @@ error  An error of the CLI: the message, its code, the fix, the next command and
 feedback-sent  The result of sending feedback.
 github  The GitHub connection of an SVM.
 grant  A new SVM API grant link and its token.
-inbox  The inbox of one SVM.
 inbox-issued  The inbox of one SVM, with a webhook secret when one was set or rotated.
+inbox-settings  The settings and new-message count of an SVM's inbox.
 login-status  The pending sign-in link, or the finished login.
 logout  The result of signing out.
+message  One message with its attachments by index; the bytes come from the attachment route.
+message-sent  MessageSent
+message-summary  One message of the mailbox.
 port  One open port of an SVM.
 port-link  A presigned link of one port and its expiry.
 profile  One reusable workload profile of the organization.
 project  One project of the organization.
+replied  The Telegram message id that was answered.
 revoked  The result of revoking a grant.
+saved-message  A message and its attachments saved to a directory.
 schedule  One schedule of an SVM.
 schedule-run  One fire of a schedule.
 schedule-run-started  The run is queued and the next tick does not change; `GET …/runs` shows its outcome.

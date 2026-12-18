@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Replied",
+  "description": "The Telegram message id that was answered.",
+  "type": "object",
+  "properties": {
+    "replied": {
+      "type": "string",
+      "description": "The answered message id."
+    }
+  },
+  "required": [
+    "replied"
+  ]
+}

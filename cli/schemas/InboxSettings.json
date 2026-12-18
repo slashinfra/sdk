@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InboxSettings",
+  "description": "The settings and new-message count of an SVM's inbox.",
+  "type": "object",
+  "properties": {
+    "svm": {
+      "type": "string",
+      "description": "The SVM name, or its id when it has none."
+    },
+    "address": {
+      "type": "string",
+      "description": "The email address of the inbox."
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Whether the inbox accepts mail."
+    },
+    "allowed_senders": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "The sender rule: null accepts every sender, [] accepts none, or the listed addresses."
+    },
+    "wake": {
+      "type": "boolean",
+      "description": "Whether a new message wakes the SVM."
+    },
+    "webhook_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The HTTPS URL that receives each message as a POST, or null."
+    },
+    "telegram": {
+      "$ref": "#/components/schemas/TelegramStatus"
+    },
+    "new": {
+      "type": "integer",
+      "description": "The count of messages that are not acknowledged."
+    }
+  },
+  "required": [
+    "svm",
+    "address",
+    "enabled",
+    "allowed_senders",
+    "wake",
+    "webhook_url",
+    "telegram",
+    "new"
+  ]
+}

@@ -1,0 +1,12 @@
+$ SI_TEST_GOLDEN_CASE=email-off si svm inbox web
+exit 0
+--- stdout
+address   web-rg3x@slashinfra.dev
+email     off
+senders   any
+wake      on
+webhook   none
+telegram  not connected
+new       2
+email is off; turn it on: si svm inbox enable web
+--- stderr

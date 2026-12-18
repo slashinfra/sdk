@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Acked",
+  "description": "The message ids that were acknowledged.",
+  "type": "object",
+  "properties": {
+    "acked": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The acknowledged message ids."
+    }
+  },
+  "required": [
+    "acked"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SavedMessage",
+  "description": "A message and its attachments saved to a directory.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The message id."
+    },
+    "dir": {
+      "type": "string",
+      "description": "The directory that holds the saved files."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The paths of the saved raw message and attachments."
+    }
+  },
+  "required": [
+    "id",
+    "dir",
+    "files"
+  ]
+}

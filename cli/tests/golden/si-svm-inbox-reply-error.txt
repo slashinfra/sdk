@@ -1,0 +1,7 @@
+$ si svm inbox reply web 01JCK3DDDDDDDDDDDDDDDDDDDD --text 'On it.'
+exit 1
+--- stdout
+--- stderr
+error: Only a Telegram message can be answered. (reply_unsupported)
+  fix: Check the request and try again.
+  docs: https://slashinfra.com/docs/reference/errors.md#reply_unsupported

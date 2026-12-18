@@ -1,10 +1,90 @@
 use crate::client;
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use clap_complete::engine::ArgValueCandidates;
 
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum Inbox {
+    /// List the new messages of an SVM's inbox, oldest first
+    #[command(after_help = "Examples:\n  si svm inbox ls\n  si svm inbox ls web --all")]
+    Ls {
+        /// The SVM whose messages to list; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// Also list acknowledged messages.
+        #[arg(long)]
+        all: bool,
+        /// The most messages to list, 1 to 200; 50 by default.
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u16).range(1..=200))]
+        limit: u16,
+    },
+    /// Print one message: sender, subject, text and attachments
+    #[command(
+        after_help = "Examples:\n  si svm inbox read 01JCK3DDDDDDDDDDDDDDDDDDDD\n  si svm inbox read web 01JCK3DDDDDDDDDDDDDDDDDDDD"
+    )]
+    Read {
+        /// The SVM to use; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The message id.
+        #[arg(value_name = "ID")]
+        id: Option<String>,
+    },
+    /// Save one message and its attachments to a directory
+    #[command(
+        after_help = "Examples:\n  si svm inbox get 01JCK3DDDDDDDDDDDDDDDDDDDD\n  si svm inbox get 01JCK3DDDDDDDDDDDDDDDDDDDD --dir ./mail"
+    )]
+    Get {
+        /// The SVM to use; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The message id.
+        #[arg(value_name = "ID")]
+        id: Option<String>,
+        /// The directory to save into; ./<id>/ by default.
+        #[arg(long, value_name = "DIR")]
+        dir: Option<String>,
+    },
+    /// Mark messages as handled so inbox ls no longer lists them
+    #[command(
+        after_help = "Examples:\n  si svm inbox ack 01JCK3DDDDDDDDDDDDDDDDDDDD\n  si svm inbox ack 01JCK3DDDDDDDDDDDDDDDDDDDD 01JCK3EEEEEEEEEEEEEEEEEEEE"
+    )]
+    Ack {
+        /// The SVM to use; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The message ids.
+        #[arg(value_name = "ID")]
+        ids: Vec<String>,
+    },
+    /// Reply to a Telegram message in the chat that sent it
+    #[command(
+        after_help = "Examples:\n  si svm inbox reply 01JCK3DDDDDDDDDDDDDDDDDDDD --text 'On it.'\n  si svm inbox reply web 01JCK3DDDDDDDDDDDDDDDDDDDD --file reply.txt"
+    )]
+    Reply {
+        /// The SVM to use; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The message id.
+        #[arg(value_name = "ID")]
+        id: Option<String>,
+        #[command(flatten)]
+        input: MessageInput,
+    },
+    /// Send a message to the inbox of an SVM
+    #[command(
+        after_help = "Examples:\n  si svm inbox send worker-1 --text hi\n  si svm inbox send worker-1 --file report.txt --subject 'Build report'"
+    )]
+    Send {
+        /// The SVM whose inbox receives the message.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: String,
+        #[command(flatten)]
+        input: MessageInput,
+        /// The subject of the message.
+        #[arg(long, value_name = "SUBJECT")]
+        subject: Option<String>,
+    },
     /// Turn email on for an SVM
     Enable {
         /// The SVM to use; defaults to the one set with si svm default.
@@ -81,4 +161,24 @@ pub(crate) enum Telegram {
         #[arg(value_name = "ID")]
         ids: Vec<String>,
     },
+}
+
+#[derive(Args)]
+pub(crate) struct MessageInput {
+    /// The text of the message.
+    #[arg(
+        long,
+        value_name = "TEXT",
+        conflicts_with = "file",
+        required_unless_present = "file"
+    )]
+    pub(crate) text: Option<String>,
+    /// A file that holds the text; - reads standard input.
+    #[arg(
+        long,
+        value_name = "FILE",
+        conflicts_with = "text",
+        required_unless_present = "text"
+    )]
+    pub(crate) file: Option<String>,
 }

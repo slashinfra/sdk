@@ -1,0 +1,4 @@
+$ SI_TEST_GOLDEN_CASE=empty-messages si svm inbox ls web
+exit 0
+--- stdout
+--- stderr

@@ -3,7 +3,7 @@ import os
 import pathlib
 import shlex
 
-from .fixture import svm_detail, svm_rows
+from .fixture import MESSAGE_A, error_body, message_envelope, message_summaries, svm_detail, svm_rows
 
 GOLDEN_DIR = pathlib.Path(__file__).resolve().parents[1] / 'golden'
 
@@ -46,6 +46,22 @@ class GoldenMixin:
                     return 200, {}, svm_detail(name=None, region=None, ports=[], permissions=[],
                                                toolsets=[], labels={}, github=None)
                 return 200, {}, svm_detail()
+            base_path = path.split('?', 1)[0]
+            if method == 'GET' and base_path in ('/svms/web/messages', '/svms/self/messages'):
+                messages = [] if self.golden_case == 'empty-messages' else message_summaries()
+                return 200, {}, {'messages': messages}
+            if method == 'GET' and (base_path.startswith('/svms/web/messages/') or base_path.startswith('/svms/self/messages/')):
+                if base_path.endswith('/raw'):
+                    return 200, {'Content-Type': 'message/rfc822'}, b'From: alice@example.com\r\n\r\nPlease pay by Friday.\r\n'
+                if '/attachments/' in base_path:
+                    return 200, {'Content-Type': 'application/pdf'}, b'PDFDATA'
+                return 200, {}, message_envelope()
+            if method == 'POST' and base_path.endswith('/ack'):
+                return 204, {}, b''
+            if method == 'POST' and base_path.endswith('/reply'):
+                return 400, {}, error_body('reply_unsupported')
+            if method == 'POST' and base_path.startswith('/svms/') and base_path.endswith('/messages'):
+                return 201, {}, {'id': MESSAGE_A}
             if method == 'PUT' and path.startswith('/svms/'):
                 return 200, {}, {'id': '0123456789', 'name': 'web', 'state': 'running', 'created_ms': 0}
             if method == 'GET' and path.startswith('/svms/'):

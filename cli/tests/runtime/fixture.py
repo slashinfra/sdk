@@ -76,6 +76,40 @@ def svm_detail(**overrides):
     record.update(overrides)
     return record
 
+MESSAGE_A = '01JCK3DDDDDDDDDDDDDDDDDDDD'
+MESSAGE_B = '01JCK3EEEEEEEEEEEEEEEEEEEE'
+
+
+def message_summaries():
+    return [
+        {'id': MESSAGE_A, 'channel': 'email', 'sender': 'alice@example.com',
+         'sender_name': 'Alice Example', 'subject': 'Invoice for March',
+         'received_at': 1767225600000, 'acked': False, 'attachments': 1},
+        {'id': MESSAGE_B, 'channel': 'telegram', 'sender': 'tg:123456789',
+         'sender_name': 'Ada', 'subject': None,
+         'received_at': 1767225660000, 'acked': False, 'attachments': 0},
+    ]
+
+
+def message_envelope(message_id=MESSAGE_A):
+    if message_id == MESSAGE_B:
+        return {
+            'id': MESSAGE_B, 'channel': 'telegram', 'received_at': 1767225660000,
+            'sender': 'tg:123456789', 'sender_name': 'Ada', 'recipients': [],
+            'tag': None, 'subject': None, 'text': 'Build finished.', 'html': None,
+            'thread_id': '123456789', 'in_reply_to': None, 'attachments': [],
+            'auth': {'spf': None, 'dkim': None, 'dmarc': None},
+        }
+    return {
+        'id': MESSAGE_A, 'channel': 'email', 'received_at': 1767225600000,
+        'sender': 'alice@example.com', 'sender_name': 'Alice Example',
+        'recipients': ['web-rg3x@slashinfra.dev'], 'tag': None,
+        'subject': 'Invoice for March', 'text': 'Please pay by Friday.', 'html': None,
+        'thread_id': None, 'in_reply_to': None,
+        'attachments': [{'index': 0, 'name': 'report.pdf', 'type': 'application/pdf', 'size': 1024}],
+        'auth': {'spf': 'pass', 'dkim': 'pass', 'dmarc': 'pass'},
+    }
+
 # The messages of the codes that these fixtures answer: the CLI prints the catalog message and the code.
 ERROR_MESSAGES = {
     'cli_outdated': 'si 0.1.0 is older than the minimum 0.9.0; run si update',
@@ -115,7 +149,10 @@ ERROR_MESSAGES = {
     'svm_limit': 'Your plan does not include more SVMs.',
     'invalid_limit': "The limit is not valid.",
     'svm_unreachable': 'This SVM is not answering.',
+    'mailbox_full': 'The mailbox is full.',
+    'message_not_found': 'This message does not exist.',
     'payment_required': 'The plan needs an upgrade.',
+    'reply_unsupported': 'Only a Telegram message can be answered.',
     'too_many_requests': 'Too many requests. Try again soon.',
     'toolset_missing': 'This SVM has no agents toolset.',
     'unauthorized': 'Sign in or send a valid API key.',

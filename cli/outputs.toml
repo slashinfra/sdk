@@ -211,8 +211,32 @@ text = "the schedule name and state"
 json = "Schedule"
 
 ["svm inbox"]
-text = "address, enabled, senders and webhook"
-json = "Inbox"
+text = "address, email, senders, wake, webhook, telegram and new"
+json = "InboxSettings"
+
+["svm inbox ls"]
+text = "a table: id, channel, from, subject, received"
+json = "[MessageSummary]"
+
+["svm inbox read"]
+text = "the message and its attachments"
+json = "Message"
+
+["svm inbox get"]
+text = "the saved message and attachment paths"
+json = "SavedMessage"
+
+["svm inbox ack"]
+text = "nothing"
+json = "Acked"
+
+["svm inbox reply"]
+text = "nothing"
+json = "Replied"
+
+["svm inbox send"]
+text = "the new message id"
+json = "MessageSent"
 
 ["svm inbox enable"]
 text = "inbox enabled and address"

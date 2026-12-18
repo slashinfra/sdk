@@ -1,0 +1,11 @@
+$ si svm inbox web
+exit 0
+--- stdout
+address   web-rg3x@slashinfra.dev
+email     on
+senders   any
+wake      on
+webhook   none
+telegram  not connected
+new       2
+--- stderr

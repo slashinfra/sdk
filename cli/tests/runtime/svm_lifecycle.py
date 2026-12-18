@@ -439,7 +439,7 @@ Examples:
         self.assertEqual(self.server.requests[-1][1], '/svms/'+ID+'/snapshots')
         self.server.route = lambda *args: (200, {}, {'enabled': False, 'address': ID+'@slashinfra.dev', 'webhook_url': None})
         self.assertIn(ID.encode(), self.run_cli('svm', 'inbox').stdout)
-        self.assertEqual(self.server.requests[-1][1], '/svms/'+ID+'/inbox')
+        self.assertEqual(self.server.requests[-1][1], '/svms/'+ID)
         self.server.route = lambda *args: (200, {}, b'file\n')
         self.assertEqual(self.run_cli('svm', 'cp',':file','-').stdout, b'file\n')
         self.assertEqual(self.server.requests[-1][1], HOME + '/file')

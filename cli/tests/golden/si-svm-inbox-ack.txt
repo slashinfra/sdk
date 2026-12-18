@@ -1,0 +1,4 @@
+$ si svm inbox ack web 01JCK3DDDDDDDDDDDDDDDDDDDD 01JCK3EEEEEEEEEEEEEEEEEEEE
+exit 0
+--- stdout
+--- stderr

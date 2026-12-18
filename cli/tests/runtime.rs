@@ -68,6 +68,7 @@ process_test!(test_snapshots);
 process_test!(test_inbox);
 process_test!(test_inbox_wake);
 process_test!(test_inbox_telegram);
+process_test!(test_inbox_messages);
 process_test!(test_schedules);
 process_test!(test_name_cache_is_filled_and_cleared);
 process_test!(test_svm_sleep);
