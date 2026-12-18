@@ -1600,6 +1600,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @description One access rule: callers whose user labels match `from` hold `permissions` on targets whose labels match `to`. */
     AccessRule: {
       /**
        * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
@@ -1655,14 +1656,17 @@ export interface components {
         [key: string]: string;
       };
     };
+    /** @description The access rules of the project. */
     AccessRules: {
       /** @description The rules of the project, at most 64; a project without rules answers `[]` and its SVMs reach only their own mailboxes. */
       rules: components["schemas"]["AccessRule"][];
     };
+    /** @description The whole list of access rules that replaces the stored one. */
     AccessRulesSet: {
       /** @description The rules that replace the stored list whole, at most 64. */
       rules: components["schemas"]["AccessRule"][];
     };
+    /** @description One agent session of an SVM. */
     AgentSession: {
       /**
        * @description The name of the coding agent.
@@ -1738,10 +1742,12 @@ export interface components {
        */
       terminal: string | null;
     };
+    /** @description The agent sessions that the credential reads. */
     AgentSessionList: {
       /** @description The sessions of the organization, newest change first, at most 200. */
       sessions: components["schemas"]["AgentSession"][];
     };
+    /** @description One actor of the audit log, with its kind and display name. */
     AuditActor: {
       /**
        * @description The actor string of the audit rows: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`.
@@ -1756,10 +1762,12 @@ export interface components {
        */
       name: string | null;
     };
+    /** @description The actors of the audit log of the organization. */
     AuditActors: {
       /** @description Every actor of the organization’s audit rows, sorted by kind and then by name, at most 200. */
       actors: components["schemas"]["AuditActor"][];
     };
+    /** @description One mutation of the organization: who changed what, when and from where. */
     AuditEntry: {
       /**
        * @description What changed, as `<resource>.<verb>`.
@@ -1826,6 +1834,7 @@ export interface components {
        */
       target_name: string | null;
     };
+    /** @description One page of the audit log of the organization. */
     AuditPage: {
       /** @description The audit rows of the organization, newest first; a row older than 90 days is deleted by the daily sweep. */
       entries: components["schemas"]["AuditEntry"][];
@@ -1835,6 +1844,7 @@ export interface components {
        */
       next_cursor: string | null;
     };
+    /** @description Run one shell script in 1 to 100 SVMs, each with its own result. */
     CommandExec: {
       /**
        * @description The absolute working directory of the script; the home directory when omitted.
@@ -1874,6 +1884,7 @@ export interface components {
        */
       timeout_s?: number;
     };
+    /** @description The result of one SVM of `POST /exec`. */
     CommandExecResult: {
       /**
        * @description The exit code of the script; 124 when it hit its time limit.
@@ -1911,6 +1922,7 @@ export interface components {
        */
       truncated: boolean;
     };
+    /** @description The results of `POST /exec`, one per SVM. */
     CommandExecResults: {
       /** @description One entry per SVM, in the order of the request. */
       results: (
@@ -1918,6 +1930,7 @@ export interface components {
         | components["schemas"]["CommandFailure"]
       )[];
     };
+    /** @description One SVM of a request that failed; the other SVMs still ran. */
     CommandFailure: {
       /**
        * @description The catalog code of the failure.
@@ -1940,6 +1953,7 @@ export interface components {
        */
       svm: string;
     };
+    /** @description Read one file of an SVM from its start, at most 512 KiB. */
     CommandReadFile: {
       /**
        * @description The absolute path of the file in the SVM.
@@ -1954,6 +1968,7 @@ export interface components {
       /** @description An SVM reference: its id, its name in the project, its label or its host. */
       svm: components["schemas"]["SvmRef"];
     };
+    /** @description The start of one file of an SVM. */
     CommandReadFileResult: {
       /** @description The file content: UTF-8 text, or base64 when the bytes are not valid UTF-8. */
       content: string;
@@ -1985,6 +2000,7 @@ export interface components {
        */
       truncated: boolean;
     };
+    /** @description The job started in one SVM. */
     CommandStartJobResult: {
       /**
        * @description The id of the SVM.
@@ -2002,6 +2018,7 @@ export interface components {
        */
       svm: string;
     };
+    /** @description Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request. */
     CommandStartJobs: {
       /**
        * @description The absolute working directory of the script; the home directory when omitted.
@@ -2036,6 +2053,7 @@ export interface components {
        */
       svms: components["schemas"]["SvmRef"][];
     };
+    /** @description The job numbers of `POST /jobs`, one per SVM. */
     CommandStartJobsResults: {
       /** @description One entry per SVM, in the order of the request. */
       results: (
@@ -2043,6 +2061,7 @@ export interface components {
         | components["schemas"]["CommandFailure"]
       )[];
     };
+    /** @description One job stopped. */
     CommandStopJobResult: {
       /**
        * @description The id of the SVM.
@@ -2065,6 +2084,7 @@ export interface components {
        */
       svm: string;
     };
+    /** @description Stop 1 to 100 jobs and every process they started. */
     CommandStopJobs: {
       /**
        * @description The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.
@@ -2093,6 +2113,7 @@ export interface components {
        */
       project?: string;
     };
+    /** @description The stops of `POST /jobs/stop`, one per job. */
     CommandStopJobsResults: {
       /** @description One entry per job, in the order of the request. */
       results: (
@@ -2100,6 +2121,7 @@ export interface components {
         | components["schemas"]["CommandFailure"]
       )[];
     };
+    /** @description The state and end of the log of one job. */
     CommandWaitJobResult: {
       /**
        * @description The exit code when the job ended, or `null` while it runs.
@@ -2134,6 +2156,7 @@ export interface components {
        */
       truncated: boolean;
     };
+    /** @description Wait for 1 to 100 jobs until every job ended or the timeout passed. */
     CommandWaitJobs: {
       /**
        * @description The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.
@@ -2167,6 +2190,7 @@ export interface components {
        */
       timeout_s?: number;
     };
+    /** @description The states of `POST /jobs/wait`, one per job. */
     CommandWaitJobsResults: {
       /** @description One entry per job, in the order of the request. */
       results: (
@@ -2174,6 +2198,7 @@ export interface components {
         | components["schemas"]["CommandFailure"]
       )[];
     };
+    /** @description The file written in one SVM. */
     CommandWriteFileResult: {
       /**
        * @description The id of the SVM.
@@ -2196,6 +2221,7 @@ export interface components {
        */
       svm: string;
     };
+    /** @description Write one file to 1 to 100 SVMs, replacing an existing file atomically. */
     CommandWriteFiles: {
       /** @description The bytes of the file as text, at most 1 MiB as sent; with `base64` the string is decoded first. */
       content: string;
@@ -2220,6 +2246,7 @@ export interface components {
        */
       svms: components["schemas"]["SvmRef"][];
     };
+    /** @description The writes of `POST /files/write`, one per SVM. */
     CommandWriteFilesResults: {
       /** @description One entry per SVM, in the order of the request. */
       results: (
@@ -2227,6 +2254,7 @@ export interface components {
         | components["schemas"]["CommandFailure"]
       )[];
     };
+    /** @description One connection of the organization, which holds no token. */
     Connection: {
       /**
        * @description The account at the provider, for display.
@@ -2255,6 +2283,7 @@ export interface components {
        */
       status: "active" | "error";
     };
+    /** @description The authorize URL of the provider; the connection exists only after its callback. */
     ConnectionAuthorization: {
       /**
        * @description The URL to send the person to; its signed `state` names the organization, the provider, a ten-minute expiry and a single-use nonce.
@@ -2267,6 +2296,7 @@ export interface components {
        */
       id: string;
     };
+    /** @description The provider to connect. */
     ConnectionCreate: {
       /**
        * @description The provider id of the registry, such as `github`; a provider whose kind is not enabled answers 400 `provider_unavailable`.
@@ -2274,6 +2304,7 @@ export interface components {
        */
       provider: string;
     };
+    /** @description One connection with the rules that attach it to an SVM: the preset expansion of its provider. */
     ConnectionDetail: {
       /**
        * @description The account at the provider, for display.
@@ -2351,6 +2382,7 @@ export interface components {
        */
       status: "active" | "error";
     };
+    /** @description One Postgres database of the project and its branches. */
     Database: {
       /**
        * @description The branches of the database, `main` first; each is a machine of its own.
@@ -2383,6 +2415,7 @@ export interface components {
        */
       rpo: string;
     };
+    /** @description The schedule of the automatic backups of the main branch. */
     DatabaseBackupCreate: {
       /**
        * @description A five-field cron whose next two fires are at least the plan minimum apart.
@@ -2395,6 +2428,7 @@ export interface components {
        */
       keep: number;
     };
+    /** @description A new branch of a database, with its own connection and the copied password that is answered once. */
     DatabaseBranch: {
       /** @description Every branch of the database, `main` first. */
       branches: string[];
@@ -2423,6 +2457,7 @@ export interface components {
       /** @description The recovery point objective of a database; dev and preview only. */
       rpo: string;
     };
+    /** @description The name of the branch and where its disk comes from. */
     DatabaseBranchCreate: {
       /**
        * @description The branch to fork, by its name; `main` when absent, and an unknown branch answers 404.
@@ -2440,10 +2475,11 @@ export interface components {
        */
       snapshot?: string;
     };
+    /** @description How a client reaches the database; its password is never part of it after the create answer. */
     DatabaseConnection: {
       /**
-       * @description The `si port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.
-       * @example si port forward 6f1c0f0e8a 5432
+       * @description The `si svm port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.
+       * @example si svm port forward 6f1c0f0e8a 5432
        */
       forward: string;
       /**
@@ -2457,6 +2493,7 @@ export interface components {
        */
       wss: string;
     };
+    /** @description The name and optional size of the new database. */
     DatabaseCreate: {
       /**
        * @description The name of the database, unique in its project: `db-<name>` must fit the SVM name rules (`^[a-z][a-z0-9-]{0,31}$`).
@@ -2507,6 +2544,7 @@ export interface components {
         | 15872
         | 16384;
     };
+    /** @description A new database, with its connection and the password that is answered once. */
     DatabaseCreated: {
       /**
        * @description The branches of the new database: `main`.
@@ -2535,8 +2573,9 @@ export interface components {
       /** @description The recovery point objective of a database; dev and preview only. */
       rpo: string;
     };
+    /** @description The connection of a new database or branch, with the password that it answers once. */
     DatabaseCreatedConnection: {
-      /** @description The `si port forward` command that opens a local TCP port to the database. */
+      /** @description The `si svm port forward` command that opens a local TCP port to the database. */
       forward: string;
       /** @description The generated password of the role: 32 random bytes, base64url; it is never part of a later answer. */
       password: string;
@@ -2545,6 +2584,7 @@ export interface components {
       /** @description The WebSocket endpoint of the database through its node. */
       wss: string;
     };
+    /** @description The connection of the branch with its new password and URL, answered once. */
     DatabasePassword: {
       /** @description The connection of a new database or branch, with the password that it answers once. */
       connection: components["schemas"]["DatabaseCreatedConnection"];
@@ -2731,6 +2771,7 @@ export interface components {
       | "wake_queue_full"
       | "wake_timeout"
       | "wrong_host";
+    /** @description The inbox of one SVM. */
     Inbox: {
       /**
        * @description The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.
@@ -2762,6 +2803,7 @@ export interface components {
        */
       webhook_url: string | null;
     };
+    /** @description The inbox of one SVM, with a webhook secret when one was set or rotated. */
     InboxIssued: {
       /**
        * @description The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.
@@ -2819,6 +2861,7 @@ export interface components {
       /** @description The HTTPS URL of the webhook. */
       webhook_url?: string | null;
     };
+    /** @description One MCP connection of the person to a discovered OAuth client. */
     McpConnection: {
       /** @enum {string} */
       access: "read" | "full";
@@ -2849,6 +2892,7 @@ export interface components {
       /** @description The project ids that the connection may name, or `*` for the whole organization. */
       projects: components["schemas"]["ProjectScope"];
     };
+    /** @description Create or change one MCP connection of the person with a discovered client. */
     McpConnectionSave: {
       /** @enum {string} */
       access: "read" | "full";
@@ -2857,6 +2901,7 @@ export interface components {
       /** @description The project ids that the connection may name, or `*` for the whole organization. */
       projects: components["schemas"]["ProjectScope"];
     };
+    /** @description One message with its attachments by index; the bytes come from the attachment route. */
     Message: {
       attachments: components["schemas"]["MessageAttachment"][];
       auth: {
@@ -2891,6 +2936,7 @@ export interface components {
       /** @description The Telegram chat id or the email thread root, or null. */
       thread_id: string | null;
     };
+    /** @description One attachment of a message, without its bytes. */
     MessageAttachment: {
       /**
        * @description The position of the attachment in the message, from 0; the attachment route names it.
@@ -2913,9 +2959,11 @@ export interface components {
        */
       type: string;
     };
+    /** @description The messages of one mailbox, oldest first. */
     MessageList: {
       messages: components["schemas"]["MessageSummary"][];
     };
+    /** @description The answer to one Telegram message. */
     MessageReply: {
       /**
        * @description The reply text: 1 to 4096 characters.
@@ -2923,6 +2971,7 @@ export interface components {
        */
       text: string;
     };
+    /** @description The message to the mailbox of one SVM. */
     MessageSend: {
       /**
        * @description The subject, at most 200 characters.
@@ -2942,6 +2991,7 @@ export interface components {
        */
       id: string;
     };
+    /** @description One message of the mailbox. */
     MessageSummary: {
       /** @description Whether the SVM acknowledged the message; a new message is listed until then. */
       acked: boolean;
@@ -2966,6 +3016,7 @@ export interface components {
       /** @description The subject of the message, or null. */
       subject: string | null;
     };
+    /** @description One open port of an SVM. */
     Port: {
       /**
        * @description `authenticated` accepts members and holders of the link; `public` accepts anyone.
@@ -2985,6 +3036,7 @@ export interface components {
        */
       url: string;
     };
+    /** @description A presigned link of one port and its expiry. */
     PortLink: {
       /**
        * @description The expiry of the link in milliseconds since the Unix epoch.
@@ -3017,6 +3069,7 @@ export interface components {
        */
       ttl_s?: number;
     };
+    /** @description One reusable workload profile of the organization. */
     Profile: {
       /**
        * @description The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.
@@ -3175,6 +3228,7 @@ export interface components {
        */
       updated_ms: number;
     };
+    /** @description The name and optional workload settings of the new profile. */
     ProfileCreate: {
       /**
        * @description The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.
@@ -3307,6 +3361,7 @@ export interface components {
           )[]
         | null;
     };
+    /** @description The fields to change; an omitted block keeps its value, and a given block replaces it whole. */
     ProfileUpdate: {
       /**
        * @description The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.
@@ -3434,6 +3489,7 @@ export interface components {
           )[]
         | null;
     };
+    /** @description One project of the organization. */
     Project: {
       /**
        * @description The creation time in milliseconds since the Unix epoch.
@@ -3451,6 +3507,7 @@ export interface components {
        */
       name: string;
     };
+    /** @description The name of the new project. */
     ProjectCreate: {
       /**
        * @description The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.
@@ -3459,11 +3516,13 @@ export interface components {
       name: string;
     };
     /**
+     * @description The project ids that the connection may name, or `*` for the whole organization.
      * @example [
      *       "proj_6f1c0f0e8a"
      *     ]
      */
     ProjectScope: "*" | string[];
+    /** @description The new name of the project. */
     ProjectUpdate: {
       /**
        * @description The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.
@@ -3471,6 +3530,7 @@ export interface components {
        */
       name: string;
     };
+    /** @description The RFC 9728 metadata of a protected resource. */
     ProtectedResourceMetadata: {
       authorization_servers: string[];
       bearer_methods_supported: string[];
@@ -3487,6 +3547,7 @@ export interface components {
       resource_name: string;
       scopes_supported: string[];
     };
+    /** @description One schedule of an SVM. */
     Schedule: {
       /** @description The command, inbox message or snapshot of one fire. */
       action:
@@ -3654,6 +3715,7 @@ export interface components {
        */
       timezone?: string;
     };
+    /** @description One fire of a schedule. */
     ScheduleRun: {
       /** @description A note of the outcome. */
       detail: string | null;
@@ -3683,6 +3745,7 @@ export interface components {
        */
       status: "started" | "skipped" | "missed" | "failed";
     };
+    /** @description The run is queued and the next tick does not change; `GET …/runs` shows its outcome. */
     ScheduleRunStarted: {
       /**
        * @description The due time of the run in milliseconds since the Unix epoch.
@@ -3762,6 +3825,7 @@ export interface components {
        */
       timezone?: string;
     };
+    /** @description One write-only secret of the organization; answers never include its value. */
     Secret: {
       /**
        * @description The creation time in milliseconds since the Unix epoch.
@@ -3799,6 +3863,7 @@ export interface components {
        */
       version: number;
     };
+    /** @description The name, value and optional description of the new secret. */
     SecretCreate: {
       /**
        * @description An optional note about the secret: trimmed, empty becomes null, at most 200 code points and no control character.
@@ -3821,6 +3886,7 @@ export interface components {
        */
       value: string;
     };
+    /** @description One prepared secret injection: the user picks the secret, and the client submits explicit rules and the preset environment. */
     SecretPreset: {
       /**
        * @description The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.
@@ -3844,6 +3910,7 @@ export interface components {
        */
       service: string;
     };
+    /** @description One prepared rule of a provider preset, without the secret reference. */
     SecretPresetRule: {
       /**
        * @description The exact HTTPS destination hostname of the service.
@@ -3872,6 +3939,7 @@ export interface components {
        */
       value_prefix: string;
     };
+    /** @description The new value of the secret. */
     SecretReplace: {
       /**
        * @description The new value, encrypted and never returned.
@@ -3879,6 +3947,7 @@ export interface components {
        */
       value: string;
     };
+    /** @description The new description of the secret. */
     SecretUpdate: {
       /**
        * @description The new description: trimmed, empty becomes null, at most 200 code points and no control character.
@@ -3886,6 +3955,7 @@ export interface components {
        */
       description: string | null;
     };
+    /** @description One active console session or CLI or agent login of the signed-in person. */
     Session: {
       /** @description When the session was created, in milliseconds since the Unix epoch. */
       created_ms: number;
@@ -3906,6 +3976,7 @@ export interface components {
       last_used_ms: number;
     };
     /**
+     * @description The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes.
      * @example {
      *       "mode": "auto"
      *     }
@@ -3928,6 +3999,7 @@ export interface components {
           /** @constant */
           mode: "off";
         };
+    /** @description The sleep policy: `{"mode":"auto"}`, `{"mode":"timer","after_s":1800}` or `{"mode":"off"}`. */
     SleepSet: {
       /**
        * @description The inactivity of a `timer` in seconds: an integer from 30 to 86400; only `timer` uses it.
@@ -3941,6 +4013,7 @@ export interface components {
        */
       mode: "auto" | "timer" | "off";
     };
+    /** @description One disk-only snapshot. */
     Snapshot: {
       /**
        * @description The creation time in milliseconds since the Unix epoch.
@@ -4021,6 +4094,7 @@ export interface components {
        */
       name: string;
     };
+    /** @description One SSH public key of the organization. */
     SshKey: {
       /**
        * @description Who added the key: the email of a person, or `API key "<name>"` for an organization API key.
@@ -4076,6 +4150,7 @@ export interface components {
        */
       public_key: string;
     };
+    /** @description One SVM of the organization. */
     Svm: {
       /** @enum {string} */
       compute_mode: "shared" | "dedicated";
@@ -4346,6 +4421,7 @@ export interface components {
        */
       state: "running" | "paused" | "stopped" | "unknown";
     };
+    /** @description The optional settings of the new SVM. */
     SvmCreate: {
       /** @enum {string} */
       compute_mode?: "shared" | "dedicated";
@@ -4538,6 +4614,7 @@ export interface components {
        */
       ttl_s?: number;
     };
+    /** @description One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create. */
     SvmCreateExec: {
       /**
        * @description The arguments of the program, in order, as the SVM API's repeated `arg` values.
@@ -4566,6 +4643,7 @@ export interface components {
       /** @description The UTF-8 standard input of the program, at most 64 KiB. */
       stdin?: string;
     };
+    /** @description The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`. */
     SvmCreated: {
       /** @description The command that the create ran, when the request named one. */
       exec?:
@@ -4611,7 +4689,7 @@ export interface components {
        */
       host: string;
       /**
-       * @description The id of the SVM, used as `<svm>` in `si exec` and the other commands.
+       * @description The id of the SVM, used as `<svm>` in `si svm exec` and the other commands.
        * @example 6f1c0f0e8a
        */
       id: string;
@@ -4665,6 +4743,7 @@ export interface components {
        */
       url: string;
     };
+    /** @description One SVM with its inbox, ports and the permissions of its own identity. */
     SvmDetail: {
       /** @enum {string} */
       compute_mode: "shared" | "dedicated";
@@ -4999,6 +5078,7 @@ export interface components {
        */
       url: string;
     };
+    /** @description One page of the SVMs of a project. */
     SvmPage: {
       /**
        * @description Send it as `cursor` to read the next page; it carries the creation time and id of the last SVM of this page.
@@ -5008,7 +5088,9 @@ export interface components {
       /** @description The SVMs of this page, newest first; a project with no SVM gets `[]`. */
       svms: components["schemas"]["Svm"][];
     };
+    /** @description An SVM reference: its id, its name in the project, its label or its host. */
     SvmRef: string;
+    /** @description The settings to change: an omitted field keeps its stored value, a given block replaces the stored block whole, and an empty object answers 400 `invalid_patch`. */
     SvmUpdate: {
       /**
        * @description The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.
@@ -5131,6 +5213,7 @@ export interface components {
         | "full"
         | "minimal";
     };
+    /** @description The machine after the settings change; `applies_at` is present for a toolsets change. */
     SvmUpdated: {
       /**
        * @description Present when the answer carries a toolsets change: the new layers apply at the next boot, and the running machine keeps its own until then.
@@ -5396,6 +5479,7 @@ export interface components {
        */
       bot_token: string;
     };
+    /** @description The connected bot and the pairing code that a user sends to it. */
     TelegramConnected: {
       /**
        * @description The username of the bot.
@@ -5408,6 +5492,7 @@ export interface components {
        */
       pair_code: string;
     };
+    /** @description A new pairing code and its expiry. */
     TelegramPairCode: {
       /**
        * @description When the code expires, in milliseconds since the Unix epoch.
@@ -5420,6 +5505,7 @@ export interface components {
        */
       pair_code: string;
     };
+    /** @description The Telegram bot of an SVM; its token lives in the vault and is never part of an answer. */
     TelegramStatus: {
       /**
        * @description The numeric Telegram user ids whose messages reach the inbox; it is empty until the first pair.
@@ -5452,6 +5538,7 @@ export interface components {
     TelegramUsersSet: {
       allowed_users: string[];
     };
+    /** @description One toolset that a machine may select. */
     Toolset: {
       /**
        * @description What the toolset holds.
@@ -5499,10 +5586,12 @@ export interface components {
         | "agents"
       )[];
     };
+    /** @description The toolsets that a machine may select, in catalog order. */
     ToolsetList: {
       /** @description Every toolset, in catalog order. */
       items: components["schemas"]["Toolset"][];
     };
+    /** @description The usage of the organization and of each SVM between two times. */
     Usage: {
       /**
        * @description The first time of the sum in Unix epoch milliseconds: the start of the hour of `from`.
@@ -5636,6 +5725,7 @@ export interface components {
       /** @description The totals of the seven node usage metrics and of retained object storage. */
       totals: components["schemas"]["UsageTotals"];
     };
+    /** @description The totals of the seven node usage metrics and of retained object storage. */
     UsageTotals: {
       /**
        * @description CPU time of the dedicated compute mode, in millicore-seconds: the base `cpu_millis` times the running seconds, so a 4096 MiB dedicated SVM adds 2000 per second, one core per 4 GiB; a shared SVM adds nothing.
@@ -5678,6 +5768,7 @@ export interface components {
        */
       storage_byte_s: number;
     };
+    /** @description The identity of the request key, the calling SVM or the signed-in person. */
     Whoami:
       | {
           key: {

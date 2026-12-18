@@ -605,8 +605,8 @@ class DatabaseConnection(BaseModel):
     forward: Annotated[
         str,
         Field(
-            description="The `si port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.",
-            examples=["si port forward 6f1c0f0e8a 5432"],
+            description="The `si svm port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.",
+            examples=["si svm port forward 6f1c0f0e8a 5432"],
         ),
     ]
     user: Annotated[str, Field(description="The Postgres role of the database, in every branch.", examples=["user"])]
@@ -680,7 +680,7 @@ class DatabaseCreate(BaseModel):
 
 class DatabaseCreatedConnection(BaseModel):
     forward: Annotated[
-        str, Field(description="The `si port forward` command that opens a local TCP port to the database.")
+        str, Field(description="The `si svm port forward` command that opens a local TCP port to the database.")
     ]
     password: Annotated[
         str,
@@ -1253,7 +1253,13 @@ class ProjectScopeItem(RootModel[str]):
 
 
 class ProjectScope(RootModel[Literal["*"] | list[ProjectScopeItem]]):
-    root: Annotated[Literal["*"] | list[ProjectScopeItem], Field(examples=[["proj_6f1c0f0e8a"]])]
+    root: Annotated[
+        Literal["*"] | list[ProjectScopeItem],
+        Field(
+            description="The project ids that the connection may name, or `*` for the whole organization.",
+            examples=[["proj_6f1c0f0e8a"]],
+        ),
+    ]
 
 
 class ProjectUpdate(BaseModel):
@@ -1670,7 +1676,13 @@ class Sleep3(BaseModel):
 
 
 class Sleep(RootModel[Sleep1 | Sleep2 | Sleep3]):
-    root: Annotated[Sleep1 | Sleep2 | Sleep3, Field(examples=[{"mode": "auto"}])]
+    root: Annotated[
+        Sleep1 | Sleep2 | Sleep3,
+        Field(
+            description="The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes.",
+            examples=[{"mode": "auto"}],
+        ),
+    ]
 
 
 class Mode(StrEnum):
@@ -2298,7 +2310,7 @@ class SvmCreated(BaseModel):
     id: Annotated[
         str,
         Field(
-            description="The id of the SVM, used as `<svm>` in `si exec` and the other commands.",
+            description="The id of the SVM, used as `<svm>` in `si svm exec` and the other commands.",
             examples=["6f1c0f0e8a"],
         ),
     ]
@@ -2448,7 +2460,10 @@ class SvmPage(BaseModel):
 
 
 class SvmRef(RootModel[str]):
-    root: Annotated[str, Field(min_length=1)]
+    root: Annotated[
+        str,
+        Field(description="An SVM reference: its id, its name in the project, its label or its host.", min_length=1),
+    ]
 
 
 class Egress6(BaseModel):
@@ -3132,7 +3147,10 @@ class Whoami3(BaseModel):
 
 
 class Whoami(RootModel[Whoami1 | Whoami2 | Whoami3]):
-    root: Whoami1 | Whoami2 | Whoami3
+    root: Annotated[
+        Whoami1 | Whoami2 | Whoami3,
+        Field(description="The identity of the request key, the calling SVM or the signed-in person."),
+    ]
 
 
 class CommandExec(BaseModel):

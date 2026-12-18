@@ -2,6 +2,7 @@
   "components": {
     "schemas": {
       "AccessRule": {
+        "description": "One access rule: callers whose user labels match `from` hold `permissions` on targets whose labels match `to`.",
         "properties": {
           "from": {
             "description": "A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.",
@@ -95,6 +96,7 @@
         "type": "object"
       },
       "AccessRules": {
+        "description": "The access rules of the project.",
         "properties": {
           "rules": {
             "description": "The rules of the project, at most 64; a project without rules answers `[]` and its SVMs reach only their own mailboxes.",
@@ -111,6 +113,7 @@
         "type": "object"
       },
       "AccessRulesSet": {
+        "description": "The whole list of access rules that replaces the stored one.",
         "properties": {
           "rules": {
             "description": "The rules that replace the stored list whole, at most 64.",
@@ -127,6 +130,7 @@
         "type": "object"
       },
       "AgentSession": {
+        "description": "One agent session of an SVM.",
         "properties": {
           "agent": {
             "description": "The name of the coding agent.",
@@ -279,6 +283,7 @@
         "type": "object"
       },
       "AgentSessionList": {
+        "description": "The agent sessions that the credential reads.",
         "properties": {
           "sessions": {
             "description": "The sessions of the organization, newest change first, at most 200.",
@@ -295,6 +300,7 @@
         "type": "object"
       },
       "AuditActor": {
+        "description": "One actor of the audit log, with its kind and display name.",
         "properties": {
           "actor": {
             "description": "The actor string of the audit rows: `user:<id>`, `key:<id>`, `svm:<id>`, `node:<name>`, `operator` or `system`.",
@@ -332,6 +338,7 @@
         "type": "object"
       },
       "AuditActors": {
+        "description": "The actors of the audit log of the organization.",
         "properties": {
           "actors": {
             "description": "Every actor of the organization’s audit rows, sorted by kind and then by name, at most 200.",
@@ -348,6 +355,7 @@
         "type": "object"
       },
       "AuditEntry": {
+        "description": "One mutation of the organization: who changed what, when and from where.",
         "properties": {
           "action": {
             "description": "What changed, as `<resource>.<verb>`.",
@@ -459,6 +467,7 @@
         "type": "object"
       },
       "AuditPage": {
+        "description": "One page of the audit log of the organization.",
         "properties": {
           "entries": {
             "description": "The audit rows of the organization, newest first; a row older than 90 days is deleted by the daily sweep.",
@@ -487,6 +496,7 @@
       },
       "CommandExec": {
         "additionalProperties": false,
+        "description": "Run one shell script in 1 to 100 SVMs, each with its own result.",
         "properties": {
           "cwd": {
             "description": "The absolute working directory of the script; the home directory when omitted.",
@@ -561,6 +571,7 @@
         "type": "object"
       },
       "CommandExecResult": {
+        "description": "The result of one SVM of `POST /exec`.",
         "properties": {
           "exit_code": {
             "description": "The exit code of the script; 124 when it hit its time limit.",
@@ -624,6 +635,7 @@
         "type": "object"
       },
       "CommandExecResults": {
+        "description": "The results of `POST /exec`, one per SVM.",
         "properties": {
           "results": {
             "description": "One entry per SVM, in the order of the request.",
@@ -648,6 +660,7 @@
         "type": "object"
       },
       "CommandFailure": {
+        "description": "One SVM of a request that failed; the other SVMs still ran.",
         "properties": {
           "error": {
             "description": "The catalog code of the failure.",
@@ -691,6 +704,7 @@
       },
       "CommandReadFile": {
         "additionalProperties": false,
+        "description": "Read one file of an SVM from its start, at most 512 KiB.",
         "properties": {
           "path": {
             "description": "The absolute path of the file in the SVM.",
@@ -719,6 +733,7 @@
         "type": "object"
       },
       "CommandReadFileResult": {
+        "description": "The start of one file of an SVM.",
         "properties": {
           "content": {
             "description": "The file content: UTF-8 text, or base64 when the bytes are not valid UTF-8.",
@@ -779,6 +794,7 @@
         "type": "object"
       },
       "CommandStartJobResult": {
+        "description": "The job started in one SVM.",
         "properties": {
           "id": {
             "description": "The id of the SVM.",
@@ -811,6 +827,7 @@
       },
       "CommandStartJobs": {
         "additionalProperties": false,
+        "description": "Start one shell script as a background job in 1 to 100 SVMs; the job outlives the request.",
         "properties": {
           "cwd": {
             "description": "The absolute working directory of the script; the home directory when omitted.",
@@ -876,6 +893,7 @@
         "type": "object"
       },
       "CommandStartJobsResults": {
+        "description": "The job numbers of `POST /jobs`, one per SVM.",
         "properties": {
           "results": {
             "description": "One entry per SVM, in the order of the request.",
@@ -900,6 +918,7 @@
         "type": "object"
       },
       "CommandStopJobResult": {
+        "description": "One job stopped.",
         "properties": {
           "id": {
             "description": "The id of the SVM.",
@@ -938,6 +957,7 @@
       },
       "CommandStopJobs": {
         "additionalProperties": false,
+        "description": "Stop 1 to 100 jobs and every process they started.",
         "properties": {
           "jobs": {
             "description": "The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.",
@@ -993,6 +1013,7 @@
         "type": "object"
       },
       "CommandStopJobsResults": {
+        "description": "The stops of `POST /jobs/stop`, one per job.",
         "properties": {
           "results": {
             "description": "One entry per job, in the order of the request.",
@@ -1017,6 +1038,7 @@
         "type": "object"
       },
       "CommandWaitJobResult": {
+        "description": "The state and end of the log of one job.",
         "properties": {
           "exit_code": {
             "description": "The exit code when the job ended, or `null` while it runs.",
@@ -1085,6 +1107,7 @@
       },
       "CommandWaitJobs": {
         "additionalProperties": false,
+        "description": "Wait for 1 to 100 jobs until every job ended or the timeout passed.",
         "properties": {
           "jobs": {
             "description": "The jobs to wait for or stop, 1 to 100 entries; the results keep the order of this list.",
@@ -1149,6 +1172,7 @@
         "type": "object"
       },
       "CommandWaitJobsResults": {
+        "description": "The states of `POST /jobs/wait`, one per job.",
         "properties": {
           "results": {
             "description": "One entry per job, in the order of the request.",
@@ -1173,6 +1197,7 @@
         "type": "object"
       },
       "CommandWriteFileResult": {
+        "description": "The file written in one SVM.",
         "properties": {
           "id": {
             "description": "The id of the SVM.",
@@ -1213,6 +1238,7 @@
       },
       "CommandWriteFiles": {
         "additionalProperties": false,
+        "description": "Write one file to 1 to 100 SVMs, replacing an existing file atomically.",
         "properties": {
           "content": {
             "description": "The bytes of the file as text, at most 1 MiB as sent; with `base64` the string is decoded first.",
@@ -1265,6 +1291,7 @@
         "type": "object"
       },
       "CommandWriteFilesResults": {
+        "description": "The writes of `POST /files/write`, one per SVM.",
         "properties": {
           "results": {
             "description": "One entry per SVM, in the order of the request.",
@@ -1289,6 +1316,7 @@
         "type": "object"
       },
       "Connection": {
+        "description": "One connection of the organization, which holds no token.",
         "properties": {
           "account": {
             "description": "The account at the provider, for display.",
@@ -1340,6 +1368,7 @@
         "type": "object"
       },
       "ConnectionAuthorization": {
+        "description": "The authorize URL of the provider; the connection exists only after its callback.",
         "properties": {
           "authorize_url": {
             "description": "The URL to send the person to; its signed `state` names the organization, the provider, a ten-minute expiry and a single-use nonce.",
@@ -1363,6 +1392,7 @@
         "type": "object"
       },
       "ConnectionCreate": {
+        "description": "The provider to connect.",
         "properties": {
           "provider": {
             "description": "The provider id of the registry, such as `github`; a provider whose kind is not enabled answers 400 `provider_unavailable`.",
@@ -1378,6 +1408,7 @@
         "type": "object"
       },
       "ConnectionDetail": {
+        "description": "One connection with the rules that attach it to an SVM: the preset expansion of its provider.",
         "properties": {
           "account": {
             "description": "The account at the provider, for display.",
@@ -1516,6 +1547,7 @@
         "type": "object"
       },
       "Database": {
+        "description": "One Postgres database of the project and its branches.",
         "properties": {
           "branches": {
             "description": "The branches of the database, `main` first; each is a machine of its own.",
@@ -1574,6 +1606,7 @@
         "type": "object"
       },
       "DatabaseBackupCreate": {
+        "description": "The schedule of the automatic backups of the main branch.",
         "properties": {
           "cron": {
             "description": "A five-field cron whose next two fires are at least the plan minimum apart.",
@@ -1597,6 +1630,7 @@
         "type": "object"
       },
       "DatabaseBranch": {
+        "description": "A new branch of a database, with its own connection and the copied password that is answered once.",
         "properties": {
           "branches": {
             "description": "Every branch of the database, `main` first.",
@@ -1654,6 +1688,7 @@
         "type": "object"
       },
       "DatabaseBranchCreate": {
+        "description": "The name of the branch and where its disk comes from.",
         "properties": {
           "from": {
             "description": "The branch to fork, by its name; `main` when absent, and an unknown branch answers 404.",
@@ -1683,11 +1718,12 @@
         "type": "object"
       },
       "DatabaseConnection": {
+        "description": "How a client reaches the database; its password is never part of it after the create answer.",
         "properties": {
           "forward": {
-            "description": "The `si port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.",
+            "description": "The `si svm port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.",
             "examples": [
-              "si port forward 6f1c0f0e8a 5432"
+              "si svm port forward 6f1c0f0e8a 5432"
             ],
             "type": "string"
           },
@@ -1714,6 +1750,7 @@
         "type": "object"
       },
       "DatabaseCreate": {
+        "description": "The name and optional size of the new database.",
         "properties": {
           "name": {
             "description": "The name of the database, unique in its project: `db-<name>` must fit the SVM name rules (`^[a-z][a-z0-9-]{0,31}$`).",
@@ -1777,6 +1814,7 @@
         "type": "object"
       },
       "DatabaseCreated": {
+        "description": "A new database, with its connection and the password that is answered once.",
         "properties": {
           "branches": {
             "description": "The branches of the new database: `main`.",
@@ -1831,9 +1869,10 @@
         "type": "object"
       },
       "DatabaseCreatedConnection": {
+        "description": "The connection of a new database or branch, with the password that it answers once.",
         "properties": {
           "forward": {
-            "description": "The `si port forward` command that opens a local TCP port to the database.",
+            "description": "The `si svm port forward` command that opens a local TCP port to the database.",
             "type": "string"
           },
           "password": {
@@ -1858,6 +1897,7 @@
         "type": "object"
       },
       "DatabasePassword": {
+        "description": "The connection of the branch with its new password and URL, answered once.",
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/DatabaseCreatedConnection",
@@ -2075,6 +2115,7 @@
         "type": "string"
       },
       "Inbox": {
+        "description": "The inbox of one SVM.",
         "properties": {
           "address": {
             "description": "The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
@@ -2142,6 +2183,7 @@
         "type": "object"
       },
       "InboxIssued": {
+        "description": "The inbox of one SVM, with a webhook secret when one was set or rotated.",
         "properties": {
           "address": {
             "description": "The email address of the inbox: `<name>-<tail>@<SVM domain>`, the SVM's host label; a `+tag` before the @ is accepted and stored with the message.",
@@ -2264,6 +2306,7 @@
         "type": "object"
       },
       "McpConnection": {
+        "description": "One MCP connection of the person to a discovered OAuth client.",
         "properties": {
           "access": {
             "enum": [
@@ -2330,6 +2373,7 @@
       },
       "McpConnectionSave": {
         "additionalProperties": false,
+        "description": "Create or change one MCP connection of the person with a discovered client.",
         "properties": {
           "access": {
             "enum": [
@@ -2356,6 +2400,7 @@
         "type": "object"
       },
       "Message": {
+        "description": "One message with its attachments by index; the bytes come from the attachment route.",
         "properties": {
           "attachments": {
             "items": {
@@ -2492,6 +2537,7 @@
         "type": "object"
       },
       "MessageAttachment": {
+        "description": "One attachment of a message, without its bytes.",
         "properties": {
           "index": {
             "description": "The position of the attachment in the message, from 0; the attachment route names it.",
@@ -2531,6 +2577,7 @@
         "type": "object"
       },
       "MessageList": {
+        "description": "The messages of one mailbox, oldest first.",
         "properties": {
           "messages": {
             "items": {
@@ -2546,6 +2593,7 @@
         "type": "object"
       },
       "MessageReply": {
+        "description": "The answer to one Telegram message.",
         "properties": {
           "text": {
             "description": "The reply text: 1 to 4096 characters.",
@@ -2563,6 +2611,7 @@
         "type": "object"
       },
       "MessageSend": {
+        "description": "The message to the mailbox of one SVM.",
         "properties": {
           "subject": {
             "description": "The subject, at most 200 characters.",
@@ -2603,6 +2652,7 @@
         "type": "object"
       },
       "MessageSummary": {
+        "description": "One message of the mailbox.",
         "properties": {
           "acked": {
             "description": "Whether the SVM acknowledged the message; a new message is listed until then.",
@@ -2667,6 +2717,7 @@
         "type": "object"
       },
       "Port": {
+        "description": "One open port of an SVM.",
         "properties": {
           "access": {
             "description": "`authenticated` accepts members and holders of the link; `public` accepts anyone.",
@@ -2703,6 +2754,7 @@
         "type": "object"
       },
       "PortLink": {
+        "description": "A presigned link of one port and its expiry.",
         "properties": {
           "expires_at": {
             "description": "The expiry of the link in milliseconds since the Unix epoch.",
@@ -2768,6 +2820,7 @@
         "type": "object"
       },
       "Profile": {
+        "description": "One reusable workload profile of the organization.",
         "properties": {
           "concurrency": {
             "description": "The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
@@ -3072,6 +3125,7 @@
         "type": "object"
       },
       "ProfileCreate": {
+        "description": "The name and optional workload settings of the new profile.",
         "properties": {
           "concurrency": {
             "description": "The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
@@ -3316,6 +3370,7 @@
         "type": "object"
       },
       "ProfileUpdate": {
+        "description": "The fields to change; an omitted block keeps its value, and a given block replaces it whole.",
         "properties": {
           "concurrency": {
             "description": "The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
@@ -3551,6 +3606,7 @@
         "type": "object"
       },
       "Project": {
+        "description": "One project of the organization.",
         "properties": {
           "created_ms": {
             "description": "The creation time in milliseconds since the Unix epoch.",
@@ -3582,6 +3638,7 @@
         "type": "object"
       },
       "ProjectCreate": {
+        "description": "The name of the new project.",
         "properties": {
           "name": {
             "description": "The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.",
@@ -3610,6 +3667,7 @@
             "type": "array"
           }
         ],
+        "description": "The project ids that the connection may name, or `*` for the whole organization.",
         "examples": [
           [
             "proj_6f1c0f0e8a"
@@ -3617,6 +3675,7 @@
         ]
       },
       "ProjectUpdate": {
+        "description": "The new name of the project.",
         "properties": {
           "name": {
             "description": "The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.",
@@ -3632,6 +3691,7 @@
         "type": "object"
       },
       "ProtectedResourceMetadata": {
+        "description": "The RFC 9728 metadata of a protected resource.",
         "properties": {
           "authorization_servers": {
             "items": {
@@ -3686,6 +3746,7 @@
         "type": "object"
       },
       "Schedule": {
+        "description": "One schedule of an SVM.",
         "properties": {
           "action": {
             "anyOf": [
@@ -3978,6 +4039,7 @@
         "type": "object"
       },
       "ScheduleRun": {
+        "description": "One fire of a schedule.",
         "properties": {
           "detail": {
             "description": "A note of the outcome.",
@@ -4042,6 +4104,7 @@
         "type": "object"
       },
       "ScheduleRunStarted": {
+        "description": "The run is queued and the next tick does not change; `GET …/runs` shows its outcome.",
         "properties": {
           "due_ms": {
             "description": "The due time of the run in milliseconds since the Unix epoch.",
@@ -4173,6 +4236,7 @@
         "type": "object"
       },
       "Secret": {
+        "description": "One write-only secret of the organization; answers never include its value.",
         "properties": {
           "created_ms": {
             "description": "The creation time in milliseconds since the Unix epoch.",
@@ -4239,6 +4303,7 @@
         "type": "object"
       },
       "SecretCreate": {
+        "description": "The name, value and optional description of the new secret.",
         "properties": {
           "description": {
             "description": "An optional note about the secret: trimmed, empty becomes null, at most 200 code points and no control character.",
@@ -4279,6 +4344,7 @@
         "type": "object"
       },
       "SecretPreset": {
+        "description": "One prepared secret injection: the user picks the secret, and the client submits explicit rules and the preset environment.",
         "properties": {
           "env": {
             "description": "The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
@@ -4329,6 +4395,7 @@
         "type": "object"
       },
       "SecretPresetRule": {
+        "description": "One prepared rule of a provider preset, without the secret reference.",
         "properties": {
           "domain": {
             "description": "The exact HTTPS destination hostname of the service.",
@@ -4378,6 +4445,7 @@
         "type": "object"
       },
       "SecretReplace": {
+        "description": "The new value of the secret.",
         "properties": {
           "value": {
             "description": "The new value, encrypted and never returned.",
@@ -4393,6 +4461,7 @@
         "type": "object"
       },
       "SecretUpdate": {
+        "description": "The new description of the secret.",
         "properties": {
           "description": {
             "description": "The new description: trimmed, empty becomes null, at most 200 code points and no control character.",
@@ -4411,6 +4480,7 @@
         "type": "object"
       },
       "Session": {
+        "description": "One active console session or CLI or agent login of the signed-in person.",
         "properties": {
           "created_ms": {
             "description": "When the session was created, in milliseconds since the Unix epoch.",
@@ -4512,6 +4582,7 @@
             "type": "object"
           }
         ],
+        "description": "The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes.",
         "examples": [
           {
             "mode": "auto"
@@ -4519,6 +4590,7 @@
         ]
       },
       "SleepSet": {
+        "description": "The sleep policy: `{\"mode\":\"auto\"}`, `{\"mode\":\"timer\",\"after_s\":1800}` or `{\"mode\":\"off\"}`.",
         "properties": {
           "after_s": {
             "description": "The inactivity of a `timer` in seconds: an integer from 30 to 86400; only `timer` uses it.",
@@ -4546,6 +4618,7 @@
         "type": "object"
       },
       "Snapshot": {
+        "description": "One disk-only snapshot.",
         "properties": {
           "created_ms": {
             "description": "The creation time in milliseconds since the Unix epoch.",
@@ -4703,6 +4776,7 @@
         "type": "object"
       },
       "SshKey": {
+        "description": "One SSH public key of the organization.",
         "properties": {
           "added_by": {
             "description": "Who added the key: the email of a person, or `API key \"<name>\"` for an organization API key.",
@@ -4797,6 +4871,7 @@
         "type": "object"
       },
       "Svm": {
+        "description": "One SVM of the organization.",
         "properties": {
           "compute_mode": {
             "enum": [
@@ -5294,6 +5369,7 @@
       },
       "SvmCreate": {
         "additionalProperties": false,
+        "description": "The optional settings of the new SVM.",
         "properties": {
           "compute_mode": {
             "enum": [
@@ -5657,6 +5733,7 @@
       },
       "SvmCreateExec": {
         "additionalProperties": false,
+        "description": "One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create.",
         "properties": {
           "args": {
             "description": "The arguments of the program, in order, as the SVM API's repeated `arg` values.",
@@ -5710,6 +5787,7 @@
         "type": "object"
       },
       "SvmCreated": {
+        "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`.",
         "properties": {
           "exec": {
             "anyOf": [
@@ -5793,7 +5871,7 @@
             "type": "string"
           },
           "id": {
-            "description": "The id of the SVM, used as `<svm>` in `si exec` and the other commands.",
+            "description": "The id of the SVM, used as `<svm>` in `si svm exec` and the other commands.",
             "examples": [
               "6f1c0f0e8a"
             ],
@@ -5891,6 +5969,7 @@
         "type": "object"
       },
       "SvmDetail": {
+        "description": "One SVM with its inbox, ports and the permissions of its own identity.",
         "properties": {
           "compute_mode": {
             "enum": [
@@ -6504,6 +6583,7 @@
         "type": "object"
       },
       "SvmPage": {
+        "description": "One page of the SVMs of a project.",
         "properties": {
           "next_cursor": {
             "description": "Send it as `cursor` to read the next page; it carries the creation time and id of the last SVM of this page.",
@@ -6531,10 +6611,12 @@
         "type": "object"
       },
       "SvmRef": {
+        "description": "An SVM reference: its id, its name in the project, its label or its host.",
         "minLength": 1,
         "type": "string"
       },
       "SvmUpdate": {
+        "description": "The settings to change: an omitted field keeps its stored value, a given block replaces the stored block whole, and an empty object answers 400 `invalid_patch`.",
         "properties": {
           "concurrency": {
             "description": "The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
@@ -6765,6 +6847,7 @@
         "type": "object"
       },
       "SvmUpdated": {
+        "description": "The machine after the settings change; `applies_at` is present for a toolsets change.",
         "properties": {
           "applies_at": {
             "description": "Present when the answer carries a toolsets change: the new layers apply at the next boot, and the running machine keeps its own until then.",
@@ -7249,6 +7332,7 @@
         "type": "object"
       },
       "TelegramConnected": {
+        "description": "The connected bot and the pairing code that a user sends to it.",
         "properties": {
           "bot_username": {
             "description": "The username of the bot.",
@@ -7272,6 +7356,7 @@
         "type": "object"
       },
       "TelegramPairCode": {
+        "description": "A new pairing code and its expiry.",
         "properties": {
           "expires_ms": {
             "description": "When the code expires, in milliseconds since the Unix epoch.",
@@ -7295,6 +7380,7 @@
         "type": "object"
       },
       "TelegramStatus": {
+        "description": "The Telegram bot of an SVM; its token lives in the vault and is never part of an answer.",
         "properties": {
           "allowed_users": {
             "description": "The numeric Telegram user ids whose messages reach the inbox; it is empty until the first pair.",
@@ -7378,6 +7464,7 @@
         "type": "object"
       },
       "Toolset": {
+        "description": "One toolset that a machine may select.",
         "properties": {
           "description": {
             "description": "What the toolset holds.",
@@ -7458,6 +7545,7 @@
         "type": "object"
       },
       "ToolsetList": {
+        "description": "The toolsets that a machine may select, in catalog order.",
         "properties": {
           "items": {
             "description": "Every toolset, in catalog order.",
@@ -7474,6 +7562,7 @@
         "type": "object"
       },
       "Usage": {
+        "description": "The usage of the organization and of each SVM between two times.",
         "properties": {
           "from_ms": {
             "description": "The first time of the sum in Unix epoch milliseconds: the start of the hour of `from`.",
@@ -7709,6 +7798,7 @@
         "type": "object"
       },
       "UsageTotals": {
+        "description": "The totals of the seven node usage metrics and of retained object storage.",
         "properties": {
           "dedicated_cpu_milli_s": {
             "description": "CPU time of the dedicated compute mode, in millicore-seconds: the base `cpu_millis` times the running seconds, so a 4096 MiB dedicated SVM adds 2000 per second, one core per 4 GiB; a shared SVM adds nothing.",
@@ -7973,7 +8063,8 @@
             ],
             "type": "object"
           }
-        ]
+        ],
+        "description": "The identity of the request key, the calling SVM or the signed-in person."
       }
     },
     "securitySchemes": {
@@ -12090,7 +12181,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si create --inject openai:openai-key"
+            "source": "si svm create --inject openai:openai-key"
           },
           {
             "label": "curl",
@@ -12938,7 +13029,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si snapshot ls --project staging"
+            "source": "si svm snapshot ls --project staging"
           },
           {
             "label": "curl",
@@ -13062,7 +13153,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si snapshot rm before-upgrade"
+            "source": "si svm snapshot rm before-upgrade"
           },
           {
             "label": "curl",
@@ -13645,7 +13736,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si --json ls --project staging"
+            "source": "si --json svm ls --project staging"
           },
           {
             "label": "curl",
@@ -13806,7 +13897,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si create --name build-1 --profile dev --env DEBUG=1"
+            "source": "si svm create --name build-1 --profile dev --env DEBUG=1"
           },
           {
             "label": "curl",
@@ -14480,7 +14571,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si rm"
+            "source": "si svm rm"
           },
           {
             "label": "curl",
@@ -16691,7 +16782,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si port ls"
+            "source": "si svm port ls"
           },
           {
             "label": "curl",
@@ -16817,7 +16908,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si port close 3000"
+            "source": "si svm port close 3000"
           },
           {
             "label": "curl",
@@ -16972,7 +17063,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si port open 3000 --auth"
+            "source": "si svm port open 3000 --auth"
           },
           {
             "label": "curl",
@@ -17109,7 +17200,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si port rotate 3000"
+            "source": "si svm port rotate 3000"
           },
           {
             "label": "curl",
@@ -17266,7 +17357,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si port url 3000 --ttl 7d"
+            "source": "si svm port url 3000 --ttl 7d"
           },
           {
             "label": "curl",
@@ -18423,7 +18514,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si snapshot create --name before-upgrade"
+            "source": "si svm snapshot create --name before-upgrade"
           },
           {
             "label": "curl",
@@ -18986,7 +19077,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si toolsets"
+            "source": "si svm toolsets"
           },
           {
             "label": "curl",
