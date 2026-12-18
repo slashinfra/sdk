@@ -368,7 +368,7 @@ class RuntimeFixture(unittest.TestCase):
         for name in ['SI_PROJECT', 'SSH_CONNECTION', 'SSH_TTY', 'SI_TELEMETRY_URL', 'SI_FEEDBACK_SURVEY_ID', 'DO_NOT_TRACK', 'CI', 'SI_TIMING', 'SI_DIAG']:
             self.environment.pop(name, None)
 
-    def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None):
+    def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None, stderr_pty=False):
         if piped:
             process = run([BINARY, *args], input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.environment, timeout=4, cwd=cwd)
         else:
@@ -377,9 +377,16 @@ class RuntimeFixture(unittest.TestCase):
             attributes = termios.tcgetattr(slave)
             attributes[1] &= ~termios.OPOST
             termios.tcsetattr(slave, termios.TCSANOW, attributes)
+            stderr_master = stderr_slave = None
+            if stderr_pty:
+                stderr_master, stderr_slave = pty.openpty()
+                stderr_attributes = termios.tcgetattr(stderr_slave)
+                stderr_attributes[1] &= ~termios.OPOST
+                termios.tcsetattr(stderr_slave, termios.TCSANOW, stderr_attributes)
             process = spawn([BINARY, *args], stdin=subprocess.PIPE if input else subprocess.DEVNULL,
-                            stdout=slave, stderr=subprocess.PIPE, env=self.environment, cwd=cwd)
+                            stdout=slave, stderr=stderr_slave if stderr_pty else subprocess.PIPE, env=self.environment, cwd=cwd)
             output = []
+            error_output = []
             def drain():
                 while True:
                     try: chunk = os.read(master, 65536)
@@ -388,14 +395,24 @@ class RuntimeFixture(unittest.TestCase):
                     output.append(chunk)
             reader = threading.Thread(target=drain)
             reader.start()
+            if stderr_pty:
+                def drain_stderr():
+                    while True:
+                        try: chunk = os.read(stderr_master, 65536)
+                        except OSError: break
+                        if not chunk: break
+                        error_output.append(chunk)
+                stderr_reader = threading.Thread(target=drain_stderr)
+                stderr_reader.start()
             def feed():
                 try: process.stdin.write(input)
                 except OSError: pass
                 finally: process.stdin.close()
             writer = threading.Thread(target=feed) if input else None
             if writer: writer.start()
-            stderr = process.stderr.read()
-            process.stderr.close()
+            if not stderr_pty:
+                stderr = process.stderr.read()
+                process.stderr.close()
             try:
                 returncode = process.wait(timeout=4)
             except subprocess.TimeoutExpired:
@@ -404,7 +421,13 @@ class RuntimeFixture(unittest.TestCase):
                 raise
             finally:
                 os.close(slave)
+                if stderr_pty:
+                    os.close(stderr_slave)
             reader.join(timeout=4)
+            if stderr_pty:
+                stderr_reader.join(timeout=4)
+                os.close(stderr_master)
+                stderr = b''.join(error_output)
             if writer: writer.join(timeout=4)
             os.close(master)
             process = subprocess.CompletedProcess([BINARY, *args], returncode, b''.join(output), stderr)

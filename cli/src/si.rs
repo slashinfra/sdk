@@ -227,7 +227,8 @@ fn run() -> u8 {
     let notice = sends_telemetry(&command)
         && telemetry
             .as_ref()
-            .is_some_and(|state| state.enabled && state.notice);
+            .is_some_and(|state| state.enabled && state.notice)
+        && io::stderr().is_terminal();
     if notice {
         // The notice is best effort: failing to record it must not change what the command prints or returns.
         if telemetry::show_notice().is_err() {}
