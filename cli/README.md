@@ -12,6 +12,8 @@ curl -fsSL https://slashinfra.com/install | sh
 The installer downloads `si` from [GitHub Releases](https://github.com/slashinfra/sdk/releases), puts it at `$HOME/.local/bin/si`, adds that directory to `PATH` and turns on shell completion. Linux with glibc and
 macOS, on x86-64 and ARM64.
 
+Until 1.0.0 a minor release may contain breaking changes: see [the beta note](../README.md) and run `si update --check` before you update.
+
 ## Make targets
 
 From the repository root: `make setup PKG=cli` (installs `cargo-deny` 0.22.3 when it is missing), `make check PKG=cli` (fmt, clippy with the pedantic group and `-D warnings`, `cargo deny check`),
