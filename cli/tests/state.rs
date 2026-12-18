@@ -126,10 +126,10 @@ fn a_login_token_of_origin_a_is_never_sent_to_origin_b() -> Result<()> {
         &[("SI_TEST_SVM_IDENTITY_PATH", "/nonexistent/si-identity")],
     )?;
     assert_eq!(output.status.code(), Some(3));
-    assert_eq!(
-        parse_json(&output.stderr)["error"],
-        "not logged in; run si login"
-    );
+    let refusal = parse_json(&output.stderr);
+    assert_eq!(refusal["error"], "Not logged in.");
+    assert_eq!(refusal["code"], "unauthorized");
+    assert_eq!(refusal["next"], "si login");
     assert!(origin_a.requests().is_empty());
     assert!(origin_b.requests().is_empty());
     origin_a.assert_clean();
@@ -278,7 +278,7 @@ fn a_revoked_login_retries_once_and_reports_the_expired_login() -> Result<()> {
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(
         String::from_utf8(output.stderr)?,
-        "error: not logged in: the login expired; run si login (cli_error)\n  fix: retry; if it repeats, run si feedback \"not logged in: the login expired; run si login\"\n  docs: https://slashinfra.com/docs/reference/errors#cli_error\n"
+        "error: The login expired. (unauthorized)\n  fix: run si login, or set SI_API_KEY\n  next: si login\n  docs: https://slashinfra.com/docs/reference/errors#unauthorized\n"
     );
     let requests = server.requests();
     assert_eq!(
@@ -632,9 +632,9 @@ fn old_config_fields_and_missing_api_url_credentials_are_ignored() -> Result<()>
         &[("SI_TEST_SVM_IDENTITY_PATH", "/nonexistent/si-identity")],
     )?;
     assert_eq!(old.status.code(), Some(3));
-    assert_eq!(
-        parse_json(&old.stderr)["error"],
-        "not logged in; run si login"
-    );
+    let refusal = parse_json(&old.stderr);
+    assert_eq!(refusal["error"], "Not logged in.");
+    assert_eq!(refusal["code"], "unauthorized");
+    assert_eq!(refusal["next"], "si login");
     Ok(())
 }

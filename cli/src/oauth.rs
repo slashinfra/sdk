@@ -698,7 +698,7 @@ impl Source {
                 api_base,
             }));
         }
-        Err("not logged in; run si login".into())
+        Err(not_logged_in("Not logged in."))
     }
 
     fn api_base(&self) -> &str {
@@ -1127,17 +1127,17 @@ impl LoginSource {
             return Ok(token);
         }
         let Some(credentials) = read_credentials()? else {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         };
         if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         }
         let Some(refresh_token) = credentials.refresh_token.clone() else {
             return Err(
                 if credentials.email.is_some() || credentials.pending.is_none() {
                     expired_login_error()
                 } else {
-                    "not logged in; run si login".into()
+                    not_logged_in("Not logged in.")
                 },
             );
         };
@@ -1179,7 +1179,7 @@ impl LoginSource {
             Ok(true)
         })?;
         if !kept {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         }
         let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
         store_token(&self.api_base, credential, &TokenSlot::Api, token.clone())?;
@@ -1189,10 +1189,10 @@ impl LoginSource {
     fn host_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
         let api = self.api_token(client, credential)?;
         let Some(credentials) = read_credentials()? else {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         };
         if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         }
         let token_endpoint = credentials
             .token_endpoint
@@ -1231,10 +1231,10 @@ impl LoginSource {
     fn machines_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
         let api = self.api_token(client, credential)?;
         let Some(credentials) = read_credentials()? else {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         };
         if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
-            return Err("not logged in; run si login".into());
+            return Err(not_logged_in("Not logged in."));
         }
         let token_endpoint = credentials
             .token_endpoint
@@ -1344,7 +1344,7 @@ pub(super) fn grant_token(
             let credential = login.credential();
             let api = login.api_token(client, &credential)?;
             let Some(credentials) = read_credentials()? else {
-                return Err("not logged in; run si login".into());
+                return Err(not_logged_in("Not logged in."));
             };
             let token_endpoint = credentials
                 .token_endpoint
@@ -1526,7 +1526,18 @@ pub(super) fn fetch_login_machines_token(
 }
 
 pub(super) fn expired_login_error() -> Box<dyn std::error::Error> {
-    crate::failure("not logged in: the login expired; run si login", 3, None)
+    not_logged_in("The login expired.")
+}
+
+/// A refused or missing login: `unauthorized`, exit 3, with `si login` as the next step.
+pub(super) fn not_logged_in(message: &str) -> Box<dyn std::error::Error> {
+    Box::new(crate::Failure {
+        message: message.to_owned(),
+        code: 3,
+        error_code: Some("unauthorized".to_owned()),
+        fix: "run si login, or set SI_API_KEY".to_owned(),
+        next: Some("si login".to_owned()),
+    })
 }
 
 /// A client for OAuth requests of the CLI: no redirects and the CLI's user agent.

@@ -396,7 +396,7 @@ fn refused(error: tungstenite::Error) -> Box<dyn std::error::Error> {
         return error.into();
     };
     if response.status().as_u16() == 401 {
-        return "not logged in or the key was revoked; run si login".into();
+        return crate::oauth::not_logged_in("Not logged in, or the key was revoked.");
     }
     let body = response.body().as_ref().map_or_else(String::new, |bytes| {
         String::from_utf8_lossy(bytes).trim().to_string()

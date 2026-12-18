@@ -176,7 +176,9 @@ fn session(
                         {
                             return Err(crate::oauth::expired_login_error());
                         }
-                        return Err("not logged in or the key was revoked; run si login".into());
+                        return Err(crate::oauth::not_logged_in(
+                            "Not logged in, or the key was revoked.",
+                        ));
                     }
                     return Err(format!(
                         "the SVM answered HTTP {}; run si ls",
@@ -286,7 +288,9 @@ fn first_connect(url: &str, connection: &Connection) -> Result<Socket> {
                 {
                     return Err(crate::oauth::expired_login_error());
                 }
-                return Err("not logged in or the key was revoked; run si login".into());
+                return Err(crate::oauth::not_logged_in(
+                    "Not logged in, or the key was revoked.",
+                ));
             }
             Err(format!(
                 "the SVM answered HTTP {}; run si ls",
