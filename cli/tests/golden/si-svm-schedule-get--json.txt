@@ -1,0 +1,5 @@
+$ si --json svm schedule get web 01JCK3AAAAAAAAAAAAAAAAAAAA
+exit 0
+--- stdout
+{"action":{"command":"make backup","type":"command"},"concurrency":"skip","created_ms":0,"cron":"0 3 * * *","enabled":true,"id":"01JCK3AAAAAAAAAAAAAAAAAAAA","name":"nightly","next_at":1767225600000,"timezone":"Europe/Berlin"}
+--- stderr

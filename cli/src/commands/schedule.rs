@@ -44,6 +44,15 @@ pub(crate) enum Schedule {
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
+    /// Print one schedule of an SVM.
+    Get {
+        /// The SVM to use; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The schedule id, from si svm schedule ls.
+        #[arg(value_name = "ID")]
+        schedule: Option<String>,
+    },
     /// Delete a schedule and its run history.
     Rm {
         /// The SVM to use; defaults to the one set with si svm default.

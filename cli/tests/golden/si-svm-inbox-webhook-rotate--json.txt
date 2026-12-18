@@ -1,0 +1,5 @@
+$ si --json svm inbox webhook web --rotate
+exit 0
+--- stdout
+{"address":"web-rg3x@slashinfra.dev","allowed_senders":null,"enabled":true,"telegram":{"allowed_users":[],"bot_username":null,"connected":false,"pair_code":null,"pair_expires_ms":null},"wake":true,"webhook_secret":"whsec_rotated","webhook_url":"https://example.com/hook"}
+--- stderr

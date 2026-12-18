@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, encode},
-    commands::{Db, delete_json},
+    commands::{Db, confirm_delete, delete_json},
     json::{table, text, timestamp, write_json},
     snapshots::stored_size,
     usage,
@@ -79,7 +79,38 @@ pub(super) fn run(command: &Db, json_output: bool, project: Option<&str>) -> Res
             .body_json()?;
             print_database(&database, json_output)
         }
-        Db::Rm { name } => {
+        Db::Rm { name, branch, yes } => {
+            if let Some(branch) = branch {
+                if !confirm_delete(
+                    *yes,
+                    &format!("Delete branch {branch} of database {name}? [y/N]"),
+                )? {
+                    return Ok(1);
+                }
+                let id = if json_output {
+                    branch_id(&connection, name, branch).unwrap_or_else(|| branch.clone())
+                } else {
+                    branch.clone()
+                };
+                auth::checked(
+                    connection.send(
+                        Method::DELETE,
+                        &connection.scoped(&format!(
+                            "/databases/{}/branches/{}",
+                            encode(name),
+                            encode(branch)
+                        )),
+                        vec![],
+                    )?,
+                    "run si org db ls",
+                )?;
+                if json_output {
+                    write_json(&delete_json(&id, Some(branch)))?;
+                } else {
+                    eprintln!("deleted branch {branch}");
+                }
+                return Ok(0);
+            }
             auth::checked(
                 connection.send(
                     Method::DELETE,
@@ -212,6 +243,29 @@ pub(super) fn run(command: &Db, json_output: bool, project: Option<&str>) -> Res
             Ok(0)
         }
     }
+}
+
+/// The machine id of one branch, found by its `si.db` and `si.branch` labels; the branch name when unavailable.
+fn branch_id(connection: &Connection, database: &str, branch: &str) -> Option<String> {
+    let labels = [format!("si.db={database}"), format!("si.branch={branch}")];
+    let rows = crate::client::svm_rows(connection, &labels).ok()?;
+    let expected = format!("db-{database}-{branch}");
+    let matched = rows.iter().find(|row| {
+        row.get("name").and_then(Value::as_str) == Some(expected.as_str())
+            || row
+                .get("labels")
+                .and_then(Value::as_object)
+                .is_some_and(|labels| {
+                    labels.get("si.db").and_then(Value::as_str) == Some(database)
+                        && labels.get("si.branch").and_then(Value::as_str) == Some(branch)
+                })
+    });
+    let row = match matched {
+        Some(row) => row,
+        None if rows.len() == 1 => rows.first()?,
+        None => return None,
+    };
+    row.get("id").and_then(Value::as_str).map(str::to_owned)
 }
 
 /// One database or branch as a block; the password line appears only in the answer that carries it.

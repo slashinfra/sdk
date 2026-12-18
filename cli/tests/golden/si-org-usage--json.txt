@@ -1,0 +1,5 @@
+$ si --json org usage --from 2026-12-01 --to 2026-12-31T00:00:00Z
+exit 0
+--- stdout
+{"from_ms":1796083200000,"plan":{},"project":"proj_9876543210","svms":[],"to_ms":1798675200000,"totals":{"dedicated_cpu_milli_s":3600000,"dedicated_memory_mib_s":7372800,"disk_mib_ms":9216000000,"ingress_bytes":1048576,"running_ms":1800000,"shared_cpu_milli_s":450000,"shared_memory_mib_s":1843200,"storage_byte_s":3686400000000}}
+--- stderr

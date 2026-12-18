@@ -1,0 +1,5 @@
+$ si org project rename staging prod
+exit 0
+--- stdout
+prod
+--- stderr

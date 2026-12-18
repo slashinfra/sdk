@@ -103,6 +103,10 @@ class ProjectsMixin:
                 return 201, {}, {'id': 'proj_9876543210', 'name': json.loads(body)['name'], 'created_ms': 0}
             if path == '/projects':
                 return 200, {}, projects
+            if path == '/projects/staging' and method == 'GET':
+                return 200, {}, projects[1]
+            if path == '/projects/staging' and method == 'PATCH':
+                return 200, {}, {**projects[1], 'name': json.loads(body)['name']}
             if path == '/projects/staging' and method == 'DELETE':
                 return 204, {}, b''
             if path == '/projects/default' and method == 'DELETE':
@@ -118,6 +122,17 @@ class ProjectsMixin:
         for cell in ['id', 'name', 'created', 'proj_0123456789', 'default', 'staging', '1970-01-01 00:00:00Z']:
             self.assertIn(cell, listing)
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'project', 'ls').stdout), projects)
+        shown = self.run_cli('org', 'project', 'get', 'staging').stdout.decode()
+        self.assertEqual(self.server.requests[-1][:2], ('GET', '/projects/staging'))
+        for cell in ['id', 'name', 'created', 'proj_9876543210', 'staging', '1970-01-01 00:00:00Z']:
+            self.assertIn(cell, shown)
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'project', 'get', 'staging').stdout),
+                         projects[1])
+        self.assertEqual(self.run_cli('org', 'project', 'rename', 'staging', 'prod').stdout, b'prod\n')
+        method, path, _, body = self.server.requests[-1]
+        self.assertEqual((method, path, json.loads(body)), ('PATCH', '/projects/staging', {'name': 'prod'}))
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'project', 'rename', 'staging', 'prod').stdout)
+                         ['name'], 'prod')
         self.assertIn(b'deleted project staging', self.run_cli('org', 'project', 'rm', 'staging').stderr)
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/projects/staging'))
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'project', 'rm', 'staging').stdout),
@@ -135,6 +150,31 @@ class ProjectsMixin:
                          b'  fix: The project "missing" is not in your organization.\n'
                          b'  next: si org project ls\n'
                          b'  docs: ' + (ERRORS_PAGE + 'project_not_found').encode() + b'\n')
+        usage = {'project': 'proj_9876543210', 'from_ms': 1796083200000, 'to_ms': 1798675200000,
+                 'totals': {'running_ms': 1800000, 'shared_cpu_milli_s': 450000,
+                            'dedicated_cpu_milli_s': 3600000, 'shared_memory_mib_s': 1843200,
+                            'dedicated_memory_mib_s': 7372800, 'disk_mib_ms': 9216000000,
+                            'ingress_bytes': 1048576, 'storage_byte_s': 3686400000000},
+                 'plan': {}, 'svms': []}
+        self.server.route = lambda *args: (200, {}, usage)
+        printed = self.run_cli('org', 'usage', '--from', '2026-12-01', '--to', '2026-12-31T00:00:00Z',
+                              '--project', 'staging').stdout.decode()
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)
+        self.assertEqual(query, {'from': ['1796083200000'], 'to': ['1798675200000'], 'project': ['staging']})
+        self.assertEqual(printed, (
+            'period                  2026-12-01T00:00:00Z to 2026-12-31T00:00:00Z\n'
+            'running_ms              1800000\n'
+            'shared_cpu_milli_s      450000\n'
+            'dedicated_cpu_milli_s   3600000\n'
+            'shared_memory_mib_s     1843200\n'
+            'dedicated_memory_mib_s  7372800\n'
+            'disk_mib_ms             9216000000\n'
+            'ingress_bytes           1048576\n'
+            'storage_byte_s          3686400000000\n'))
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'usage').stdout), usage)
+        self.server.requests.clear()
+        self.run_cli('org', 'usage', '--from', 'not-a-time', code=2)
+        self.assertEqual(self.server.requests, [])
 
     def test_project_rules(self):
         rules = [{'from': {'role': 'orchestrator'}, 'to': {'role': 'worker'}, 'role': 'member'}]

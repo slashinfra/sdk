@@ -57,5 +57,6 @@ terminal  One persistent terminal of an SVM.
 terminal-new  The new terminal that was started.
 toolsets-result  The toolset catalog, or the updated SVM with its toolsets.
 update  The result of updating the CLI.
+usage  The usage of the organization and of each SVM between two times.
 whoami  The identity of the request key, the calling SVM or the signed-in person.
 --- stderr

@@ -1,0 +1,5 @@
+$ si --json org project get staging
+exit 0
+--- stdout
+{"created_ms":0,"id":"proj_9876543210","name":"staging"}
+--- stderr

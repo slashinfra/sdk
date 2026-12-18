@@ -1,0 +1,5 @@
+$ si org db rm app --branch dev --yes
+exit 0
+--- stdout
+--- stderr
+deleted branch dev

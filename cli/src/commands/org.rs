@@ -50,6 +50,15 @@ pub(crate) enum OrgCommand {
         #[arg(long, value_name = "DURATION")]
         to: Option<String>,
     },
+    /// Print the usage of the project: run time, CPU, memory, disk, network and storage
+    Usage {
+        /// The first time: an RFC 3339 time or a date such as 2026-12-01.
+        #[arg(long, value_name = "TIME")]
+        from: Option<String>,
+        /// The last time: an RFC 3339 time or a date such as 2026-12-01.
+        #[arg(long, value_name = "TIME")]
+        to: Option<String>,
+    },
     /// Connect, list, rotate and delete the S3 buckets of the organization.
     #[command(hide = true)]
     Storage {
@@ -88,6 +97,20 @@ pub(crate) enum Project {
     },
     /// List the projects of the organization, oldest first.
     Ls,
+    /// Print one project: its id, name and creation time
+    Get {
+        /// The project id or name.
+        #[arg(add = ArgValueCandidates::new(client::project_candidates))]
+        project: String,
+    },
+    /// Rename a project; its id and resources stay
+    Rename {
+        /// The project id or name.
+        #[arg(add = ArgValueCandidates::new(client::project_candidates))]
+        project: String,
+        /// The new name: lowercase letters, digits and hyphens, at most 32 characters.
+        name: String,
+    },
     /// Delete a project that holds no SVM, snapshot, secret, profile or schedule.
     Rm {
         /// The project id or name.
@@ -227,6 +250,12 @@ pub(crate) enum Db {
         /// The database name.
         #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/databases", "name")))]
         name: String,
+        /// Delete only this branch and its password; main is the database itself
+        #[arg(long, value_name = "BRANCH")]
+        branch: Option<String>,
+        /// Skip the confirmation prompt; needed without a terminal.
+        #[arg(short, long)]
+        yes: bool,
     },
     /// Create a branch of a database; print its connection, password included, once.
     Branch {

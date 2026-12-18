@@ -54,6 +54,7 @@ SVMs:
   svm terminal rm                Remove an ended terminal
   svm schedule add               Add a schedule that runs a command or puts a message into the inbox
   svm schedule ls                List the schedules of an SVM with their next fire
+  svm schedule get               Print one schedule of an SVM
   svm schedule rm                Delete a schedule and its run history
   svm schedule run               Run a schedule now without moving its next fire
   svm schedule runs              List the last runs of a schedule, newest first
@@ -86,6 +87,8 @@ Organization:
   org project create             Create a project and print its name
   org project rules              Print the access rules of a project; replace them with the JSON object of a file
   org project ls                 List the projects of the organization, oldest first
+  org project get                Print one project: its id, name and creation time
+  org project rename             Rename a project; its id and resources stay
   org project rm                 Delete a project that holds no SVM, snapshot, secret, profile or schedule
   org secret create              Create a secret; the value comes from standard input only
   org secret ls                  List the secrets of the project, by name
@@ -111,6 +114,7 @@ Organization:
   org db backup                  List the backups of a database, or schedule them with --cron and --keep
   org db password                Set a new password of a branch and print it once
   org audit                      Read the audit log of the organization, newest first
+  org usage                      Print the usage of the project: run time, CPU, memory, disk, network and storage
 
 Account and CLI:
   login                          Sign in with the browser

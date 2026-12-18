@@ -43,6 +43,18 @@ class SchedulesMixin:
                      '2026-01-01 00:00:00Z', 'on']:
             self.assertIn(cell, listing)
         self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'schedule', 'ls').stdout)[0]['next_at'], 1767225600000)
+        self.server.route = lambda *args: (200, {}, schedule)
+        listing = self.run_cli('svm', 'schedule', 'get', ID, '01JCK3AAAAAAAAAAAAAAAAAAAA').stdout.decode()
+        self.assertEqual(self.server.requests[-1][:2],
+                         ('GET', '/svms/' + ID + '/schedules/01JCK3AAAAAAAAAAAAAAAAAAAA'))
+        for cell in ['id', 'name', 'cron', 'next', 'state', '01JCK3AAAAAAAAAAAAAAAAAAAA', 'nightly',
+                     '0 3 * * *', '2026-01-01 00:00:00Z', 'on']:
+            self.assertIn(cell, listing)
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'schedule', 'get', 'web',
+                                                 '01JCK3AAAAAAAAAAAAAAAAAAAA').stdout), schedule)
+        self.assertEqual(self.server.requests[-1][1],
+                         '/svms/web/schedules/01JCK3AAAAAAAAAAAAAAAAAAAA')
+        self.run_cli('svm', 'schedule', 'get', code=2)
         self.server.route = lambda *args: (200, {}, [])
         self.assertIn(b'no schedules; run si svm schedule add', self.run_cli('svm', 'schedule', 'ls').stderr)
         self.server.route = lambda *args: (204, {}, b'')

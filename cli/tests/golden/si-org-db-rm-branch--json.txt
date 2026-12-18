@@ -1,0 +1,5 @@
+$ si --json org db rm app --branch dev --yes
+exit 0
+--- stdout
+{"deleted":true,"id":"9876543210","name":"dev"}
+--- stderr

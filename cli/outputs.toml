@@ -190,6 +190,10 @@ json = "Schedule"
 text = "a table: id, name, cron, next, state"
 json = "[Schedule]"
 
+["svm schedule get"]
+text = "a table: id, name, cron, next, state"
+json = "Schedule"
+
 ["svm schedule rm"]
 text = "deleted schedule"
 json = "Deleted"
@@ -310,6 +314,14 @@ json = "AccessRules"
 text = "a table: id, name, created"
 json = "[Project]"
 
+["org project get"]
+text = "a table: id, name, created"
+json = "Project"
+
+["org project rename"]
+text = "the new name"
+json = "Project"
+
 ["org project rm"]
 text = "deleted project"
 json = "Deleted"
@@ -409,6 +421,10 @@ json = "DatabasePassword"
 ["org audit"]
 text = "a table: at, actor, action, target, ip"
 json = "[AuditEntry]"
+
+["org usage"]
+text = "the period and totals of the project's usage"
+json = "Usage"
 
 ["login"]
 text = "the sign-in status"

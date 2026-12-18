@@ -42,6 +42,9 @@ pub(super) fn run(command: &Schedule, json_output: bool, project: Option<&str>) 
             json_output,
         )?,
         Schedule::Ls { svm } => list(&connection, svm.as_deref(), json_output)?,
+        Schedule::Get { svm, schedule } => {
+            get(&connection, svm.as_ref(), schedule.as_ref(), json_output)?;
+        }
         Schedule::Rm { svm, schedule } => {
             delete(&connection, svm.as_ref(), schedule.as_ref(), json_output)?;
         }
@@ -177,18 +180,52 @@ fn list(connection: &Connection, svm: Option<&str>, json_output: bool) -> Result
     }
     table(
         &["id", "name", "cron", "next", "state"],
-        rows.iter()
-            .map(|row| {
-                vec![
-                    text(row, "id"),
-                    text(row, "name"),
-                    text(row, "cron"),
-                    timestamp(row["next_at"].as_i64().unwrap_or(0)),
-                    enabled_text(row),
-                ]
-            })
-            .collect(),
+        rows.iter().map(schedule_row).collect(),
     )
+}
+
+/// `GET /svms/:ref/schedules/:id`: one schedule, with its next fire.
+fn get(
+    connection: &Connection,
+    svm: Option<&String>,
+    schedule: Option<&String>,
+    json_output: bool,
+) -> Result<()> {
+    let (svm, schedule) = svm_and_value(
+        svm,
+        schedule,
+        "give a schedule id",
+        "run si svm schedule ls",
+    )?;
+    let reference = connection.reference(svm)?;
+    let row: Value = auth::checked(
+        connection.send(
+            Method::GET,
+            &connection.scoped(&schedule_path(&reference, schedule)),
+            vec![],
+        )?,
+        "run si svm schedule ls",
+    )?
+    .body_json()?;
+    if json_output {
+        write_json(&row)?;
+    } else {
+        table(
+            &["id", "name", "cron", "next", "state"],
+            vec![schedule_row(&row)],
+        )?;
+    }
+    Ok(())
+}
+
+fn schedule_row(row: &Value) -> Vec<String> {
+    vec![
+        text(row, "id"),
+        text(row, "name"),
+        text(row, "cron"),
+        timestamp(row["next_at"].as_i64().unwrap_or(0)),
+        enabled_text(row),
+    ]
 }
 
 /// `DELETE /svms/:ref/schedules/:id`: the schedule and its run history.

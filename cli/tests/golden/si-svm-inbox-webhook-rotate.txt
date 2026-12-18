@@ -1,0 +1,6 @@
+$ si svm inbox webhook web --rotate
+exit 0
+--- stdout
+webhook: https://example.com/hook
+secret:  whsec_rotated (shown once; store it now)
+--- stderr

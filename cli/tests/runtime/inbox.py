@@ -95,7 +95,23 @@ class InboxMixin:
         self.assertIn(b'webhook removed', self.run_cli('svm', 'inbox', 'webhook', ID, '--remove').stdout)
         self.run_cli('svm', 'inbox', 'webhook', ID, code=2)
         self.run_cli('svm', 'inbox', 'webhook', ID, 'https://example.com', '--remove', code=2)
-
+        rotated = {'enabled': True, 'wake': True, 'address': ID + '@slashinfra.dev', 'allowed_senders': None,
+                   'webhook_url': 'https://example.com/hook', 'webhook_secret': 'whsec_2',
+                   'telegram': {'connected': False, 'bot_username': None, 'allowed_users': [],
+                                'pair_code': None, 'pair_expires_ms': None}}
+        self.server.route = lambda *args: (200, {}, rotated)
+        output = self.run_cli('svm', 'inbox', 'webhook', ID, '--rotate').stdout
+        self.assertEqual(output, b'webhook: https://example.com/hook\n'
+                                 b'secret:  whsec_2 (shown once; store it now)\n')
+        self.assertEqual(self.server.requests[-1][:2],
+                         ('POST', '/svms/' + ID + '/inbox/webhook/rotate'))
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'inbox', 'webhook', ID, '--rotate').stdout),
+                         rotated)
+        self.run_cli('svm', 'inbox', 'webhook', ID, 'https://example.com', '--rotate', code=2)
+        self.run_cli('svm', 'inbox', 'webhook', ID, '--remove', '--rotate', code=2)
+        self.server.route = lambda *args: (403, {}, error_body('inbox_not_allowed'))
+        self.assertIn(b'error: Your plan does not include inboxes. (inbox_not_allowed)',
+                      self.run_cli('svm', 'inbox', 'webhook', ID, '--rotate', code=3).stderr)
 
     def test_inbox_messages(self):
         summaries = message_summaries()

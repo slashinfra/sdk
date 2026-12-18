@@ -332,11 +332,30 @@ pub(super) fn run(
                 println!("wake off");
             }
         }
-        Some(Inbox::Webhook { svm, url, remove }) => {
+        Some(Inbox::Webhook {
+            svm,
+            url,
+            remove,
+            rotate,
+        }) => {
             let svm = connection.target_reference(svm.as_deref())?;
+            if *rotate {
+                let endpoint = connection.svm_endpoint(&svm, "/inbox/webhook/rotate");
+                let body: Value = auth::checked(
+                    connection.send(Method::POST, &endpoint, vec![])?,
+                    "run si svm inbox --help",
+                )?
+                .body_json()?;
+                if json_output {
+                    write_json(&body)?;
+                } else {
+                    print_webhook(&body, false);
+                }
+                return Ok(0);
+            }
             if url.is_none() && !remove {
                 return Err(usage(
-                    "give a webhook URL, or --remove; run si svm inbox --help",
+                    "give a webhook URL, --rotate or --remove; run si svm inbox --help",
                 ));
             }
             let current = current(&connection, &svm)?;
@@ -355,13 +374,8 @@ pub(super) fn run(
                 .body_json()?;
             if json_output {
                 write_json(&body)?;
-            } else if *remove {
-                println!("webhook removed");
             } else {
-                println!("webhook: {}", text(&body, "webhook_url"));
-                if let Some(secret) = body.get("webhook_secret").and_then(Value::as_str) {
-                    println!("secret:  {secret} (shown once; store it now)");
-                }
+                print_webhook(&body, *remove);
             }
         }
         Some(Inbox::Telegram { svm, command }) => {
@@ -656,6 +670,17 @@ fn current(connection: &Connection, svm: &str) -> Result<Value> {
     connection
         .checked(Method::GET, &endpoint, vec![])?
         .body_json()
+}
+
+fn print_webhook(body: &Value, removed: bool) {
+    if removed {
+        println!("webhook removed");
+    } else {
+        println!("webhook: {}", text(body, "webhook_url"));
+        if let Some(secret) = body.get("webhook_secret").and_then(Value::as_str) {
+            println!("secret:  {secret} (shown once; store it now)");
+        }
+    }
 }
 
 /// The sender rule as one line: `any`, `none`, or its exact addresses.

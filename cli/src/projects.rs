@@ -57,16 +57,40 @@ pub(super) fn run(command: &Project, json_output: bool) -> Result<u8> {
                     .ok_or("the API did not return a project list")?;
                 table(
                     &["id", "name", "created"],
-                    rows.iter()
-                        .map(|row| {
-                            vec![
-                                text(row, "id"),
-                                text(row, "name"),
-                                timestamp(row["created_ms"].as_i64().unwrap_or(0)),
-                            ]
-                        })
-                        .collect(),
+                    rows.iter().map(project_row).collect(),
                 )?;
+            }
+        }
+        Project::Get { project } => {
+            let row: Value = auth::checked(
+                connection.send(
+                    Method::GET,
+                    &format!("/projects/{}", encode(project)),
+                    vec![],
+                )?,
+                "run si org project ls",
+            )?
+            .body_json()?;
+            if json_output {
+                write_json(&row)?;
+            } else {
+                table(&["id", "name", "created"], vec![project_row(&row)])?;
+            }
+        }
+        Project::Rename { project, name } => {
+            let row: Value = auth::checked(
+                connection.send_json(
+                    Method::PATCH,
+                    &format!("/projects/{}", encode(project)),
+                    &json!({ "name": name }),
+                )?,
+                "run si org project ls",
+            )?
+            .body_json()?;
+            if json_output {
+                write_json(&row)?;
+            } else {
+                println!("{}", text(&row, "name"));
             }
         }
         Project::Rm { project } => {
@@ -86,6 +110,14 @@ pub(super) fn run(command: &Project, json_output: bool) -> Result<u8> {
         }
     }
     Ok(0)
+}
+
+fn project_row(row: &Value) -> Vec<String> {
+    vec![
+        text(row, "id"),
+        text(row, "name"),
+        timestamp(row["created_ms"].as_i64().unwrap_or(0)),
+    ]
 }
 
 /// The access rules of `si org project rules --set`: a file, or standard input for `-`.

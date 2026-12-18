@@ -58,6 +58,7 @@ mod telemetry;
 mod terminal;
 mod timing;
 mod update;
+mod usage;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -765,6 +766,9 @@ fn org(command: &OrgCommand, json_output: bool, project: Option<&str>) -> Result
             to.as_deref(),
             json_output,
         ),
+        OrgCommand::Usage { from, to } => {
+            usage::run(from.as_deref(), to.as_deref(), json_output, project)
+        }
         OrgCommand::Storage { command } => storage::run(command, json_output),
         OrgCommand::Pool { command } => pools::run(command, json_output),
         OrgCommand::Node { command } => nodes::run(command, json_output),

@@ -180,6 +180,12 @@ class ResourcesMixin:
                 return 200, {}, [{'id': 'snap1', 'project': 'proj_0123456789', 'name': 'backup-1', 'state': 'ready',
                                   'kind': 'backup', 'error': None, 'source': ID, 'created_ms': 0, 'expires_ms': None,
                                   'logical_bytes': 2097152, 'stored_bytes': 1048576, 'used_by': []}]
+            if path == '/databases/app/branches/dev' and method == 'DELETE':
+                return 204, {}, b''
+            if path.startswith('/svms?') and 'label.si.db=app' in path and 'label.si.branch=dev' in path:
+                return 200, {}, {'svms': [{'id': '9876543210', 'name': 'db-app-dev',
+                                           'labels': {'si.db': 'app', 'si.branch': 'dev'}}],
+                                 'next_cursor': None}
             if path == '/databases/app' and method == 'DELETE':
                 return 204, {}, b''
             if path == '/databases/app':
@@ -234,7 +240,19 @@ class ResourcesMixin:
                          ('DELETE', '/databases/app'))
         self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'rm', 'app').stdout),
                          {'id': 'app', 'name': 'app', 'deleted': True})
-        self.assertIn(b'error: Nothing exists at this address. (not_found)', self.run_cli('org', 'db', 'get', 'missing', code=4).stderr)
+        refused = self.run_cli('org', 'db', 'rm', 'app', '--branch', 'dev', code=2)
+        self.assertIn(b'confirmation_required', refused.stderr)
+        self.assertIn(b'Deleting needs --yes without a terminal.', refused.stderr)
+        self.assertIn(b'next: si org db rm app --branch dev --yes', refused.stderr)
+        self.assertIn(b'deleted branch dev',
+                      self.run_cli('org', 'db', 'rm', 'app', '--branch', 'dev', '--yes').stderr)
+        self.assertEqual((self.server.requests[-1][0], urllib.parse.urlsplit(self.server.requests[-1][1]).path),
+                         ('DELETE', '/databases/app/branches/dev'))
+        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'rm', 'app', '--branch', 'dev',
+                                                 '--yes').stdout),
+                         {'id': '9876543210', 'name': 'dev', 'deleted': True})
+        self.assertIn(b'error: Nothing exists at this address. (not_found)',
+                      self.run_cli('org', 'db', 'get', 'missing', code=4).stderr)
         self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
         self.assertEqual(self.run_cli('--project', 'missing', 'org', 'db', 'ls', code=4).stderr,
                          b'error: This project does not exist. (project_not_found)\n'

@@ -1,4 +1,5 @@
 """Golden CLI cases: run with SI_GOLDEN_UPDATE=1 to rewrite each file from the current output."""
+import json
 import os
 import pathlib
 import shlex
@@ -35,8 +36,37 @@ class GoldenMixin:
         identity.chmod(0o755)
         self.golden_case = None
         def route(method, path, body):
+            base_path = path.split('?', 1)[0]
             if path.startswith('/svms?'):
+                if 'label.si.db=app' in path and 'label.si.branch=dev' in path:
+                    return 200, {}, {'svms': [{'id': '9876543210', 'name': 'db-app-dev',
+                                              'labels': {'si.db': 'app', 'si.branch': 'dev'}}],
+                                     'next_cursor': None}
                 return 200, {}, {'svms': svm_rows(), 'next_cursor': None}
+            if method == 'GET' and base_path == '/svms/web/schedules/01JCK3AAAAAAAAAAAAAAAAAAAA':
+                return 200, {}, {'id': '01JCK3AAAAAAAAAAAAAAAAAAAA', 'name': 'nightly', 'cron': '0 3 * * *',
+                                 'timezone': 'Europe/Berlin', 'action': {'type': 'command', 'command': 'make backup'},
+                                 'concurrency': 'skip', 'enabled': True, 'next_at': 1767225600000, 'created_ms': 0}
+            if method == 'POST' and base_path == '/svms/web/inbox/webhook/rotate':
+                return 200, {}, {'enabled': True, 'wake': True, 'address': 'web-rg3x@slashinfra.dev',
+                                 'allowed_senders': None, 'webhook_url': 'https://example.com/hook',
+                                 'webhook_secret': 'whsec_rotated',
+                                 'telegram': {'connected': False, 'bot_username': None, 'allowed_users': [],
+                                              'pair_code': None, 'pair_expires_ms': None}}
+            if method == 'GET' and base_path == '/projects/staging':
+                return 200, {}, {'id': 'proj_9876543210', 'name': 'staging', 'created_ms': 0}
+            if method == 'PATCH' and base_path == '/projects/staging':
+                name = json.loads(body)['name']
+                return 200, {}, {'id': 'proj_9876543210', 'name': name, 'created_ms': 0}
+            if method == 'DELETE' and base_path == '/databases/app/branches/dev':
+                return 204, {}, b''
+            if method == 'GET' and base_path == '/usage':
+                return 200, {}, {'project': 'proj_9876543210', 'from_ms': 1796083200000, 'to_ms': 1798675200000,
+                                 'totals': {'running_ms': 1800000, 'shared_cpu_milli_s': 450000,
+                                            'dedicated_cpu_milli_s': 3600000, 'shared_memory_mib_s': 1843200,
+                                            'dedicated_memory_mib_s': 7372800, 'disk_mib_ms': 9216000000,
+                                            'ingress_bytes': 1048576, 'storage_byte_s': 3686400000000},
+                                 'plan': {}, 'svms': []}
             if method == 'GET' and path in ('/svms/web', '/svms/self'):
                 if self.golden_case == 'email-off':
                     detail = svm_detail()
@@ -46,7 +76,6 @@ class GoldenMixin:
                     return 200, {}, svm_detail(name=None, region=None, ports=[], permissions=[],
                                                toolsets=[], labels={}, github=None)
                 return 200, {}, svm_detail()
-            base_path = path.split('?', 1)[0]
             if method == 'GET' and base_path in ('/svms/web/messages', '/svms/self/messages'):
                 messages = [] if self.golden_case == 'empty-messages' else message_summaries()
                 return 200, {}, {'messages': messages}

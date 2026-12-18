@@ -130,6 +130,9 @@ pub(crate) enum Inbox {
         /// Remove the webhook instead of setting one.
         #[arg(long)]
         remove: bool,
+        /// Replace the webhook secret and print the new one once
+        #[arg(long, conflicts_with_all = ["url", "remove"])]
+        rotate: bool,
     },
     /// Connect a Telegram bot to the inbox, pair a user or set the allowed users.
     #[command(subcommand_precedence_over_arg = true)]
