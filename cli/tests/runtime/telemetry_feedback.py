@@ -100,7 +100,7 @@ class TelemetryFeedbackMixin:
         self.assertEqual(config['telemetry_id'], json.loads(server.posts[0][2])['properties']['distinct_id'])
 
     def test_telemetry_notice_needs_a_terminal(self):
-        server = self.telemetry_capture()
+        self.telemetry_capture()
         (pathlib.Path(self.home.name)/'config.json').unlink()
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
         output = self.run_cli('ls', '--json')
