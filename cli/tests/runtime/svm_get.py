@@ -4,7 +4,6 @@ import pathlib
 import stat
 
 from .fixture import (
-    ID,
     error_body,
     svm_detail,
 )
