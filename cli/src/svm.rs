@@ -500,8 +500,8 @@ pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>
             Ok(0)
         }
         SvmCommand::Desktop { svm } => desktop(svm.as_deref(), json_output, project),
-        SvmCommand::Svc { svm, command } => {
-            crate::svc::run(svm.as_deref(), command, json_output, project)
+        SvmCommand::Service { svm, command } => {
+            crate::service::run(svm.as_deref(), command, json_output, project)
         }
         SvmCommand::Terminal { svm, command } => {
             crate::terminal::command(svm.as_deref(), command, json_output, project)

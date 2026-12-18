@@ -63,33 +63,33 @@ class TerminalShellMixin:
                 return 200,{'X-Exit-Code':'3'},b'terminal: no terminal "missing"\n'
             return 200,{'X-Exit-Code':'0'},output
         self.server.route = route
-        listing = self.run_cli('svm','terminal',ID,'ls')
+        listing = self.run_cli('svm','terminal','ls',ID)
         lines = listing.stdout.decode().splitlines()
         self.assertEqual(lines[0].split(), ['NAME','COMMAND','STATE','DETACHED'])
         self.assertEqual(lines[1].split(), ['dev','claude','running','12','min'])
         self.assertEqual(lines[2].split(), ['web','bash','-l','running','-'])
-        self.assertEqual(json.loads(self.run_cli('--json','svm','terminal',ID,'ls').stdout),terminals)
-        self.assertEqual(self.run_cli('svm','terminal',ID,'new','--name','dev','--','npm','run','dev').stdout,b'dev\n')
+        self.assertEqual(json.loads(self.run_cli('--json','svm','terminal','ls',ID).stdout),terminals)
+        self.assertEqual(self.run_cli('svm','terminal','new',ID,'--name','dev','--','npm','run','dev').stdout,b'dev\n')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['arg'],
                          ['new','--name','dev','--','npm','run','dev'])
-        self.assertEqual(json.loads(self.run_cli('--json','svm','terminal',ID,'new','--name','dev').stdout),{'name':'dev'})
-        self.assertEqual(self.run_cli('svm','terminal',ID,'read','dev','--lines','5').stdout,b'screen text\n')
+        self.assertEqual(json.loads(self.run_cli('--json','svm','terminal','new',ID,'--name','dev').stdout),{'name':'dev'})
+        self.assertEqual(self.run_cli('svm','terminal','read',ID,'dev','--lines','5').stdout,b'screen text\n')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['arg'],
                          ['read','dev','--lines','5'])
-        self.run_cli('svm','terminal',ID,'send','dev','hello world')
+        self.run_cli('svm','terminal','send',ID,'dev','hello world')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['arg'],
                          ['send','dev','hello world'])
-        self.run_cli('svm','terminal',ID,'keys','dev','ctrl+c','enter')
+        self.run_cli('svm','terminal','keys',ID,'dev','ctrl+c','enter')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['arg'],
                          ['keys','dev','ctrl+c','enter'])
-        self.run_cli('svm','terminal',ID,'kill','dev')
+        self.run_cli('svm','terminal','kill',ID,'dev')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['arg'],['kill','dev'])
-        self.run_cli('svm','terminal',ID,'rm','dev')
+        self.run_cli('svm','terminal','rm',ID,'dev')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query)['arg'],['rm','dev'])
-        missing = self.run_cli('svm','terminal',ID,'rm','missing',code=3)
+        missing = self.run_cli('svm','terminal','rm',ID,'missing',code=3)
         self.assertEqual(missing.stdout,b'terminal: no terminal "missing"\n')
         self.server.route = lambda *args: (200,{'X-Exit-Code':'1'},b'terminal: no such command "bogus"\n')
-        self.assertEqual(self.run_cli('svm','terminal',ID,'kill','dev',code=1).stdout,b'terminal: no such command "bogus"\n')
+        self.assertEqual(self.run_cli('svm','terminal','kill',ID,'dev',code=1).stdout,b'terminal: no such command "bogus"\n')
 
     def test_agent_attach_opens_the_session_terminal(self):
         server, origin = self.shell_server()

@@ -98,28 +98,55 @@ class ExecFilesMixin:
 
     def test_svc(self):
         self.run_cli('use', ID)
-        self.server.route = lambda *args: (200, {'X-Exit-Code': '0'}, b'NAME\tSTATE\tPID\tRESTARTS\tPORT\nweb\trunning\t12\t0\t3000\n')
-        output = self.run_cli('svm', 'svc', 'ls')
-        self.assertEqual(output.stdout, b'NAME\tSTATE\tPID\tRESTARTS\tPORT\nweb\trunning\t12\t0\t3000\n')
+        rows = [{'name': 'web', 'state': 'running', 'pid': 12, 'restarts': 0, 'port': 3000,
+                 'command': ['python3', '-m', 'http.server'], 'dir': '/srv', 'env': {'A': '1'}, 'needs': ['db']}]
+        def route(method, path, body):
+            args = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('arg', [])
+            if args[:1] == ['ls']:
+                return 200, {'X-Exit-Code': '0'}, json.dumps(rows)
+            if args[:1] == ['get']:
+                return 200, {'X-Exit-Code': '0'}, json.dumps(rows[0])
+            if args[:1] == ['logs']:
+                return 200, {'X-Exit-Code': '0'}, b'log line\n'
+            if args[:1] == ['rm']:
+                return 200, {'X-Exit-Code': '0'}, b'web removed\n'
+            if args[:1] == ['stop'] and args[1:] == ['web'] and getattr(self, '_stop_missing', False):
+                return 200, {'X-Exit-Code': '3'}, b'not running\n'
+            return 200, {'X-Exit-Code': '0'}, b'web running\n'
+        self.server.route = route
+        output = self.run_cli('svm', 'service', 'ls')
+        self.assertEqual(output.stdout.decode().splitlines()[0].split(), ['name', 'state', 'pid', 'restarts', 'port'])
+        self.assertEqual(output.stdout.decode().splitlines()[1].split(), ['web', 'running', '12', '0', '3000'])
         method, path, _, body = self.server.requests[-1]
         self.assertEqual((method, urllib.parse.urlsplit(path).path, body), ('POST', '/usr/bin/svc', b''))
-        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query), {'arg': ['ls']})
-        # the SVM may come before the subcommand, as in `si exec <svm> -- svc`
-        self.run_cli('svm', 'svc', ID, 'start', 'web')
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(path).query), {'arg': ['ls', '--json']})
+        self.assertEqual(json.loads(self.run_cli('svm', 'service', 'ls', ID, piped=True).stdout), rows)
+        self.assertEqual(self.run_cli('svm', 'service', 'get', ID, 'web').stdout.decode().splitlines()[1].split(),
+                         ['web', 'running', '12', '0', '3000'])
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'service', 'get', ID, 'web').stdout), rows[0])
+        # the old leading-SVM form stays accepted
+        self.run_cli('svm', 'service', ID, 'start', 'web')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['start', 'web']})
-        self.run_cli('svm', 'svc', 'add', 'web', '--port', '3000', '--needs', 'db', '--dir', '/srv', '--env', 'A=1',
+        self.run_cli('svm', 'service', 'start', ID, 'web')
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['start', 'web']})
+        self.run_cli('svm', 'service', 'add', ID, 'web', '--port', '3000', '--needs', 'db', '--dir', '/srv', '--env', 'A=1',
                      '--', 'python3', '-m', 'http.server')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query),
                          {'arg': ['add', 'web', '--port', '3000', '--needs', 'db', '--dir', '/srv', '--env', 'A=1',
                                   '--', 'python3', '-m', 'http.server']})
-        self.run_cli('svm', 'svc', ID, 'logs', 'web', '-f')
+        self.run_cli('svm', 'service', 'logs', 'web')
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['logs', 'web']})
+        self.assertEqual(self.run_cli('svm', 'service', 'logs', 'web').stdout, b'log line\n')
+        self.run_cli('svm', 'service', ID, 'logs', 'web', '-f')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['logs', 'web', '-f']})
-        self.run_cli('svm', 'svc', ID, 'restart', 'web')
+        self.run_cli('svm', 'service', ID, 'restart', 'web')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['restart', 'web']})
-        self.run_cli('svm', 'svc', ID, 'rm', 'web')
+        self.run_cli('svm', 'service', ID, 'rm', 'web')
         self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query), {'arg': ['rm', 'web']})
-        self.server.route = lambda *args: (200, {'X-Exit-Code': '3'}, b'not running\n')
-        self.assertEqual(self.run_cli('svm', 'svc', ID, 'stop', 'web', code=3).stdout, b'not running\n')
+        self.assertEqual(json.loads(self.run_cli('--json', 'svm', 'service', ID, 'rm', 'web').stdout),
+                         {'id': ID, 'name': 'web', 'deleted': True})
+        self._stop_missing = True
+        self.assertEqual(self.run_cli('svm', 'service', ID, 'stop', 'web', code=3).stdout, b'not running\n')
 
     def test_usage_errors(self):
         for args in [['exec',ID],['exec',ID,'-c','true','--','true'],['exec',ID,'--timeout','0','--','true'],['cp','a','b'],['cp','-r','-',ID+':x'],['job','wait',ID,'bad']]:
