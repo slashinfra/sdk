@@ -4,7 +4,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result, auth,
     client::{Connection, ResolvedSvm, address_label, encode, svm_id, svm_label, svm_rows},
-    commands::{Arguments, Command, SvmCommand, delete_json},
+    commands::{Arguments, Command, SvmCommand, confirm_delete, delete_json},
     config::{clear_default_svm, set_default_svm},
     json::{amount, field, table, text, timestamp, write_json},
     ports::duration_seconds,
@@ -146,12 +146,15 @@ pub(super) fn svms(arguments: &Arguments) -> Result<u8> {
             };
             (Method::POST, "/svms".into(), Some(body), hint)
         }
-        Command::Rm { svm } => {
+        Command::Rm { svm, yes } => {
             // A delete never picks the only SVM by itself: it needs a name or the default the user chose.
             if svm.is_none() && connection.default_svm.is_empty() {
                 return Err(usage("name the SVM to delete: si rm <svm>"));
             }
             let reference = connection.reference(svm.as_deref())?;
+            if !confirm_delete(*yes, &format!("Delete SVM {reference} and its disk? [y/N]"))? {
+                return Ok(1);
+            }
             let resolved = connection.resolve(&reference)?;
             let name = resolved.label;
             let display = name.clone().unwrap_or(reference);

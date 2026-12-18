@@ -17,6 +17,7 @@ from .fixture import (
     ID,
     api_error,
     error_body,
+    run_with_terminal_answer,
     spawn,
     svm_rows,
 )
@@ -27,7 +28,7 @@ class SvmLifecycleMixin:
         for command in ['create', 'svm start', 'svm stop', 'svm pause', 'rm']:
             with self.subTest(command=command):
                 words = command.split()
-                args = words + (['--json'] if command == 'create' else [ID, '--json'])
+                args = words + (['--json'] if command == 'create' else [ID, '--json'] + (['--yes'] if command == 'rm' else []))
                 self.assertEqual(json.loads(self.run_cli(*args).stdout)['id'], ID)
                 method,path,headers,body = self.server.requests[-1]
                 self.assertEqual(method, 'DELETE' if command == 'rm' else 'POST')
@@ -145,16 +146,16 @@ class SvmLifecycleMixin:
             return 404, {}, error_body('svm_not_found')
         self.server.route = rm_route
         self.run_cli('use', 'web')
-        removed = self.run_cli('rm', 'web')
+        removed = self.run_cli('rm', 'web', '--yes')
         self.assertEqual(removed.stderr, b'deleted SVM "web" and its disk\n')
         self.assertNotIn('default_svm', json.loads(config.read_text()))
-        removed = self.run_cli('rm', 'quiet-otter-k4m2.slashinfra.dev')
+        removed = self.run_cli('rm', 'quiet-otter-k4m2.slashinfra.dev', '--yes')
         self.assertEqual(removed.stderr, b'deleted SVM "build" and its disk\n')
-        removed = self.run_cli('rm', 'k4m2p9q4ra', '--json')
+        removed = self.run_cli('rm', 'k4m2p9q4ra', '--json', '--yes')
         self.assertEqual(json.loads(removed.stdout), {'id': 'k4m2p9q4ra', 'name': None, 'deleted': True})
-        removed = self.run_cli('rm', 'web', '--json')
+        removed = self.run_cli('rm', 'web', '--json', '--yes')
         self.assertEqual(json.loads(removed.stdout), {'id': record['id'], 'name': 'build', 'deleted': True})
-        removed = self.run_cli('rm', 'k4m2p9q4ra')
+        removed = self.run_cli('rm', 'k4m2p9q4ra', '--yes')
         self.assertEqual(removed.stderr, b'deleted SVM "k4m2p9q4ra" and its disk\n')
 
     def test_create_help_and_rm_answer(self):
@@ -163,11 +164,50 @@ class SvmLifecycleMixin:
         record = {'id': ID, 'name': 'web', 'host': 'quiet-otter-k4m2.slashinfra.dev', 'state': 'running', 'created_ms': 0}
         self.server.route = lambda method, path, body: (200, {}, record) if method == 'GET' else (204, {}, b'')
         self.run_cli('use', 'web')
-        removed = self.run_cli('rm', 'web')
+        removed = self.run_cli('rm', 'web', '--yes')
         self.assertEqual((removed.stdout, removed.stderr), (b'', b'deleted SVM "web" and its disk\n'))
-        removed = self.run_cli('rm', ID, piped=True)
+        removed = self.run_cli('rm', ID, '--yes', piped=True)
         self.assertEqual(json.loads(removed.stdout), {'id': ID, 'name': None, 'deleted': True})
         self.assertEqual(removed.stderr, b'')
+
+    def test_rm_confirmation(self):
+        record = {'id': ID, 'name': 'web', 'host': 'web-k4m2.slashinfra.dev', 'state': 'running'}
+        def route(method, path, body):
+            if method == 'GET':
+                return 200, {}, record
+            return 204, {}, b''
+        self.server.route = route
+        self.server.requests.clear()
+        refused = self.run_cli('rm', 'web', '--json', code=2)
+        body = json.loads(refused.stderr)
+        self.assertEqual(body['error'], 'Deleting needs confirmation.')
+        self.assertEqual(body['code'], 'confirmation_required')
+        self.assertEqual(body['fix'], 'Deleting needs --yes without a terminal.')
+        self.assertEqual(body['next'], 'si rm web --json --yes')
+        self.assertEqual(self.server.requests, [])
+        refused = self.run_cli('rm', 'web', code=2)
+        self.assertIn(b'error: Deleting needs confirmation.', refused.stderr)
+        self.assertIn(b'  fix: Deleting needs --yes without a terminal.', refused.stderr)
+        self.assertIn(b'  next: si rm web --yes', refused.stderr)
+        self.assertEqual(self.server.requests, [])
+        removed = self.run_cli('rm', 'web', '--yes')
+        self.assertEqual(removed.stderr, b'deleted SVM "web" and its disk\n')
+        self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/svms/' + ID))
+        removed = self.run_cli('rm', 'web', '-y')
+        self.assertEqual(removed.stderr, b'deleted SVM "web" and its disk\n')
+        for answer, deleted in [(b'y\n', True), (b'yes\n', True), (b'n\n', False), (b'\n', False)]:
+            with self.subTest(answer=answer):
+                self.server.requests.clear()
+                code, output = run_with_terminal_answer([BINARY, 'rm', 'web'], self.environment, answer)
+                self.assertIn(b'Delete SVM web and its disk? [y/N]', output)
+                if deleted:
+                    self.assertEqual(code, 0)
+                    self.assertIn(b'deleted SVM "web" and its disk', output)
+                    self.assertTrue(any(method == 'DELETE' for method, _, _, _ in self.server.requests))
+                else:
+                    self.assertEqual(code, 1)
+                    self.assertIn(b'Not deleted.', output)
+                    self.assertFalse(any(method == 'DELETE' for method, _, _, _ in self.server.requests))
 
     def test_create_flags(self):
         self.server.route = lambda *args: (201, {}, {'id': ID})
@@ -405,10 +445,10 @@ class SvmLifecycleMixin:
         self.assertEqual(json.loads(self.run_cli('create','--default','--json').stdout), {'id': ID, 'url': 'https://'+ID+'.slashinfra.dev', 'default': True})
         # Deleting the default clears it.
         self.server.route = lambda *args: (204, {}, b'')
-        self.assertIn(b'deleted SVM "'+ID.encode()+b'" and its disk', self.run_cli('rm').stderr)
+        self.assertIn(b'deleted SVM "'+ID.encode()+b'" and its disk', self.run_cli('rm', '--yes').stderr)
         self.assertNotIn('default_svm', saved())
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        self.assertIn(b'name the SVM to delete: si rm <svm>', self.run_cli('rm',code=2).stderr)
+        self.assertIn(b'name the SVM to delete: si rm <svm>', self.run_cli('rm', '--yes', code=2).stderr)
 
     def test_default_svm_is_the_only_svm(self):
         rows = svm_rows()
@@ -467,7 +507,7 @@ class SvmLifecycleMixin:
     def test_rm_never_picks_the_only_svm(self):
         rows = svm_rows()
         self.server.route = lambda method, path, body: (200, {}, {'svms': rows[:1], 'next_cursor': None}) if method == 'GET' else (204, {}, b'')
-        refused = self.run_cli('rm', code=2)
+        refused = self.run_cli('rm', '--yes', code=2)
         self.assertIn(b'name the SVM to delete: si rm <svm>', refused.stderr)
         self.assertFalse(any(method == 'DELETE' for method,_,_,_ in self.server.requests))
 
@@ -549,12 +589,12 @@ class SvmLifecycleMixin:
         self.assertTrue(any(method == 'POST' and path.startswith('/usr/bin/env')
                             for method, path, _, _ in self.server.requests))
         # The C8 sequence succeeds: rm drops the cached name, and the piped create saves it again.
-        self.run_cli('rm', 'x')
+        self.run_cli('rm', 'x', '--yes')
         cache = json.loads((pathlib.Path(self.home.name)/'cache.json').read_text())
         self.assertNotIn('|x', next(iter(cache['entries'].values())).get('names', {}))
         self.run_cli('create', '--name', 'x', piped=True)
         self.server.requests.clear()
-        self.run_cli('rm', 'x')
+        self.run_cli('rm', 'x', '--yes')
         self.assertEqual([(method, path) for method, path, _, _ in self.server.requests if method == 'DELETE'],
                          [('DELETE', '/svms/9876543210')])
         # ls saves every listed SVM that has a name.

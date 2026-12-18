@@ -5,6 +5,7 @@ from .fixture import (
     BINARY,
     ID,
     error_body,
+    run_with_terminal_answer,
     spawn,
 )
 
@@ -39,14 +40,14 @@ class SnapshotsMixin:
         self.assertEqual((method, path, json.loads(body)), ('PATCH', '/snapshots/snap1', {'name': 'after-upgrade'}))
 
         self.server.route = lambda *args: (204, {}, b'')
-        self.assertIn(b'deleted snapshot snap1', self.run_cli('snapshot', 'rm', 'snap1').stderr)
+        self.assertIn(b'deleted snapshot snap1', self.run_cli('snapshot', 'rm', 'snap1', '--yes').stderr)
         self.assertEqual((self.server.requests[-1][0], self.server.requests[-1][1]), ('DELETE', '/snapshots/snap1'))
-        self.assertEqual(json.loads(self.run_cli('--json', 'snapshot', 'rm', 'snap1').stdout),
+        self.assertEqual(json.loads(self.run_cli('--json', 'snapshot', 'rm', 'snap1', '--yes').stdout),
                          {'id': 'snap1', 'name': 'snap1', 'deleted': True})
-        self.assertEqual(json.loads(self.run_cli('--json', 'snapshot', 'rm', '0zs0pshr3x').stdout),
+        self.assertEqual(json.loads(self.run_cli('--json', 'snapshot', 'rm', '0zs0pshr3x', '--yes').stdout),
                          {'id': '0zs0pshr3x', 'name': None, 'deleted': True})
         self.server.route = lambda *args: (409, {}, error_body('snapshot_in_use', used_by=['abc1234567', 'def1234567']))
-        self.assertIn(b'in use by abc1234567, def1234567', self.run_cli('snapshot', 'rm', 'snap1', code=1).stderr)
+        self.assertIn(b'in use by abc1234567, def1234567', self.run_cli('snapshot', 'rm', 'snap1', '--yes', code=1).stderr)
 
         self.server.route = lambda *args: (200, {}, {'id': ID, 'url': 'https://' + ID + '.slashinfra.dev'})
         self.run_cli('create', '--snapshot', 'snap1', '--name', 'restored')
@@ -54,6 +55,33 @@ class SnapshotsMixin:
         self.run_cli('create', '--fork', 'web', '--size', '4g')
         self.assertEqual(json.loads(self.server.requests[-1][3]), {'compute_mode': 'shared', 'memory_mib': 4096, 'fork_of': 'web'})
         self.run_cli('create', '--snapshot', 'snap1', '--fork', 'web', code=2)
+
+    def test_snapshot_rm_confirmation(self):
+        self.server.route = lambda *args: (204, {}, b'')
+        self.server.requests.clear()
+        refused = self.run_cli('--json', 'snapshot', 'rm', 'snap1', code=2)
+        body = json.loads(refused.stderr)
+        self.assertEqual(body['error'], 'Deleting needs confirmation.')
+        self.assertEqual(body['code'], 'confirmation_required')
+        self.assertEqual(body['fix'], 'Deleting needs --yes without a terminal.')
+        self.assertEqual(body['next'], 'si --json snapshot rm snap1 --yes')
+        self.assertEqual(self.server.requests, [])
+        self.assertIn(b'deleted snapshot snap1', self.run_cli('snapshot', 'rm', 'snap1', '--yes').stderr)
+        self.assertIn(b'deleted snapshot snap1', self.run_cli('snapshot', 'rm', 'snap1', '-y').stderr)
+        for answer, deleted in [(b'y\n', True), (b'yes\n', True), (b'n\n', False), (b'no\n', False)]:
+            with self.subTest(answer=answer):
+                self.server.requests.clear()
+                code, output = run_with_terminal_answer(
+                    [BINARY, 'snapshot', 'rm', 'snap1'], self.environment, answer)
+                self.assertIn(b'Delete snapshot snap1? [y/N]', output)
+                if deleted:
+                    self.assertEqual(code, 0)
+                    self.assertIn(b'deleted snapshot snap1', output)
+                    self.assertTrue(any(method == 'DELETE' for method, _, _, _ in self.server.requests))
+                else:
+                    self.assertEqual(code, 1)
+                    self.assertIn(b'Not deleted.', output)
+                    self.assertFalse(any(method == 'DELETE' for method, _, _, _ in self.server.requests))
 
     def test_snapshot_create_wait(self):
         created = {'id': 'snap1', 'name': 'before-upgrade', 'state': 'creating'}

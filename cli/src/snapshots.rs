@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Failure, Result, auth,
     client::{Connection, encode},
-    commands::{Snapshot, delete_json, reference_name},
+    commands::{Snapshot, confirm_delete, delete_json, reference_name},
     json::{table, text, timestamp, write_json},
 };
 use reqwest::Method;
@@ -90,7 +90,10 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                 println!("renamed to {}", text(&row, "name"));
             }
         }
-        Snapshot::Rm { snapshot } => {
+        Snapshot::Rm { snapshot, yes } => {
+            if !confirm_delete(*yes, &format!("Delete snapshot {snapshot}? [y/N]"))? {
+                return Ok(1);
+            }
             let response =
                 connection.send(Method::DELETE, &connection.scoped(&path(snapshot)), vec![])?;
             if response.status() == reqwest::StatusCode::CONFLICT {

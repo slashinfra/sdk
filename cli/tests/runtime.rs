@@ -154,3 +154,5 @@ process_test!(test_github);
 
 // --- W3 ---
 process_test!(test_snapshot_create_wait);
+process_test!(test_rm_confirmation);
+process_test!(test_snapshot_rm_confirmation);

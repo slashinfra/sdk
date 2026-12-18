@@ -1,6 +1,7 @@
 use crate::{client, copy, guest::HOME, resources};
 use clap::{Parser, Subcommand};
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter};
+use std::io::{self, IsTerminal, Write};
 
 mod agent;
 mod exec;
@@ -65,6 +66,35 @@ pub(crate) fn reference_name<'a>(prefix: &str, reference: &'a str) -> Option<&'a
             .bytes()
             .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte));
     (!is_id).then_some(reference)
+}
+
+pub(crate) fn confirm_delete(yes: bool, prompt: &str) -> crate::Result<bool> {
+    if yes {
+        return Ok(true);
+    }
+    if io::stdin().is_terminal() && io::stderr().is_terminal() {
+        eprint!("{prompt}");
+        io::stderr().flush()?;
+        let mut answer = String::new();
+        io::stdin().read_line(&mut answer)?;
+        let answer = answer.trim();
+        if answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            return Ok(true);
+        }
+        eprintln!("Not deleted.");
+        return Ok(false);
+    }
+    let next = std::iter::once("si".to_owned())
+        .chain(std::env::args().skip(1))
+        .chain(std::iter::once("--yes".to_owned()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Err(crate::refusal(
+        "confirmation_required",
+        "Deleting needs confirmation.",
+        "Deleting needs --yes without a terminal.",
+        Some(next),
+    ))
 }
 
 #[derive(Subcommand)]
@@ -220,6 +250,9 @@ pub(crate) enum Command {
         /// The SVM to delete; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
+        /// Skip the confirmation prompt; needed without a terminal.
+        #[arg(short, long)]
+        yes: bool,
     },
     /// Start, stop, pause and manage an SVM.
     #[command(disable_help_subcommand = true)]

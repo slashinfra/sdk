@@ -35,5 +35,8 @@ pub(crate) enum Snapshot {
         /// The snapshot id or name.
         #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/snapshots", "name")))]
         snapshot: String,
+        /// Skip the confirmation prompt; needed without a terminal.
+        #[arg(short, long)]
+        yes: bool,
     },
 }
