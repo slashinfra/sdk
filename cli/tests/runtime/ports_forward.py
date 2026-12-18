@@ -27,11 +27,19 @@ class PortsForwardMixin:
         self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout)['access'], 'public')
         method, path, _, body = self.server.requests[-1]
         self.assertEqual((method, path, json.loads(body)), ('PUT', '/svms/' + ID + '/ports/3000', {'access': 'public'}))
-        self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'public', 'url': 'https://3000-' + ID + '.slashinfra.dev/?si_access=t'})
-        self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout), {'port': 3000, 'access': 'public', 'url': 'https://3000-' + ID + '.slashinfra.dev/?si_access=t'})
+        public_url = 'https://3000-' + ID + '.slashinfra.dev/'
+        self.server.route = lambda method, path, body: ((200, {}, {'url': public_url, 'expires_at': None})
+                                                        if path.endswith('/url') else
+                                                        (200, {}, {'port': 3000, 'access': 'public', 'url': public_url}))
+        self.assertEqual(json.loads(self.run_cli('port', 'open', ID, '3000', '--public', '--json').stdout),
+                         {'port': 3000, 'access': 'public', 'url': public_url})
         opened = self.run_cli('port', 'open', ID, '3000', '--public')
-        self.assertEqual(opened.stdout, ('https://3000-' + ID + '.slashinfra.dev/?si_access=t\n').encode())
+        self.assertEqual(opened.stdout, (public_url + '\n').encode())
         self.assertEqual(opened.stderr, b'port 3000: public\n')
+        linked = self.run_cli('port', 'url', ID, '3000')
+        self.assertEqual(linked.stdout, opened.stdout)
+        self.assertEqual(json.loads(self.run_cli('port', 'url', ID, '3000', '--json').stdout),
+                         {'url': public_url, 'expires_at': None})
         self.server.route = lambda *args: (200, {}, {'port': 3000, 'access': 'authenticated'})
         self.assertIn(b'the API did not return a URL', self.run_cli('port', 'open', ID, '3000', code=1).stderr)
         self.server.route = lambda *args: (403, {}, error_body('public_ports_not_allowed'))

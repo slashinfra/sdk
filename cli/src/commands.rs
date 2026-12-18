@@ -188,7 +188,9 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Agent,
     },
-    /// List, open, close and forward the ports of an SVM, and print links to them.
+    #[command(
+        about = "List, open, close and forward the ports of an SVM, and print links to them."
+    )]
     Port {
         #[command(subcommand)]
         command: Port,

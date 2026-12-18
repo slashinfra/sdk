@@ -35,7 +35,9 @@ pub(crate) enum Port {
         #[arg(value_parser = clap::value_parser!(u16).range(1..=65535))]
         port: Option<u16>,
     },
-    /// Print a link to an open port.
+    #[command(
+        about = "Print a link to an open port; a public port's link is its plain address and never expires."
+    )]
     Url {
         /// The SVM to use; defaults to the one set with si use.
         #[arg(add = ArgValueCandidates::new(client::svm_candidates))]
