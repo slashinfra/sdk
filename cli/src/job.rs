@@ -5,7 +5,7 @@ use crate::{
     client::{Connection, exit_code, query},
     commands::Job,
     exec::execution_words,
-    usage,
+    guest, usage,
 };
 use reqwest::Method;
 use std::{
@@ -18,13 +18,12 @@ pub(super) fn run(command: &Job, project: Option<&str>) -> Result<u8> {
         Job::Start(execution) => {
             execution_words(execution.command.as_ref(), &execution.program)?;
             let connection = Connection::svm(execution.svm.as_deref(), project)?;
+            let cwd = execution
+                .cwd
+                .as_deref()
+                .map(|cwd| guest::resolve_path(cwd, false));
             let number = if let Some(script) = &execution.command {
-                start_job(
-                    &connection,
-                    script,
-                    execution.cwd.as_deref(),
-                    &execution.env,
-                )?
+                start_job(&connection, script, cwd.as_deref(), &execution.env)?
             } else {
                 let words = [&["-q".into()][..], &execution.program].concat();
                 parse_number(
@@ -33,10 +32,11 @@ pub(super) fn run(command: &Job, project: Option<&str>) -> Result<u8> {
                             Method::POST,
                             &format!(
                                 "/usr/bin/job?{}",
-                                query(&words, execution.cwd.as_deref(), None, &execution.env)
+                                query(&words, cwd.as_deref(), None, &execution.env)
                             ),
                             vec![],
-                        )?
+                        )
+                        .map_err(|error| guest::cwd_error(error, cwd.as_deref()))?
                         .text()?,
                 )?
             };
@@ -118,11 +118,13 @@ pub(super) fn start_job(
     if script.trim().is_empty() || script.len() > 1024 * 1024 {
         return Err(usage("the script must contain 1 byte to 1 MiB"));
     }
-    let response = connection.checked(
-        Method::POST,
-        &format!("/usr/bin/job?{}", query(&["-q".into()], cwd, None, env)),
-        script.as_bytes().to_vec(),
-    )?;
+    let response = connection
+        .checked(
+            Method::POST,
+            &format!("/usr/bin/job?{}", query(&["-q".into()], cwd, None, env)),
+            script.as_bytes().to_vec(),
+        )
+        .map_err(|error| guest::cwd_error(error, cwd))?;
     parse_number(&response.text()?)
         .map_err(|error| format!("the SVM did not print a job number: {error}").into())
 }

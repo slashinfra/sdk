@@ -1,4 +1,4 @@
-use crate::client;
+use crate::{client, guest::HOME};
 use clap_complete::engine::ArgValueCandidates;
 
 #[derive(clap::Args)]
@@ -9,8 +9,10 @@ pub(crate) struct Execution {
     /// Run this shell script with bash -c instead of a program.
     #[arg(short = 'c', long)]
     pub(crate) command: Option<String>,
-    /// The working directory in the SVM; the home directory by default.
-    #[arg(long)]
+    #[arg(
+        long,
+        help = format!("The working directory in the SVM; relative paths start at {HOME}.")
+    )]
     pub(crate) cwd: Option<String>,
     /// Give up after this many seconds, from 1 to 30; the command exits 124.
     #[arg(long)]

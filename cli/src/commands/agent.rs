@@ -1,4 +1,4 @@
-use crate::client;
+use crate::{client, guest::HOME};
 use clap::Subcommand;
 use clap_complete::engine::ArgValueCandidates;
 
@@ -15,8 +15,10 @@ pub(crate) enum Agent {
         /// The coding agent: claude, codex or opencode.
         #[arg(long, value_parser = ["claude", "codex", "opencode"])]
         agent: String,
-        /// The working directory in the SVM; the home directory by default.
-        #[arg(long)]
+        #[arg(
+            long,
+            help = format!("The working directory in the SVM; relative paths start at {HOME}.")
+        )]
         cwd: Option<String>,
         /// The prompt, after --; a lone - reads it from standard input.
         #[arg(last = true)]

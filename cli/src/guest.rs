@@ -8,6 +8,35 @@ use reqwest::Method;
 
 /// The home directory of the account that runs an SVM's programs.
 pub(super) const HOME: &str = "/home/user";
+/// Resolves an SVM path as `si cp` and `--cwd` do: an absolute path stays; `""`, `.` and `~` are the home directory; anything else starts at the home directory.
+pub(super) fn resolve_path(path: &str, home_trailing_slash: bool) -> String {
+    if path.starts_with('/') {
+        path.to_owned()
+    } else if ["", ".", "~"].contains(&path) {
+        if home_trailing_slash {
+            format!("{HOME}/")
+        } else {
+            HOME.to_owned()
+        }
+    } else {
+        format!("{HOME}/{}", path.strip_prefix("~/").unwrap_or(path))
+    }
+}
+/// Maps the guest's missing working directory refusal to a usage error that names the guest home.
+pub(super) fn cwd_error(
+    error: Box<dyn std::error::Error>,
+    cwd: Option<&str>,
+) -> Box<dyn std::error::Error> {
+    if let Some(cwd) = cwd
+        && error
+            .downcast_ref::<crate::auth::ApiError>()
+            .and_then(crate::auth::ApiError::code)
+            == Some("not_found")
+    {
+        return crate::usage(format!("no directory {cwd} in the SVM; its home is {HOME}"));
+    }
+    error
+}
 /// The persistent terminal program: `new`, `ls`, `read`, `send`, `keys`, `kill`, `rm` and `attach`.
 pub(super) const TERMINAL_PATH: &str = "/usr/local/bin/terminal";
 /// The coding-agent program: `run`, `send`, `sessions` and `follow`.

@@ -4,7 +4,7 @@ use crate::{
     Result,
     client::{Connection, exit_code, query},
     commands::Execution,
-    usage,
+    guest, usage,
 };
 use reqwest::Method;
 use std::io::{self, Read};
@@ -29,19 +29,20 @@ pub(super) fn run(execution: &Execution, project: Option<&str>) -> Result<u8> {
             "standard input is more than the 1 MiB limit; write it to a file and use si cp".into(),
         );
     }
-    let mut response = connection.checked(
-        Method::POST,
-        &format!(
-            "{path}?{}",
-            query(
-                &words,
-                execution.cwd.as_deref(),
-                execution.timeout,
-                &execution.env
-            )
-        ),
-        input,
-    )?;
+    let cwd = execution
+        .cwd
+        .as_deref()
+        .map(|cwd| guest::resolve_path(cwd, false));
+    let mut response = connection
+        .checked(
+            Method::POST,
+            &format!(
+                "{path}?{}",
+                query(&words, cwd.as_deref(), execution.timeout, &execution.env)
+            ),
+            input,
+        )
+        .map_err(|error| guest::cwd_error(error, cwd.as_deref()))?;
     let code = exit_code(&response, true)?;
     if response
         .headers()

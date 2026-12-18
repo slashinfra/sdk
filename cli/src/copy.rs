@@ -2,7 +2,7 @@ use crate::auth::JsonBody;
 use crate::{
     Result,
     client::{Connection, completion_values, encode, exit_code, query, svm_candidates, svm_rows},
-    guest::HOME,
+    guest::{HOME, resolve_path},
     usage,
 };
 use clap_complete::engine::{CompletionCandidate, PathCompleter, ValueCompleter};
@@ -281,13 +281,7 @@ fn remote(value: &str) -> Option<(Option<&str>, String)> {
     }
     Some((
         if svm.is_empty() { None } else { Some(svm) },
-        if path.starts_with('/') {
-            path.into()
-        } else if ["", ".", "~"].contains(&path) {
-            format!("{HOME}/")
-        } else {
-            format!("{HOME}/{}", path.strip_prefix("~/").unwrap_or(path))
-        },
+        resolve_path(path, true),
     ))
 }
 

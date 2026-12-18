@@ -73,6 +73,7 @@ process_test!(test_profiles);
 process_test!(test_secrets);
 process_test!(test_ssh_keys);
 process_test!(test_exec_bytes_status_and_query);
+process_test!(test_cwd_resolves_like_cp_and_names_a_missing_directory);
 process_test!(test_exec_leaves_an_open_socket_stdin_unread);
 process_test!(test_usage_errors);
 process_test!(test_file_transfers);

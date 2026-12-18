@@ -1,4 +1,4 @@
-use crate::client;
+use crate::{client, guest::HOME};
 use clap::Subcommand;
 use clap_complete::engine::ArgValueCandidates;
 
@@ -10,8 +10,10 @@ pub(crate) struct JobExecution {
     /// Run this shell script with bash -c instead of a program.
     #[arg(short = 'c', long)]
     pub(crate) command: Option<String>,
-    /// The working directory in the SVM; the home directory by default.
-    #[arg(long)]
+    #[arg(
+        long,
+        help = format!("The working directory in the SVM; relative paths start at {HOME}.")
+    )]
     pub(crate) cwd: Option<String>,
     /// A variable of this job only; repeat it. The value is split at its first `=`.
     #[arg(long, value_name = "KEY=value")]

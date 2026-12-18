@@ -34,6 +34,46 @@ class ExecFilesMixin:
         self.server.route = lambda *args: (200, {}, b'output')
         self.assertIn(b'did not report an exit code', self.run_cli('exec',ID,'--','true',code=1).stderr)
 
+    def test_cwd_resolves_like_cp_and_names_a_missing_directory(self):
+        def route(method, path, body):
+            if method == 'POST' and path.startswith('/usr/bin/job?') and 'arg=wait' in path:
+                return 200, {'X-Exit-Code': '0'}, b'done'
+            if method == 'POST' and path.startswith('/usr/bin/job?'):
+                return 200, {}, b'12\n'
+            if method == 'POST' and path.startswith(('/usr/bin/env', '/bin/bash')):
+                return 200, {'X-Exit-Code': '0'}, b''
+            if method == 'PUT':
+                return 200, {}, b''
+            if path.endswith('.log'):
+                offset = next((headers.get('range', 'bytes=0-') for _,p,headers,_ in reversed(self.server.requests) if p.endswith('.log')), 'bytes=0-')
+                return (200, {}, b'agent result') if offset == 'bytes=0-' else (416, {}, b'')
+            return 404, {}, error_body('not_found')
+        self.server.route = route
+        cwd_of = lambda path: urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get('cwd')
+        for cwd, sent in [('site', HOME + '/site'), ('~/site', HOME + '/site'), ('~', HOME), ('/srv', '/srv')]:
+            with self.subTest(command='exec', cwd=cwd):
+                self.run_cli('exec', ID, '--cwd', cwd, '--', 'pwd')
+                self.assertEqual(cwd_of(self.server.requests[-1][1]), [sent])
+        for cwd, sent in [('site', HOME + '/site'), ('~', HOME), ('/srv', '/srv')]:
+            with self.subTest(command='job start', cwd=cwd):
+                self.run_cli('job', 'start', ID, '--cwd', cwd, '-c', 'pwd')
+                self.assertEqual(cwd_of(self.server.requests[-1][1]), [sent])
+        for cwd, sent in [('site', HOME + '/site'), ('~', HOME), ('/srv', '/srv')]:
+            with self.subTest(command='agent run', cwd=cwd):
+                self.run_cli('agent', 'run', ID, '--agent', 'claude', '--cwd', cwd, '--', 'hi')
+                started = next(body for method, path, _, body in reversed(self.server.requests)
+                               if method == 'POST' and 'arg=-q' in path)
+                argv = shlex.split(started.decode().split(' -- "$(cat ', 1)[0])
+                self.assertEqual(argv, [AGENT_PATH, 'run', '--agent', 'claude', '--cwd', sent])
+        def missing(method, path, body):
+            cwd = cwd_of(path)[0]
+            return 404, {'x-si-error': 'not_found'}, f'svm: cd: {cwd}: No such file or directory (not_found)\n'
+        self.server.route = missing
+        failed = self.run_cli('exec', ID, '--cwd', '/srv', '--', 'pwd', code=2)
+        self.assertEqual(failed.stderr, f'no directory /srv in the SVM; its home is {HOME}\n'.encode())
+        failed = self.run_cli('job', 'start', ID, '--cwd', 'site', '-c', 'pwd', code=2)
+        self.assertEqual(failed.stderr, f'no directory {HOME}/site in the SVM; its home is {HOME}\n'.encode())
+
     def test_exec_leaves_an_open_socket_stdin_unread(self):
         # A CI runner or a service manager can hand si a standard input that never ends: exec sends at once instead of waiting for its end.
         self.server.route = lambda *args: (200, {'X-Exit-Code': '0'}, b'done')

@@ -74,7 +74,7 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
                 agent.clone(),
             ];
             if let Some(cwd) = cwd {
-                arguments.extend(["--cwd".into(), cwd.clone()]);
+                arguments.extend(["--cwd".into(), guest::resolve_path(cwd, false)]);
             }
             if json {
                 arguments.push("--json".into());
