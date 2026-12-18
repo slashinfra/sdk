@@ -2,6 +2,13 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.5.0](https://github.com/slashinfra/sdk/compare/js-v0.4.0...js-v0.5.0) (2026-12-18)
+
+
+### Features
+
+* project_required in the generated clients ([0c1bd17](https://github.com/slashinfra/sdk/commit/0c1bd17e26e07cc77932b107f59427a7af4141c0))
+
 ## [0.4.0](https://github.com/slashinfra/sdk/compare/js-v0.3.0...js-v0.4.0) (2026-12-18)
 
 
