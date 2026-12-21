@@ -104,6 +104,21 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
                 .ok_or("no matching agent session; run si svm agent sessions")?;
             crate::terminal::attach(svm, &row.name, project)
         }
+        Agent::Setup {
+            svm,
+            agent,
+            dry_run,
+            skip_key,
+            yes,
+        } => crate::agent_setup::run(
+            svm.as_deref(),
+            agent,
+            skip_key,
+            *dry_run,
+            *yes,
+            json,
+            project,
+        ),
     }
 }
 

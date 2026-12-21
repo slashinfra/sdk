@@ -12,6 +12,7 @@ mod org;
 mod port;
 mod schedule;
 mod service;
+mod skill;
 mod snapshot;
 mod ssh;
 mod svm;
@@ -29,6 +30,7 @@ pub(crate) use org::{
 pub(crate) use port::Port;
 pub(crate) use schedule::Schedule;
 pub(crate) use service::Service;
+pub(crate) use skill::{SkillCommand, SkillOptions};
 pub(crate) use snapshot::Snapshot;
 pub(crate) use ssh::SetupCommand;
 pub(crate) use svm::SvmCommand;
@@ -99,7 +101,7 @@ pub(crate) fn confirm_delete(yes: bool, prompt: &str) -> crate::Result<bool> {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    /// Sign in with the browser
+    /// Sign in or create an account in the browser
     Login {
         #[arg(
             id = "project",
@@ -178,6 +180,15 @@ pub(crate) enum Command {
     Schema {
         /// The kebab-case schema name; omit it to list the schemas.
         name: Option<String>,
+    },
+    /// Print the agent skill that teaches every si command
+    #[command(disable_help_subcommand = true)]
+    Skill {
+        // Stops the global --project from propagating into skill install and uninstall, which use --project as a scope flag.
+        #[arg(long, value_name = "PROJECT", hide = true)]
+        project: Option<String>,
+        #[command(subcommand)]
+        command: Option<SkillCommand>,
     },
     /// Turn anonymous usage data on or off, or show its state
     #[command(disable_help_subcommand = true)]

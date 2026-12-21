@@ -255,6 +255,7 @@ class ConnectionDetail(TypedDict):
 
 
 ErrorCode: TypeAlias = Literal[
+    "account_not_linked",
     "api_version_unsupported",
     "bad_preview",
     "bad_proxy_request",
@@ -271,6 +272,7 @@ ErrorCode: TypeAlias = Literal[
     "dedicated_capacity",
     "default_project",
     "disk_full",
+    "email_not_accepted",
     "env_too_large",
     "exec_skipped",
     "exec_timeout",

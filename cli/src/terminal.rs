@@ -22,7 +22,7 @@ use std::{
 };
 use tty::status;
 
-pub(super) fn open(
+pub(crate) fn open(
     svm: Option<&str>,
     program: &str,
     arguments: &[String],

@@ -357,7 +357,7 @@ fn path(value: &str) -> String {
 fn limit() -> Box<dyn std::error::Error> {
     "the file is larger than the 95 MiB limit; split it or use si svm exec with tar".into()
 }
-fn upload(connection: &Connection, remote: &str, data: Vec<u8>) -> Result<()> {
+pub(super) fn upload(connection: &Connection, remote: &str, data: Vec<u8>) -> Result<()> {
     if data.len() as u64 > MAX_BYTES {
         return Err(limit());
     }
@@ -383,7 +383,7 @@ fn upload(connection: &Connection, remote: &str, data: Vec<u8>) -> Result<()> {
     }
 }
 /// The bytes of a remote file; `word` is the remote side as typed, which a directory's refusal names.
-fn download(connection: &Connection, remote: &str, word: &str) -> Result<Vec<u8>> {
+pub(super) fn download(connection: &Connection, remote: &str, word: &str) -> Result<Vec<u8>> {
     let response = match connection.checked_file(Method::GET, &path(remote), vec![]) {
         Ok(response) => response,
         Err(error) if has_code(error.as_ref(), "not_found") => {
@@ -414,7 +414,7 @@ fn download(connection: &Connection, remote: &str, word: &str) -> Result<Vec<u8>
     }
     Ok(data)
 }
-fn script(connection: &Connection, command: &str) -> Result<()> {
+pub(super) fn script(connection: &Connection, command: &str) -> Result<()> {
     let response = connection.checked(
         Method::POST,
         &format!(

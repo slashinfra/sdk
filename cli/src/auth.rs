@@ -28,6 +28,7 @@ pub(super) fn run(arguments: &Arguments) -> Result<u8> {
         | Command::Setup { .. }
         | Command::Feedback { .. }
         | Command::Schema { .. }
+        | Command::Skill { .. }
         | Command::Telemetry { .. }
         | Command::Update { .. } => Err("not an authentication command".into()),
     }
@@ -47,20 +48,17 @@ fn login(json_output: bool) -> Result<u8> {
         .as_ref()
         .is_some_and(|pending| pending.expires_at.unix() > now);
     let mut started_new = false;
-    let mut initial_expires_in = 0;
     if !pending_active {
         let old_refresh = credentials.refresh_token.clone();
-        let (fresh, expires_in) = begin_login(&client, &base, old_refresh)?;
-        credentials = fresh;
+        credentials = begin_login(&client, &base, old_refresh)?;
         started_new = true;
-        initial_expires_in = expires_in;
     }
     if started_new && !interactive {
         let pending = credentials
             .pending
             .clone()
             .ok_or("the login has no pending code; run si login")?;
-        print_pending(json_output, &pending, initial_expires_in)?;
+        print_pending(json_output, &pending)?;
         return Ok(75);
     }
     if interactive {
@@ -68,21 +66,14 @@ fn login(json_output: bool) -> Result<u8> {
             .pending
             .clone()
             .ok_or("the login has no pending code; run si login")?;
-        eprintln!(
-            "Open {} in a browser and approve code {}.",
-            pending.verification_uri_complete, pending.user_code
-        );
+        print_pending(false, &pending)?;
         eprintln!("Waiting for the approval...");
-        open_browser(&pending.verification_uri_complete)?;
+        open_browser(&login_links(&pending).0)?;
     }
     poll_login(&client, &mut credentials, interactive, json_output, &base)
 }
 
-fn begin_login(
-    client: &Client,
-    base: &str,
-    old_refresh: Option<String>,
-) -> Result<(Credentials, u64)> {
+fn begin_login(client: &Client, base: &str, old_refresh: Option<String>) -> Result<Credentials> {
     let discovery = oauth::discover(client, base)?;
     let code: DeviceCodeResponse = oauth::request_device_code(client, &discovery)?;
     let pending = Pending {
@@ -107,39 +98,27 @@ fn begin_login(
         *slot = Some(saved);
         Ok(())
     })?;
-    Ok((credentials, code.expires_in))
+    Ok(credentials)
 }
 
-fn print_pending(json_output: bool, pending: &Pending, expires_in: u64) -> Result<()> {
+/// The GitHub and email links: the device answer's `verification_uri_complete` already carries `?user_code=`.
+fn login_links(pending: &Pending) -> (String, String) {
+    let link = &pending.verification_uri_complete;
+    (format!("{link}&via=github"), format!("{link}&via=email"))
+}
+
+fn print_pending(json_output: bool, pending: &Pending) -> Result<()> {
+    let (github, email) = login_links(pending);
     if json_output {
         write_json(&json!({
             "status": "pending",
-            "verification_uri_complete": pending.verification_uri_complete,
             "user_code": pending.user_code,
-            "expires_in": expires_in,
+            "links": {"github": github, "email": email},
         }))?;
     } else {
         eprintln!(
-            "Ask the user to open this link and approve code {}:\n{}\nThen run si login again.",
-            pending.user_code, pending.verification_uri_complete
-        );
-    }
-    Ok(())
-}
-
-fn print_still_pending(json_output: bool, pending: &Pending) -> Result<()> {
-    if json_output {
-        let remaining = pending.expires_at.remaining(oauth::now_seconds());
-        write_json(&json!({
-            "status": "pending",
-            "verification_uri_complete": pending.verification_uri_complete,
-            "user_code": pending.user_code,
-            "expires_in": remaining,
-        }))?;
-    } else {
-        eprintln!(
-            "Still waiting for the user to approve code {}:\n{}\nRun si login again after the user approves.",
-            pending.user_code, pending.verification_uri_complete
+            "To sign in or create an account, open one link:\n  GitHub  {github}\n  Email   {email}\nCheck that the page shows {}.",
+            pending.user_code
         );
     }
     Ok(())
@@ -229,7 +208,7 @@ fn still_pending(credentials: &Credentials, json_output: bool) -> Result<u8> {
         .pending
         .as_ref()
         .ok_or("the login has no pending code; run si login")?;
-    print_still_pending(json_output, pending)?;
+    print_pending(json_output, pending)?;
     Ok(75)
 }
 
@@ -245,13 +224,12 @@ fn expire_pending(
         return Err("the login code expired; run si login".into());
     }
     let old_refresh = credentials.refresh_token.clone();
-    let (fresh, expires_in) = begin_login(client, base, old_refresh)?;
-    *credentials = fresh;
+    *credentials = begin_login(client, base, old_refresh)?;
     let pending = credentials
         .pending
         .clone()
         .ok_or("the login has no pending code; run si login")?;
-    print_pending(json_output, &pending, expires_in)?;
+    print_pending(json_output, &pending)?;
     Ok(75)
 }
 
@@ -355,11 +333,13 @@ fn finish_login(
 }
 
 fn login_denied() -> Box<dyn std::error::Error> {
-    crate::failure(
-        "the user denied the login; run si login to ask again",
-        3,
-        Some("access_denied"),
-    )
+    Box::new(crate::Failure {
+        message: "the user denied the login".to_owned(),
+        code: 3,
+        error_code: Some("access_denied".to_owned()),
+        fix: "run si login to ask again, then approve the code it shows".to_owned(),
+        next: Some("si login".to_owned()),
+    })
 }
 
 fn login_poll_unit_ms() -> Result<u64> {

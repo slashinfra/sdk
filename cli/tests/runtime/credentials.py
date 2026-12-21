@@ -14,6 +14,38 @@ from .fixture import (
 
 
 class CredentialsMixin:
+    def test_login_prints_github_and_email_links(self):
+        device = {
+            'device_code': 'device-secret',
+            'user_code': 'ABCD-EFGH',
+            'verification_uri_complete': 'https://console.slashinfra.com/device?user_code=ABCD-EFGH',
+            'expires_in': 1800,
+            'interval': 1,
+        }
+        self.server.route = lambda method, path, body: (200, {}, device)
+        text_config = pathlib.Path(self.home.name) / 'text'
+        text = self.run_cli('login', piped=True, code=75, environment={'SI_CONFIG_DIR': str(text_config)})
+        self.assertEqual(text.stdout, b'')
+        self.assertEqual(text.stderr, (
+            'To sign in or create an account, open one link:\n'
+            '  GitHub  https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github\n'
+            '  Email   https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email\n'
+            'Check that the page shows ABCD-EFGH.\n'
+        ).encode())
+        json_config = pathlib.Path(self.home.name) / 'json'
+        answer = self.run_cli('--json', 'login', piped=True, code=75, environment={'SI_CONFIG_DIR': str(json_config)})
+        self.assertEqual(answer.stderr, b'')
+        self.assertEqual(json.loads(answer.stdout), {
+            'status': 'pending',
+            'user_code': 'ABCD-EFGH',
+            'links': {
+                'github': 'https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github',
+                'email': 'https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email',
+            },
+        })
+        self.assertEqual([(method, path) for method, path, _, _ in self.server.requests],
+                         [('POST', '/device/code'), ('POST', '/device/code')])
+
     def test_connections(self):
         connection = {'id': 'conn_0123456789', 'provider': 'github', 'account': 'ada', 'status': 'active', 'created_ms': 0}
         authorize = 'https://github.com/login/oauth/authorize?client_id=fixture&state=fixed'

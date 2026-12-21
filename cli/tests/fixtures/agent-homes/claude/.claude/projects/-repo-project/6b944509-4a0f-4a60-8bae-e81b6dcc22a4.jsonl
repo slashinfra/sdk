@@ -1,0 +1,4 @@
+{"type":"user","cwd":"{{REPO}}","message":{"role":"user","content":"Fixture repository session for Claude."}}
+{"type":"last-prompt","lastPrompt":"Earlier fixture prompt."}
+{"type":"assistant","cwd":"{{REPO}}","message":{"role":"assistant","content":"Fixture answer."}}
+{"type":"ai-title","aiTitle":"Repo Claude session"}

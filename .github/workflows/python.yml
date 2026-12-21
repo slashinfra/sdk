@@ -5,6 +5,7 @@ on:
     paths:
       - "python/**"
       - "spec/**"
+      - "skills/**"
       - ".github/workflows/python.yml"
   push:
     branches:
@@ -12,6 +13,7 @@ on:
     paths:
       - "python/**"
       - "spec/**"
+      - "skills/**"
       - ".github/workflows/python.yml"
 
 permissions:

@@ -8,11 +8,12 @@ use commands::{Arguments, Command, OrgCommand};
 use serde_json::json;
 use std::{
     cell::RefCell,
-    io::{self, IsTerminal, Read, Write},
+    io::{self, Read, Write},
     process::ExitCode,
     time::Instant,
 };
 
+mod agent_setup;
 mod agents;
 mod audit;
 mod auth;
@@ -48,6 +49,7 @@ mod schedule;
 mod schema;
 mod secrets;
 mod service;
+mod skill;
 mod snapshots;
 mod ssh;
 mod ssh_keys;
@@ -139,9 +141,14 @@ fn command_path(matches: &clap::ArgMatches) -> String {
     path.join(" ")
 }
 
-/// Whether this command sends a telemetry event: telemetry and feedback are explicit actions, not usage to measure.
+/// Whether this command sends a telemetry event: telemetry and feedback are explicit actions, not usage to measure, and
+/// `si skill` runs without config or network.
 fn sends_telemetry(path: &str) -> bool {
-    path != "feedback" && path != "telemetry" && !path.starts_with("telemetry ")
+    path != "feedback"
+        && path != "telemetry"
+        && !path.starts_with("telemetry ")
+        && path != "skill"
+        && !path.starts_with("skill ")
 }
 
 /// The top-level command that the words name, when they name one: the docs page of a usage error.
@@ -724,17 +731,15 @@ fn run() -> u8 {
     let command = command_path(&matches);
     set_command_path(&command);
     set_project_reference(arguments.project.as_deref());
-    let telemetry = telemetry::state().ok();
-    let notice = sends_telemetry(&command)
-        && telemetry
-            .as_ref()
-            .is_some_and(|state| state.enabled && state.notice)
-        && io::stderr().is_terminal();
-    if notice {
-        // The notice is best effort: failing to record it must not change what the command prints or returns.
-        if telemetry::show_notice().is_err() {}
-    }
-    let updates = !matches!(&arguments.command, Command::Update { .. });
+    let telemetry = if sends_telemetry(&command) {
+        telemetry::state().ok()
+    } else {
+        None
+    };
+    let updates = !matches!(
+        &arguments.command,
+        Command::Update { .. } | Command::Skill { .. }
+    );
     let refresh_latest = updates
         && match notice::needs_refresh() {
             Ok(refresh) => refresh,
@@ -753,6 +758,7 @@ fn run() -> u8 {
         Command::Setup { command } => ssh::run(command, arguments.json),
         Command::Feedback { text } => feedback::run(text, arguments.json),
         Command::Schema { name } => schema::run(name.as_deref()),
+        Command::Skill { command, .. } => skill::run(command.as_ref(), arguments.json),
         Command::Telemetry { command } => telemetry::run(command, arguments.json),
     };
     let (code, error_code) = match result {
@@ -770,8 +776,7 @@ fn run() -> u8 {
     if updates && let Err(error) = notice::finish(arguments.json) {
         eprintln!("{error}");
     }
-    let telemetry = if !notice
-        && let Some(state) = &telemetry
+    let telemetry = if let Some(state) = &telemetry
         && sends_telemetry(&command)
     {
         telemetry::event(state, &command, code, error_code.as_deref(), started)

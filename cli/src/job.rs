@@ -182,7 +182,11 @@ fn job_result(connection: &Connection, words: &[String]) -> Result<u8> {
     Ok(code)
 }
 
-fn wait_job(connection: &Connection, number: u64, timeout: Option<u64>) -> Result<(u8, String)> {
+pub(super) fn wait_job(
+    connection: &Connection,
+    number: u64,
+    timeout: Option<u64>,
+) -> Result<(u8, String)> {
     let started = Instant::now();
     loop {
         if timeout.is_some_and(|seconds| started.elapsed().as_secs() >= seconds) {
@@ -221,6 +225,14 @@ fn wait_job(connection: &Connection, number: u64, timeout: Option<u64>) -> Resul
         let response = connection.checked_response(response, "run si svm job ls")?;
         return Ok((exit_code(&response, false)?, response.text()?));
     }
+}
+
+pub(super) fn job_log(connection: &Connection, number: u64) -> Result<String> {
+    let response = connection.checked_response(
+        connection.send(Method::GET, &format!("/var/log/jobs/{number}.log"), vec![])?,
+        "run si svm job ls",
+    )?;
+    Ok(response.text()?)
 }
 
 pub(super) fn follow_log(connection: &Connection, number: u64) -> Result<u8> {

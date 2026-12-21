@@ -33,10 +33,6 @@ impl Timestamp {
         now >= self.0
     }
 
-    pub(super) fn remaining(&self, now: i64) -> u64 {
-        u64::try_from(self.0.saturating_sub(now)).unwrap_or(0)
-    }
-
     pub(super) fn rfc3339(&self) -> String {
         chrono::DateTime::from_timestamp(self.0, 0).map_or_else(
             || self.0.to_string(),

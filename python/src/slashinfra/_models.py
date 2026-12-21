@@ -605,6 +605,7 @@ class ConnectionDetail(BaseModel):
 
 
 class ErrorCode(StrEnum):
+    account_not_linked = "account_not_linked"
     api_version_unsupported = "api_version_unsupported"
     bad_preview = "bad_preview"
     bad_proxy_request = "bad_proxy_request"
@@ -621,6 +622,7 @@ class ErrorCode(StrEnum):
     dedicated_capacity = "dedicated_capacity"
     default_project = "default_project"
     disk_full = "disk_full"
+    email_not_accepted = "email_not_accepted"
     env_too_large = "env_too_large"
     exec_skipped = "exec_skipped"
     exec_timeout = "exec_timeout"

@@ -44,6 +44,8 @@ class Updates(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.TemporaryDirectory()
         self.addCleanup(self.home.cleanup)
+        self.user_home = pathlib.Path(self.home.name)/'home'
+        self.user_home.mkdir()
         self.directory = pathlib.Path(self.home.name).resolve()/'bin with spaces'
         self.directory.mkdir()
         self.binary = self.directory/'si'
@@ -106,7 +108,7 @@ class Updates(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever,kwargs={'poll_interval':.01},daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        self.environment = {**os.environ,'SI_TEST_DOWNLOAD_ORIGIN':'http://127.0.0.1:'+str(self.server.server_port),'SI_CONFIG_DIR':'/dev/null/config','SI_API_KEY':'must-not-leak'}
+        self.environment = {**os.environ,'HOME':str(self.user_home),'SI_TEST_DOWNLOAD_ORIGIN':'http://127.0.0.1:'+str(self.server.server_port),'SI_CONFIG_DIR':'/dev/null/config','SI_API_KEY':'must-not-leak'}
     def update(self,code=0,binary=None):
         process = subprocess.run([str(binary or self.binary),'update','--json'],env=self.environment,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=10)
         self.assertEqual(process.returncode,code,process.stderr.decode())
@@ -128,6 +130,48 @@ class Updates(unittest.TestCase):
         process = self.command()
         self.assertEqual(process.stdout.decode(),'updated 0.5.0 to 0.10.0 at '+str(self.binary)+'\n\n'+NOTES+'\n')
         self.assertEqual(process.stderr,b'')
+    def test_update_refreshes_older_installed_skills_and_leaves_newer(self):
+        home = pathlib.Path(self.environment['HOME'])
+        older = home/'.claude/skills/si/SKILL.md'
+        older.parent.mkdir(parents=True)
+        older.write_text('---\nname: si\ndescription: "old"\nmetadata:\n  version: 0.4.0\n---\n\nold\n')
+        unversioned = home/'.agents/skills/si-sdk/SKILL.md'
+        unversioned.parent.mkdir(parents=True)
+        unversioned.write_text('---\nname: si-sdk\ndescription: "old"\n---\n\nold sdk\n')
+        newer = home/'.agents/skills/si/SKILL.md'
+        newer.parent.mkdir(parents=True)
+        newer_content = '---\nname: si\ndescription: "new"\nmetadata:\n  version: 9.9.9\n---\n\nnew\n'
+        newer.write_text(newer_content)
+        foreign = home/'.claude/skills/si-sdk/SKILL.md'
+        foreign.parent.mkdir(parents=True)
+        foreign_content = '---\nname: other\ndescription: "other"\nmetadata:\n  version: 0.1.0\n---\n\nother\n'
+        foreign.write_text(foreign_content)
+        process = self.command()
+        self.assertEqual(process.stderr,b'')
+        stdout = process.stdout.decode()
+        self.assertEqual([line for line in stdout.splitlines() if line.startswith('refreshed skill ')], [
+            'refreshed skill si at ~/.claude/skills/si',
+            'refreshed skill si-sdk at ~/.agents/skills/si-sdk',
+        ])
+        self.assertLess(stdout.index(NOTES),stdout.index('refreshed skill si at'))
+        self.assertIn(f'metadata:\n  version: {RELEASE_VERSION}\n',older.read_text())
+        self.assertIn('\n# si\n',older.read_text())
+        self.assertNotIn('description: "old"',older.read_text())
+        self.assertIn(f'metadata:\n  version: {RELEASE_VERSION}\n',unversioned.read_text())
+        self.assertNotIn('description: "old"',unversioned.read_text())
+        self.assertEqual(newer.read_text(),newer_content)
+        self.assertEqual(foreign.read_text(),foreign_content)
+    def test_a_failed_skill_refresh_warns_without_failing_the_update(self):
+        home = pathlib.Path(self.environment['HOME'])
+        (home/'.claude/skills/si/SKILL.md').mkdir(parents=True)
+        process = self.command()
+        stdout = process.stdout.decode()
+        self.assertIn('updated 0.5.0 to 0.10.0 at '+str(self.binary),stdout)
+        self.assertNotIn('refreshed skill',stdout)
+        lines = process.stderr.decode().splitlines()
+        self.assertEqual(len(lines),1,lines)
+        self.assertTrue(lines[0].startswith('warning: could not refresh installed skills: '),lines)
+        self.version('0.10.0')
     def test_update_succeeds_when_the_notes_answer_500(self):
         self.notes_status = 500
         process = self.command()

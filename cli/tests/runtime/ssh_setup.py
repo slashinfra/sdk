@@ -2,7 +2,7 @@ import json
 import pathlib
 import stat
 
-from .fixture import BINARY
+from .fixture import BINARY, ID
 
 
 class SshSetupMixin:
@@ -54,3 +54,17 @@ class SshSetupMixin:
         result = self.run_cli('--json', 'setup', 'ssh')
         self.assertEqual(json.loads(result.stdout), {'path': str(config), 'changed': True})
         self.assertEqual(config.read_text(), block + '\n')
+
+    def test_ssh_setup_names_the_hosts_of_the_logins_environment(self):
+        home = pathlib.Path(self.home.name)
+        self.environment['HOME'] = str(home)
+        for record_host, hint in [(ID + '.slashinfra.dev', 'ssh <name>.slashinfra.dev'),
+                                  (ID + '-dev.slashinfra.dev', 'ssh <name>-dev.slashinfra.dev')]:
+            with self.subTest(hint=hint):
+                for leftover in [home/'.ssh'/'config', home/'cache.json']:
+                    if leftover.exists(): leftover.unlink()
+                self.server.route = lambda method, path, body, record_host=record_host: (
+                    200, {}, {'id': ID, 'name': 'web', 'host': record_host, 'state': 'running', 'created_ms': 0})
+                self.run_cli('svm', 'default', 'web')
+                result = self.run_cli('setup', 'ssh')
+                self.assertEqual(result.stderr.decode(), f'Added SSH access to ~/.ssh/config. Try: {hint}\n')

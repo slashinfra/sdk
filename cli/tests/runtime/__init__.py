@@ -12,11 +12,13 @@ from .resources import ResourcesMixin
 from .exec_files import ExecFilesMixin
 from .images import ImagesMixin
 from .terminal_shell import TerminalShellMixin
+from .agent_setup import AgentSetupMixin
 from .terminal import TerminalMixin
 from .services import ServicesMixin
 from .errors import ErrorsMixin
 from .telemetry_feedback import TelemetryFeedbackMixin
 from .ssh_setup import SshSetupMixin
+from .skills import SkillsMixin
 from .golden import GoldenMixin
 from .fixture import RuntimeFixture
 
@@ -36,11 +38,13 @@ class Runtime(
     ExecFilesMixin,
     ImagesMixin,
     TerminalShellMixin,
+    AgentSetupMixin,
     TerminalMixin,
     ServicesMixin,
     ErrorsMixin,
     TelemetryFeedbackMixin,
     SshSetupMixin,
+    SkillsMixin,
     GoldenMixin,
     RuntimeFixture,
 ):

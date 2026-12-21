@@ -3,5 +3,5 @@ exit 2
 --- stdout
 --- stderr
 error: unknown command frobnicate (invalid_arguments)
-  fix: si has: login, logout, whoami, svm, org, setup, update, feedback, schema, telemetry
+  fix: si has: login, logout, whoami, svm, org, setup, update, feedback, schema, skill, telemetry
   docs: https://slashinfra.com/docs/reference/cli.md

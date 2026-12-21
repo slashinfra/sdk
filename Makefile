@@ -28,7 +28,7 @@ else
 ACTIVE := $(PKG)
 endif
 
-.PHONY: help setup check api-check api-update test test-live build generate
+.PHONY: help setup check api-check api-update test test-live build generate skill
 
 help:
 	@echo "Usage: make <target> [PKG=python|js|cli|examples]"
@@ -41,6 +41,7 @@ help:
 	@echo "  test-live  Run the live suites against a deployment (SI_API_KEY and SI_BASE_URL)"
 	@echo "  build      Build wheels, JavaScript bundles and the CLI binary"
 	@echo "  generate   Regenerate API models from spec/"
+	@echo "  skill      Regenerate skills/si/SKILL.md from the command tree"
 	@echo "  help       Show this help"
 	@echo ""
 	@echo "PKG defaults to all; PKG=python, PKG=js, PKG=cli or PKG=examples narrows a target."
@@ -155,3 +156,6 @@ ifeq ($(filter js,$(ACTIVE)),js)
 	cd js && bun x openapi-typescript ../spec/api.openapi.json -o src/generated/api.ts
 	cd js && bun x vp fmt src/generated/api.ts
 endif
+
+skill:
+	cd cli && SI_GOLDEN_UPDATE=1 cargo test --locked --quiet skill_file_matches_the_command_tree

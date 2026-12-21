@@ -188,7 +188,7 @@ class ErrorsMixin:
         self.assertEqual((body['code'], body['fix'], body['docs']),
                          ('invalid_arguments', 'run si svm create --help', 'https://slashinfra.com/docs/cli/svm.md'))
         # Words that name no command list the top-level commands and link the CLI reference.
-        names = 'login, logout, whoami, svm, org, setup, update, feedback, schema, telemetry'
+        names = 'login, logout, whoami, svm, org, setup, update, feedback, schema, skill, telemetry'
         refused = self.run_cli('nonsense', code=2)
         self.assertEqual(refused.stderr.decode(),
                          'error: unknown command nonsense (invalid_arguments)\n'

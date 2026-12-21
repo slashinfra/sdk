@@ -21,6 +21,26 @@ from .fixture import (
 
 
 class CliSurfaceMixin:
+    def test_skill_prints_the_embedded_file_without_config_or_network(self):
+        skill = (pathlib.Path(__file__).resolve().parents[3] / 'skills' / 'si' / 'SKILL.md').read_bytes()
+        self.environment.pop('SI_API_KEY', None)
+        self.environment.pop('SI_TELEMETRY', None)
+        self.environment.pop('SI_PROJECT', None)
+        origin = 'http://127.0.0.1:' + str(self.server.server_port)
+        self.environment['SI_CONFIG_DIR'] = str(pathlib.Path(self.home.name) / 'missing')
+        self.environment['SI_TELEMETRY_URL'] = origin + '/'
+        self.environment['SI_TEST_DOWNLOAD_ORIGIN'] = origin
+        self.server.requests.clear()
+        self.server.token_requests.clear()
+        output = self.run_cli('skill', piped=True)
+        self.assertEqual(output.stdout, skill)
+        self.assertEqual(output.stderr, b'')
+        deadline = time.monotonic() + .4
+        while time.monotonic() < deadline and not (self.server.requests or self.server.token_requests):
+            time.sleep(.02)
+        self.assertEqual(self.server.requests, [])
+        self.assertEqual(self.server.token_requests, [])
+
     def test_exact_command_surface_and_help(self):
         expected = json.loads((pathlib.Path(__file__).parent/'command-surface.json').read_text())
         actual = json.loads(self.run_cli('--cli-schema').stdout)
@@ -105,7 +125,7 @@ Examples:
         expected = {}
         def collect(command):
             path = command['path']
-            if path and (not command['commands'] or path == 'svm inbox'):
+            if path and (not command['commands'] or path in {'svm inbox', 'skill'}):
                 expected[path] = command['about']
             for child in command['commands']:
                 collect(child)

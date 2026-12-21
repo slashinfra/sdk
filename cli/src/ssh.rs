@@ -1,7 +1,9 @@
-//! `si setup ssh`: the SSH config block that lets ssh, scp, rsync and editors reach every SVM as `<name>.slashinfra.dev` or its address.
+//! `si setup ssh`: the SSH config block that lets ssh, scp, rsync and editors reach every SVM as `<name>.slashinfra.dev` or its address
+//! (`<name>-dev.slashinfra.dev` on dev).
 
 use crate::{
     Result,
+    client::Connection,
     commands::SetupCommand,
     environment::environment,
     guest::{HOST_ZONE, SSH_USER},
@@ -54,9 +56,10 @@ fn setup(remove: bool, json_output: bool) -> Result<u8> {
         let message = match (remove, changed) {
             (true, true) => "Removed SSH access from ~/.ssh/config.".to_owned(),
             (true, false) => "No SSH access to remove in ~/.ssh/config.".to_owned(),
-            (false, true) => {
-                format!("Added SSH access to ~/.ssh/config. Try: ssh <name>.{HOST_ZONE}")
-            }
+            (false, true) => format!(
+                "Added SSH access to ~/.ssh/config. Try: ssh <name>{}",
+                Connection::api(None)?.host_suffix()?
+            ),
             (false, false) => "SSH access is already set up in ~/.ssh/config.".to_owned(),
         };
         eprintln!("{message}");

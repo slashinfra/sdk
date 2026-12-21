@@ -19,8 +19,6 @@ use std::{
 /// The public, write-only project key that the website and dashboard already ship: it only allows sending events.
 const POSTHOG_KEY: &str = "phc_p7xzyU9WyVWQpYCLmLzGS6nHV77rFDBEPUCfyd9KV3tZ";
 const CAPTURE: &str = "https://eu.i.posthog.com/i/v0/e/";
-const NOTICE: &str = "si sends anonymous usage data (command name, si version, OS, success) to improve the CLI. Turn it off: si telemetry off";
-const DETAILS: &str = "Details: https://slashinfra.com/docs/reference/telemetry";
 const BUDGET: Duration = Duration::from_secs(1);
 
 /// Why telemetry is off; the three switches are checked in this order.
@@ -44,10 +42,9 @@ impl Reason {
 pub(super) struct State {
     pub(super) enabled: bool,
     pub(super) reason: Option<Reason>,
-    pub(super) notice: bool,
 }
 
-/// The telemetry choice of this process and whether the install still has to show the notice.
+/// The telemetry choice of this process. The installer prints the notice once; the CLI never does.
 pub(super) fn state() -> Result<State> {
     let config = read_config()?;
     let environment = environment()?;
@@ -70,17 +67,6 @@ pub(super) fn state() -> Result<State> {
     Ok(State {
         enabled: reason.is_none(),
         reason,
-        notice: !config.telemetry_notice,
-    })
-}
-
-/// Prints the two notice lines once and records that they were shown.
-pub(super) fn show_notice() -> Result<()> {
-    eprintln!("{NOTICE}");
-    eprintln!("{DETAILS}");
-    update_config(|config| {
-        config.telemetry_notice = true;
-        Ok(())
     })
 }
 

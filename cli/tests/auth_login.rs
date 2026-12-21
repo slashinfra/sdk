@@ -115,7 +115,9 @@ fn discovery_interactive_login_with_approval_and_private_credentials() -> Result
         String::from_utf8_lossy(&stdout)
     );
     assert!(
-        stderr.contains("Open https://console.slashinfra.com/device?user_code=ABCD-EFGH in a browser and approve code ABCD-EFGH."),
+        stderr.replace("\r\n", "\n").contains(
+            "To sign in or create an account, open one link:\n  GitHub  https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github\n  Email   https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email\nCheck that the page shows ABCD-EFGH."
+        ),
         "{stderr}"
     );
     assert!(stderr.contains("Waiting for the approval..."), "{stderr}");
@@ -130,7 +132,7 @@ fn discovery_interactive_login_with_approval_and_private_credentials() -> Result
     assert!(marker.exists(), "browser was not opened; stderr: {stderr}");
     assert_eq!(
         std::fs::read_to_string(&marker)?,
-        "https://console.slashinfra.com/device?user_code=ABCD-EFGH"
+        "https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github"
     );
     assert_eq!(
         std::fs::metadata(&credentials)?.permissions().mode() & 0o777,
@@ -254,16 +256,18 @@ fn agent_login_handoff_pending_still_waiting_and_approved() -> Result<()> {
                 parse_json(&first.stdout),
                 json!({
                     "status": "pending",
-                    "verification_uri_complete": "https://console.slashinfra.com/device?user_code=ABCD-EFGH",
                     "user_code": "ABCD-EFGH",
-                    "expires_in": 1800,
+                    "links": {
+                        "github": "https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github",
+                        "email": "https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email",
+                    },
                 })
             );
         } else {
             assert_eq!(first.stdout, b"");
             assert_eq!(
                 String::from_utf8(first.stderr)?,
-                "Ask the user to open this link and approve code ABCD-EFGH:\nhttps://console.slashinfra.com/device?user_code=ABCD-EFGH\nThen run si login again.\n"
+                "To sign in or create an account, open one link:\n  GitHub  https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github\n  Email   https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email\nCheck that the page shows ABCD-EFGH.\n"
             );
         }
         let pending_file = parse_json(&std::fs::read(&credentials)?);
@@ -298,15 +302,22 @@ fn agent_login_handoff_pending_still_waiting_and_approved() -> Result<()> {
                 "{}",
                 String::from_utf8_lossy(&waiting.stderr)
             );
-            let body = parse_json(&waiting.stdout);
-            assert_eq!(body["status"], "pending");
-            assert_eq!(body["user_code"], "ABCD-EFGH");
-            assert!(body["expires_in"].as_u64().is_some());
+            assert_eq!(
+                parse_json(&waiting.stdout),
+                json!({
+                    "status": "pending",
+                    "user_code": "ABCD-EFGH",
+                    "links": {
+                        "github": "https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github",
+                        "email": "https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email",
+                    },
+                })
+            );
         } else {
             assert_eq!(waiting.stdout, b"");
             assert_eq!(
                 String::from_utf8(waiting.stderr)?,
-                "Still waiting for the user to approve code ABCD-EFGH:\nhttps://console.slashinfra.com/device?user_code=ABCD-EFGH\nRun si login again after the user approves.\n"
+                "To sign in or create an account, open one link:\n  GitHub  https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=github\n  Email   https://console.slashinfra.com/device?user_code=ABCD-EFGH&via=email\nCheck that the page shows ABCD-EFGH.\n"
             );
         }
         assert!(polls.load(Ordering::SeqCst) >= 1);
@@ -401,9 +412,10 @@ fn agent_login_denied_clears_pending_and_reports_access_denied() -> Result<()> {
     assert_eq!(
         parse_json(&denied.stderr),
         json!({
-            "error": "the user denied the login; run si login to ask again",
+            "error": "the user denied the login",
             "code": "access_denied",
-            "fix": "retry; if it repeats, run si feedback \"the user denied the login; run si login to ask again\"",
+            "fix": "run si login to ask again, then approve the code it shows",
+            "next": "si login",
             "docs": "https://slashinfra.com/docs/reference/errors.md#access_denied"
         })
     );
@@ -474,7 +486,7 @@ fn agent_login_expired_pending_requests_a_new_code() -> Result<()> {
     assert_eq!(second.stdout, b"");
     assert_eq!(
         String::from_utf8(second.stderr)?,
-        "Ask the user to open this link and approve code NEW0-CODE:\nhttps://console.slashinfra.com/device?user_code=NEW0-CODE\nThen run si login again.\n"
+        "To sign in or create an account, open one link:\n  GitHub  https://console.slashinfra.com/device?user_code=NEW0-CODE&via=github\n  Email   https://console.slashinfra.com/device?user_code=NEW0-CODE&via=email\nCheck that the page shows NEW0-CODE.\n"
     );
     let refreshed = parse_json(&std::fs::read(&credentials)?);
     assert_eq!(refreshed["pending"]["device_code"], "device-1");

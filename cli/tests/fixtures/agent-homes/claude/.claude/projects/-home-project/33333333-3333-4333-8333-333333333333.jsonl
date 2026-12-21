@@ -1,0 +1,2 @@
+{"type":"user","cwd":"{{HOME}}","message":{"role":"user","content":"Fixture home session for Claude."}}
+{"type":"summary","summary":"Home Claude session"}

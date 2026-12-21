@@ -37,6 +37,7 @@ SVMs:
   svm agent sessions             List the coding agent sessions of an SVM, newest first
   svm agent send                 Send a message to a coding agent session
   svm agent attach               Attach to the terminal of a coding agent session
+  svm agent setup                Give the coding agents in an SVM this computer's skills and memories, and sign them in
   svm service add                Add a service and start it; the command starts after --
   svm service ls                 List the services: name, state, pid, restarts and port
   svm service get                Print one service: its definition and state
@@ -110,13 +111,16 @@ Organization:
   org usage                      Print the usage of the project: run time, CPU, memory, disk, network and storage
 
 Account and CLI:
-  login                          Sign in with the browser
+  login                          Sign in or create an account in the browser
   logout                         Sign out and delete the saved login on this computer
   whoami                         Print the organization, role and identity of this login, key or SVM
   setup ssh                      Let ssh, scp, rsync and editors on this computer reach every SVM by name
   update                         Install the latest si release and print what changed since your version
   feedback                       Send feedback or a bug report to the /infra team
   schema                         Print the JSON Schema of a record that si --json prints
+  skill                          Print the agent skill that teaches every si command
+  skill install                  Install the si and SDK skills for Claude Code, Codex and OpenCode
+  skill uninstall                Remove the skills that si skill install wrote
   telemetry status               Print whether anonymous usage data is on, and why it is off
   telemetry on                   Turn anonymous usage data on
   telemetry off                  Turn anonymous usage data off

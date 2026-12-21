@@ -1,0 +1,2 @@
+{"type":"user","cwd":"{{TMP}}","message":{"role":"user","content":"Fixture temporary session for Claude."}}
+{"type":"last-prompt","lastPrompt":"Temp Claude session"}

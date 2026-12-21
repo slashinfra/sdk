@@ -17,15 +17,8 @@ pub(super) struct Config {
     pub(super) default_svm: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) telemetry: Option<bool>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub(super) telemetry_notice: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(super) telemetry_id: String,
-}
-
-#[allow(clippy::trivially_copy_pass_by_ref)]
-fn is_false(value: &bool) -> bool {
-    !*value
 }
 
 pub(super) fn read_config() -> Result<Config> {
@@ -66,10 +59,6 @@ fn read_config_at(path: &std::path::Path) -> Result<Config> {
             .unwrap_or("")
             .into(),
         telemetry: value.get("telemetry").and_then(Value::as_bool),
-        telemetry_notice: value
-            .get("telemetry_notice")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
         telemetry_id: value
             .get("telemetry_id")
             .and_then(Value::as_str)

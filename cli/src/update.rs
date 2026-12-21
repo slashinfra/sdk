@@ -58,7 +58,7 @@ pub(super) fn run(as_json: bool, check: bool) -> Result<u8> {
     let _lock = Lock(lock_path);
     let origin = origin()?;
     let client = update_client()?;
-    let progress = Progress(!as_json && std::io::stderr().is_terminal());
+    let progress = Progress::new(!as_json && std::io::stderr().is_terminal());
     progress.show("checking for a new version")?;
     let version = latest(&client, &origin)?;
     if version <= before {
@@ -197,7 +197,7 @@ fn notes_client() -> Result<Client> {
 fn check_update(as_json: bool, before: &Version) -> Result<u8> {
     let origin = origin()?;
     let client = update_client()?;
-    let progress = Progress(!as_json && std::io::stderr().is_terminal());
+    let progress = Progress::new(!as_json && std::io::stderr().is_terminal());
     progress.show("checking for a new version")?;
     let version = latest(&client, &origin)?;
     if version <= *before {
@@ -272,6 +272,22 @@ fn one_line(error: &impl std::fmt::Display) -> String {
         .join(" ")
 }
 
+fn refresh_skills(version: &Version, as_json: bool) {
+    match crate::skill::refresh_user_skills(&version.to_string()) {
+        Ok(refreshed) => {
+            if !as_json {
+                for (name, path) in refreshed {
+                    println!("refreshed skill {name} at {path}");
+                }
+            }
+        }
+        Err(error) => eprintln!(
+            "warning: could not refresh installed skills: {}",
+            one_line(&error)
+        ),
+    }
+}
+
 fn report_notes_unavailable(version: &Version, reason: &str) {
     eprintln!("release notes unavailable ({reason}): {RELEASES}/tag/cli-v{version}");
 }
@@ -340,13 +356,27 @@ fn asset_host(url: &reqwest::Url) -> bool {
         )
 }
 
-struct Progress(bool);
+pub(crate) struct Progress(bool);
 
 impl Progress {
-    fn show(&self, text: &str) -> Result<()> {
+    pub(crate) fn new(enabled: bool) -> Self {
+        Self(enabled)
+    }
+
+    pub(crate) fn show(&self, text: &str) -> Result<()> {
         if self.0 {
             let mut error = std::io::stderr().lock();
             write!(error, "\r\x1b[2K{text}")?;
+            error.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Ends the rewritten line and keeps it.
+    pub(crate) fn keep(&self, text: &str) -> Result<()> {
+        if self.0 {
+            let mut error = std::io::stderr().lock();
+            write!(error, "\r\x1b[2K{text}\n")?;
             error.flush()?;
         }
         Ok(())
@@ -425,9 +455,13 @@ fn result(
             })
         };
         write_json(&body)?;
+        if changed {
+            refresh_skills(after, as_json);
+        }
     } else if changed {
         println!("updated {before} to {after} at {}", path.display());
         print_notes(notes);
+        refresh_skills(after, as_json);
     } else {
         println!("unchanged: {before} at {}", path.display());
     }

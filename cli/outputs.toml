@@ -122,6 +122,10 @@ json = "stream"
 text = "the agent terminal"
 json = "stream"
 
+["svm agent setup"]
+text = "what was copied per agent and each login; exit 1 when nothing could be copied"
+json = "AgentSetup"
+
 ["svm service add"]
 text = "the service"
 json = "Service"
@@ -425,6 +429,18 @@ json = "FeedbackSent"
 ["schema"]
 text = "the schema list or one JSON Schema"
 json = "stream"
+
+["skill"]
+text = "the agent skill as Markdown"
+json = "stream"
+
+["skill install"]
+text = "one line per installed skill folder"
+json = "SkillInstall"
+
+["skill uninstall"]
+text = "one line per removed or skipped skill folder"
+json = "SkillUninstall"
 
 ["telemetry status"]
 text = "the telemetry state"

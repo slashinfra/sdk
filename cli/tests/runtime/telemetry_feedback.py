@@ -4,7 +4,6 @@ import platform
 import time
 
 from .fixture import (
-    TELEMETRY_NOTICE,
     VERSION,
     error_body,
 )
@@ -72,7 +71,7 @@ class TelemetryFeedbackMixin:
                 self.environment.pop('DO_NOT_TRACK', None)
                 self.environment.update(environment)
                 (pathlib.Path(self.home.name)/'config.json').write_text(
-                    json.dumps({'api_url': self.environment['SI_API_URL'], 'telemetry_notice': True, **config}))
+                    json.dumps({'api_url': self.environment['SI_API_URL'], **config}))
                 server.posts.clear()
                 server.received.clear()
                 self.run_cli('svm', 'ls', '--json')
@@ -83,31 +82,16 @@ class TelemetryFeedbackMixin:
                 self.assertEqual((body['enabled'], body['reason']), (False, name))
                 self.assertFalse(server.received.wait(.4), name)
 
-    def test_telemetry_notice_prints_once_and_its_run_sends_nothing(self):
+    def test_telemetry_first_run_prints_no_notice_and_sends(self):
+        # The installer prints the notice once; a new config directory (SI_CONFIG_DIR) must not print it again.
         server = self.telemetry_capture()
         (pathlib.Path(self.home.name)/'config.json').unlink()
         self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
         first = self.run_cli('svm', 'ls', '--json', stderr_pty=True)
-        self.assertEqual(first.stderr, TELEMETRY_NOTICE)
-        self.assertFalse(server.received.wait(.4))
-        config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
-        self.assertTrue(config['telemetry_notice'])
-        self.assertNotIn('telemetry_id', config)
-        second = self.run_cli('svm', 'ls', '--json', stderr_pty=True)
-        self.assertEqual(second.stderr, b'')
+        self.assertEqual(first.stderr, b'')
         self.assertTrue(server.received.wait(2))
         config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
         self.assertEqual(config['telemetry_id'], json.loads(server.posts[0][2])['properties']['distinct_id'])
-
-    def test_telemetry_notice_needs_a_terminal(self):
-        self.telemetry_capture()
-        (pathlib.Path(self.home.name)/'config.json').unlink()
-        self.server.route = lambda *args: (200, {}, {'svms': [], 'next_cursor': None})
-        output = self.run_cli('svm', 'ls', '--json')
-        self.assertEqual(output.stderr, b'')
-        self.assertNotIn(b'si sends anonymous usage data', output.stdout)
-        config = json.loads((pathlib.Path(self.home.name)/'config.json').read_text())
-        self.assertFalse(config.get('telemetry_notice', False))
 
     def test_telemetry_exempt_commands_send_nothing_and_show_no_notice(self):
         server = self.telemetry_capture()

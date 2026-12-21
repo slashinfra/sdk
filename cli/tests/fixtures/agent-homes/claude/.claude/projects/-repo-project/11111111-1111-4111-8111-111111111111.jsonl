@@ -1,0 +1,2 @@
+{"type":"user","cwd":"{{REPO}}","message":{"role":"user","content":"Old fixture repository session for Claude."}}
+{"type":"ai-title","aiTitle":"Old Claude session"}

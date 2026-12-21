@@ -393,6 +393,13 @@ impl Connection {
             .map(|template| format!("https://{}", template.replace("{id}", label))))
     }
 
+    /// The part of an SVM's host after its name: `.slashinfra.dev` in production, `-dev.slashinfra.dev` on dev. It comes from the host
+    /// template saved when the login first resolved an SVM; before that it is the production zone.
+    pub(super) fn host_suffix(&self) -> Result<String> {
+        self.saved_host_template()?;
+        Ok(crate::current_host_suffix())
+    }
+
     fn saved_host_template(&self) -> Result<Option<String>> {
         let credential = crate::oauth::credential_for(&self.api_base)?;
         let template = match credential.as_deref() {

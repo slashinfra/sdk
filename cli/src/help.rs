@@ -40,16 +40,54 @@ fn collect_lines(command: &clap::Command, prefix: &str, lines: &mut Vec<(String,
     }
 }
 
+/// The lines of the top-level index, in its three sections.
+fn index_sections(command: &clap::Command) -> [(&'static str, Vec<(String, String)>); 3] {
+    let mut lines = Vec::new();
+    collect_lines(command, "", &mut lines);
+    let svms = lines
+        .iter()
+        .filter(|(path, _)| path == "svm" || path.starts_with("svm "))
+        .cloned()
+        .collect();
+    let organization = lines
+        .iter()
+        .filter(|(path, _)| path == "org" || path.starts_with("org "))
+        .cloned()
+        .collect();
+    let account = lines
+        .iter()
+        .filter(|(path, _)| {
+            path != "svm" && !path.starts_with("svm ") && path != "org" && !path.starts_with("org ")
+        })
+        .cloned()
+        .collect();
+    [
+        ("SVMs:", svms),
+        ("Organization:", organization),
+        ("Account and CLI:", account),
+    ]
+}
+
+fn formatted_lines(lines: &[(String, String)], width: usize) -> String {
+    let mut output = String::new();
+    for (path, about) in lines {
+        let padding = width.saturating_sub(path.chars().count());
+        output.push_str("  ");
+        output.push_str(path);
+        output.push_str(&" ".repeat(padding));
+        output.push_str("  ");
+        output.push_str(about);
+        output.push('\n');
+    }
+    output
+}
+
 fn print_lines(
     output: &mut impl Write,
     lines: &[(String, String)],
     width: usize,
 ) -> io::Result<()> {
-    for (path, about) in lines {
-        let padding = width.saturating_sub(path.chars().count());
-        writeln!(output, "  {path}{}  {about}", " ".repeat(padding))?;
-    }
-    Ok(())
+    output.write_all(formatted_lines(lines, width).as_bytes())
 }
 
 fn width_of(lines: &[(String, String)]) -> usize {
@@ -58,6 +96,25 @@ fn width_of(lines: &[(String, String)]) -> usize {
         .map(|(path, _)| path.chars().count())
         .max()
         .unwrap_or(0)
+}
+
+/// The index sections as the top-level index prints them, ending with a blank line.
+pub(super) fn index_sections_text(command: &clap::Command) -> String {
+    let sections = index_sections(command);
+    let width = sections
+        .iter()
+        .flat_map(|(_, lines)| lines.iter())
+        .map(|(path, _)| path.chars().count())
+        .max()
+        .unwrap_or(0);
+    let mut output = String::new();
+    for (title, lines) in &sections {
+        output.push_str(title);
+        output.push('\n');
+        output.push_str(&formatted_lines(lines, width));
+        output.push('\n');
+    }
+    output
 }
 
 /// Whether the words ask for the index of the root or a pure group, with only global flags and an optional help flag.
@@ -127,49 +184,11 @@ pub(super) fn print_index(path: &str, command: &clap::Command) -> io::Result<()>
     let stdout = io::stdout();
     let mut output = stdout.lock();
     if path.is_empty() {
-        let mut lines = Vec::new();
-        collect_lines(command, "", &mut lines);
-        let width = width_of(&lines);
         writeln!(output, "{TOP_INDEX_INTRO}")?;
         writeln!(output)?;
         writeln!(output, "Usage: si [--json] [--project PROJECT] <command>")?;
         writeln!(output)?;
-        let sections = [
-            (
-                "SVMs:",
-                lines
-                    .iter()
-                    .filter(|(path, _)| path == "svm" || path.starts_with("svm "))
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            ),
-            (
-                "Organization:",
-                lines
-                    .iter()
-                    .filter(|(path, _)| path == "org" || path.starts_with("org "))
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            ),
-            (
-                "Account and CLI:",
-                lines
-                    .iter()
-                    .filter(|(path, _)| {
-                        path != "svm"
-                            && !path.starts_with("svm ")
-                            && path != "org"
-                            && !path.starts_with("org ")
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            ),
-        ];
-        for (title, section) in &sections {
-            writeln!(output, "{title}")?;
-            print_lines(&mut output, section, width)?;
-            writeln!(output)?;
-        }
+        output.write_all(index_sections_text(command).as_bytes())?;
         writeln!(
             output,
             "Each command: si <command> --help (flags, examples, JSON fields)"

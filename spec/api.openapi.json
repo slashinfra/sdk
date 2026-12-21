@@ -1708,6 +1708,7 @@
       "ErrorCode": {
         "description": "The stable code of an error, from the error catalog.",
         "enum": [
+          "account_not_linked",
           "api_version_unsupported",
           "bad_preview",
           "bad_proxy_request",
@@ -1724,6 +1725,7 @@
           "dedicated_capacity",
           "default_project",
           "disk_full",
+          "email_not_accepted",
           "env_too_large",
           "exec_skipped",
           "exec_timeout",

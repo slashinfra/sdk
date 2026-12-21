@@ -25,8 +25,6 @@ ID = '0123456789'
 VERSION = subprocess.check_output([BINARY, '--version'], text=True).strip()
 TARGET = ('darwin' if platform.system() == 'Darwin' else 'linux') + '-' + ('arm64' if platform.machine() in ['arm64', 'aarch64'] else 'x64')
 USER_AGENT = 'si/' + VERSION + ' (' + TARGET + ')'
-TELEMETRY_NOTICE = (b'si sends anonymous usage data (command name, si version, OS, success) to improve the CLI. '
-                    b'Turn it off: si telemetry off\nDetails: https://slashinfra.com/docs/reference/telemetry\n')
 
 # A new session keeps si away from the terminal that runs the tests, so it reads the pty a
 # test hands it, or the 80x24 fallback, and the terminal size never depends on the runner.
@@ -396,6 +394,16 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if not self.path.startswith('/device/') and self.headers.get('authorization') not in self.server.authorizations:
             self.send_error(401)
             return
+        # A test that serves terminals sets server.on_websocket(path, connection); the connection closes when it returns.
+        on_websocket = getattr(self.server, 'on_websocket', None)
+        if self.headers.get('Upgrade', '').lower() == 'websocket' and on_websocket is not None:
+            key = (self.headers.get('Sec-WebSocket-Key') or '').encode()
+            accept = base64.b64encode(hashlib.sha1(key + b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())
+            self.connection.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+                                    b'Sec-WebSocket-Accept: ' + accept + b'\r\n\r\n')
+            on_websocket(self.path, self.connection)
+            self.close_connection = True
+            return
         status, headers, content = self.server.route(self.command, self.path, body)
         if isinstance(content, (dict, list)): content = json.dumps(content).encode()
         if isinstance(content, str): content = content.encode()
@@ -555,7 +563,7 @@ class RuntimeFixture(unittest.TestCase):
         url, server = self.capture_endpoint()
         self.environment['SI_TELEMETRY_URL'] = url
         (pathlib.Path(self.home.name)/'config.json').write_text(
-            json.dumps({'api_url': self.environment['SI_API_URL'], 'telemetry_notice': True, **config}))
+            json.dumps({'api_url': self.environment['SI_API_URL'], **config}))
         return server
 
     def dead_endpoint(self):

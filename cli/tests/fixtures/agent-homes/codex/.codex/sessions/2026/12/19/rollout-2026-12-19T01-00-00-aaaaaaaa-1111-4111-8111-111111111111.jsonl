@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-19T01:00:00Z","ordinal":1,"type":"session_meta","payload":{"id":"aaaaaaaa-1111-4111-8111-111111111111","cwd":"{{REPO}}"}}
+{"timestamp":"2026-12-19T01:00:01Z","ordinal":2,"type":"response_item","payload":{"type":"message","content":"Fixture repository session for Codex."}}

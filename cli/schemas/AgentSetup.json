@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentSetup",
+  "description": "What si svm agent setup copied to an SVM and the login state of each agent.",
+  "type": "object",
+  "properties": {
+    "svm": {
+      "type": "string",
+      "description": "The SVM that was set up."
+    },
+    "agents": {
+      "type": "array",
+      "description": "The result of each selected agent.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "opencode"
+            ],
+            "description": "The coding agent of the row."
+          },
+          "skills": {
+            "type": "integer",
+            "description": "The number of skill folders copied for the agent."
+          },
+          "files": {
+            "type": "integer",
+            "description": "The number of files copied for the agent, without the project memory."
+          },
+          "memory_files": {
+            "type": "integer",
+            "description": "The number of project memory files copied."
+          },
+          "login": {
+            "type": "string",
+            "enum": [
+              "signed_in",
+              "key",
+              "not_signed_in",
+              "not_installed"
+            ],
+            "description": "The login state of the agent on the SVM: signed in, its API key through the vault, signed out, or not installed."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that signs the agent in, or null."
+          }
+        },
+        "required": [
+          "agent",
+          "skills",
+          "files",
+          "memory_files",
+          "login",
+          "next"
+        ]
+      }
+    },
+    "bytes": {
+      "type": "integer",
+      "description": "The size of the uploaded archive in bytes."
+    },
+    "seconds": {
+      "type": "number",
+      "description": "How long the setup took, in seconds."
+    },
+    "dry_run": {
+      "type": "boolean",
+      "description": "Whether the run printed what it would do and changed nothing."
+    }
+  },
+  "required": [
+    "svm",
+    "agents",
+    "bytes",
+    "seconds",
+    "dry_run"
+  ]
+}

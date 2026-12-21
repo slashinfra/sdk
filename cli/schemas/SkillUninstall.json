@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SkillUninstall",
+  "description": "The skill folders that si skill uninstall removed or skipped.",
+  "type": "object",
+  "properties": {
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The removed skill folder paths."
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The folders that were left because they are not slashinfra skills."
+    }
+  },
+  "required": [
+    "removed",
+    "skipped"
+  ]
+}

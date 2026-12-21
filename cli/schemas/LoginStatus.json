@@ -12,17 +12,27 @@
       ],
       "description": "Whether the login is pending or finished."
     },
-    "verification_uri_complete": {
-      "type": "string",
-      "description": "The link to open and approve for a pending login."
-    },
     "user_code": {
       "type": "string",
-      "description": "The code to approve for a pending login."
+      "description": "The code the approval page must show."
     },
-    "expires_in": {
-      "type": "integer",
-      "description": "The seconds until the pending code expires."
+    "links": {
+      "type": "object",
+      "properties": {
+        "github": {
+          "type": "string",
+          "description": "The GitHub sign-in link."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email sign-in link."
+        }
+      },
+      "required": [
+        "github",
+        "email"
+      ],
+      "description": "The two links that sign in or create an account."
     },
     "email": {
       "type": "string",

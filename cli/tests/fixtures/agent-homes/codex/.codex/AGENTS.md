@@ -1,0 +1,1 @@
+Fixture global Codex memory.

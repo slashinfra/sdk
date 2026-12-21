@@ -4,6 +4,7 @@ exit 0
 access-rules  The access rules of the project.
 acked  The message ids that were acknowledged.
 agent-session-summary  One coding agent session of an SVM.
+agent-setup  What si svm agent setup copied to an SVM and the login state of each agent.
 audit-entry  One mutation of the organization: who changed what, when and from where.
 closed-port  The port that was closed.
 connection  One connection of the organization, which holds no token.
@@ -36,6 +37,8 @@ schedule-run  One fire of a schedule.
 schedule-run-started  The run is queued and the next tick does not change; `GET …/runs` shows its outcome.
 secret  One write-only secret of the organization; answers never include its value.
 service  One service of an SVM.
+skill-install  The skills that si skill install wrote.
+skill-uninstall  The skill folders that si skill uninstall removed or skipped.
 sleep  The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes.
 snapshot  One disk-only snapshot.
 ssh-key  One SSH public key of the organization.
