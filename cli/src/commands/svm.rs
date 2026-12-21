@@ -7,10 +7,15 @@ use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter};
 
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "clap reports each flag as a field of the Create variant"
+)]
 pub(crate) enum SvmCommand {
     /// Create an SVM and print its name
     #[command(
-        after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si svm create --name web\n  si svm exec web -- uname -a\n  NAME=$(si svm create --json | jq -r .name)\n  si svm default web            # later commands may omit the SVM"
+        group(clap::ArgGroup::new("local_source").args(["dockerfile", "image"]).multiple(true)),
+        after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si svm create --name web\n  si svm create --name db --image postgres:17\n  si svm create --name web --dockerfile .\n  si svm exec web -- uname -a\n  NAME=$(si svm create --json | jq -r .name)\n  si svm default web            # later commands may omit the SVM"
     )]
     Create {
         /// The SVM's name, unique in its project; its address is the name plus a random ending, such as web-k4m2.slashinfra.dev.
@@ -28,11 +33,35 @@ pub(crate) enum SvmCommand {
         /// An SSH key name or id, or all; repeat it.
         #[arg(long = "ssh-key", value_name = "KEY", add = ArgValueCandidates::new(|| [client::fixed_candidates(&["all"]), client::list_candidates("/ssh-keys", "name")].into_iter().flatten().collect()))]
         ssh_keys: Vec<String>,
+        /// Create the SVM from an image, such as postgres:17: the local image of that name when this computer has one, else the registry's
+        #[arg(long, value_name = "REF", conflicts_with_all = ["dockerfile", "archive", "snapshot", "fork"])]
+        image: Option<String>,
+        /// Build a Dockerfile with the container engine of this computer and create the SVM from it: a directory with a Dockerfile, or the file
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["image", "archive", "snapshot", "fork"])]
+        dockerfile: Option<String>,
+        /// The build context of --dockerfile; the directory of the Dockerfile by default
+        #[arg(long, value_name = "DIR", requires = "dockerfile")]
+        context: Option<String>,
+        /// The stage of --dockerfile to build
+        #[arg(long, value_name = "STAGE", requires = "dockerfile")]
+        target: Option<String>,
+        /// A build argument of --dockerfile; repeat it
+        #[arg(long = "build-arg", value_name = "KEY=VALUE", requires = "dockerfile")]
+        build_arg: Vec<String>,
+        /// The local container engine: docker, podman, nerdctl, container or buildah; by default the first one that runs
+        #[arg(long, value_name = "ENGINE", value_parser = ["docker", "podman", "nerdctl", "container", "buildah"], requires = "local_source")]
+        engine: Option<String>,
+        /// Create the SVM from a docker save or OCI layout tar; - reads standard input
+        #[arg(long, value_name = "TAR", conflicts_with_all = ["image", "dockerfile", "snapshot", "fork"])]
+        archive: Option<String>,
+        /// The registry connection of --image: an id or host; by default the one for the image's host
+        #[arg(long, value_name = "CONNECTION", requires = "image")]
+        registry: Option<String>,
         /// Create the SVM from a snapshot; the disk of the snapshot is its starting disk.
-        #[arg(long, conflicts_with = "fork", add = ArgValueCandidates::new(|| client::list_candidates("/snapshots", "name")))]
+        #[arg(long, conflicts_with_all = ["fork", "image", "dockerfile", "archive"], add = ArgValueCandidates::new(|| client::list_candidates("/snapshots", "name")))]
         snapshot: Option<String>,
         /// Take a snapshot of an SVM and create this SVM from it.
-        #[arg(long, conflicts_with = "snapshot", add = ArgValueCandidates::new(client::svm_candidates))]
+        #[arg(long, conflicts_with_all = ["snapshot", "image", "dockerfile", "archive"], add = ArgValueCandidates::new(client::svm_candidates))]
         fork: Option<String>,
         /// Turn on the email inbox of the new SVM. It is off by default.
         #[arg(long)]
@@ -74,7 +103,7 @@ pub(crate) enum SvmCommand {
         #[arg(long = "label", value_name = "KEY=VALUE")]
         label: Vec<String>,
         /// The toolsets: all, none or comma separated names.
-        #[arg(long, value_name = "TOOLSETS", add = ArgValueCompleter::new(client::toolset_candidates))]
+        #[arg(long, value_name = "TOOLSETS", conflicts_with_all = ["image", "dockerfile", "archive"], add = ArgValueCompleter::new(client::toolset_candidates))]
         toolsets: Option<String>,
     },
     /// List the SVMs of the project, newest first

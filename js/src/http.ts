@@ -1,4 +1,5 @@
 import { version } from "../package.json";
+import { nodeLocalDirectories } from "./svm/local.js";
 import { Auth } from "./auth.js";
 import { SlashinfraError } from "./errors.js";
 import {
@@ -119,6 +120,7 @@ export class HttpClient {
       },
       fetch: this.transport,
       maxRetries: this.maxRetries,
+      local: nodeLocalDirectories,
     });
   }
 

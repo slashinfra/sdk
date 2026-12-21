@@ -172,138 +172,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/databases": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List databases
-     * @description Returns every database of one project with its branches, its connection without the password and the RPO. A branch is a machine of its own: the branch names come from its `si.branch` label, of the machines with `si.db=<name>`.
-     */
-    get: operations["databases.list"];
-    put?: never;
-    /**
-     * Create a database
-     * @description Creates a Postgres 19 database `db-<name>` with a public wsproxy port on 6543; its password is in the secret `db:<name>:main` and is answered once, with the URL. Dev and preview only; see [Postgres](/docs/platform/postgres).
-     */
-    post: operations["databases.create"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/databases/{name}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get a database
-     * @description Returns one database of the project with its branches, its connection without the password and the RPO. The password is never part of this answer.
-     */
-    get: operations["databases.get"];
-    put?: never;
-    post?: never;
-    /**
-     * Delete a database
-     * @description Deletes every branch machine of the database, its `backup` snapshots and its `db:<name>:*` secrets, and writes the `database.delete` audit row. The delete of a machine is confirmed by its node, as for any SVM.
-     */
-    delete: operations["databases.delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/databases/{name}/backups": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List database backups
-     * @description Returns the `backup` snapshots of every branch of the database, newest first, with their state and sizes. A database without a backup gets `[]`.
-     */
-    get: operations["databases.backups.list"];
-    put?: never;
-    /**
-     * Schedule database backups
-     * @description Creates the one `snapshot` schedule of the main branch: every fire runs `CHECKPOINT` over exec, captures the disk as a `backup` snapshot named `<schedule>-YYYYMMDDTHHMMSSZ`, and keeps the newest `keep` backups. `GET /databases/:name/backups` lists them. The RPO of a restore is the last checkpoint, at most 60 s or 512 MiB of writes behind.
-     */
-    post: operations["databases.backups.create"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/databases/{name}/branches": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Create a branch
-     * @description Creates a branch machine `db-<database>-<branch>` forked from the `from` branch (`main` by default), or started from a `backup` snapshot. The answer carries the branch URL and password once; see [Postgres](/docs/platform/postgres).
-     */
-    post: operations["databases.branches.create"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/databases/{name}/branches/{branch}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Delete a branch
-     * @description Deletes one branch machine and its password secret. `main` is the database: it answers 409 `main_branch`, and `DELETE /databases/:name` deletes the database.
-     */
-    delete: operations["databases.branches.delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/databases/{name}/branches/{branch}/password": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Rotate a branch password
-     * @description Generates a new 32-byte password, changes the Postgres role with `ALTER ROLE` over exec, then replaces the project secret `db:<database>:<branch>`. The answer carries the branch connection with the new URL and password once; an old connection stops working at the next authentication.
-     */
-    post: operations["databases.branches.rotatePassword"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/exec": {
     parameters: {
       query?: never;
@@ -721,7 +589,11 @@ export interface paths {
      */
     get: operations["snapshots.list"];
     put?: never;
-    post?: never;
+    /**
+     * Create a snapshot from an SVM, a registry image or an archive
+     * @description Starts a disk-only capture of an SVM or an image import from a registry reference or an uploaded archive and answers at once. A registry digest that the project already has ready or creating is returned with `reused: true` and status 200; a new snapshot answers 202 with `state` `creating`, `phase` `queued` and `reused: false`.
+     */
+    post: operations["snapshots.create"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1556,6 +1428,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/uploads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create an archive upload
+     * @description Creates one upload for a `docker save` or OCI layout tar and answers the SigV4 presigned PUT of its object, valid for one hour; the snapshot consumes it once and deletes it when the snapshot ends or after 24 hours.
+     */
+    post: operations["uploads.create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/usage": {
     parameters: {
       query?: never;
@@ -1883,6 +1775,11 @@ export interface components {
        * @example 30
        */
       timeout_s?: number;
+      /**
+       * @description The user to run as: a name or uid in the SVM, 1 to 64 characters; the image user on an image root or the SVM user when omitted.
+       * @example postgres
+       */
+      user?: string;
     };
     /** @description The result of one SVM of `POST /exec`. */
     CommandExecResult: {
@@ -2052,6 +1949,11 @@ export interface components {
        *     ]
        */
       svms: components["schemas"]["SvmRef"][];
+      /**
+       * @description The user to run as: a name or uid in the SVM, 1 to 64 characters; the image user on an image root or the SVM user when omitted.
+       * @example postgres
+       */
+      user?: string;
     };
     /** @description The job numbers of `POST /jobs`, one per SVM. */
     CommandStartJobsResults: {
@@ -2296,14 +2198,59 @@ export interface components {
        */
       id: string;
     };
-    /** @description The provider to connect. */
-    ConnectionCreate: {
-      /**
-       * @description The provider id of the registry, such as `github`; a provider whose kind is not enabled answers 400 `provider_unavailable`.
-       * @example github
-       */
-      provider: string;
-    };
+    /** @description An OAuth provider to connect, or a registry connection with its host and credentials. */
+    ConnectionCreate:
+      | {
+          /** @constant */
+          auth: "basic";
+          /**
+           * @description The registry host.
+           * @example ghcr.io
+           */
+          host: string;
+          /** @constant */
+          provider: "registry";
+          /** @description The registry token. */
+          token: string;
+          /**
+           * @description The registry username.
+           * @example octo
+           */
+          username: string;
+        }
+      | {
+          /** @constant */
+          auth: "ecr";
+          /**
+           * @description The ECR registry host.
+           * @example 123456789012.dkr.ecr.eu-west-1.amazonaws.com
+           */
+          host: string;
+          /** @constant */
+          provider: "registry";
+          /** @description The AWS role that the platform assumes with the organization id as ExternalId. */
+          role_arn: string;
+        }
+      | {
+          /** @constant */
+          auth: "gcp";
+          /**
+           * @description The GCP registry host.
+           * @example europe-docker.pkg.dev
+           */
+          host: string;
+          /** @description The service-account JSON key. */
+          key: string;
+          /** @constant */
+          provider: "registry";
+        }
+      | {
+          /**
+           * @description The provider id of the registry, such as `github`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.
+           * @example github
+           */
+          provider: string;
+        };
     /** @description One connection with the rules that attach it to an SVM: the preset expansion of its provider. */
     ConnectionDetail: {
       /**
@@ -2382,213 +2329,6 @@ export interface components {
        */
       status: "active" | "error";
     };
-    /** @description One Postgres database of the project and its branches. */
-    Database: {
-      /**
-       * @description The branches of the database, `main` first; each is a machine of its own.
-       * @example [
-       *       "main",
-       *       "dev"
-       *     ]
-       */
-      branches: string[];
-      /** @description How a client reaches the database; its password is never part of it after the create answer. */
-      connection: components["schemas"]["DatabaseConnection"];
-      /**
-       * @description The machine id of the main branch: ten symbols of the SVM id alphabet.
-       * @example 6f1c0f0e8a
-       */
-      id: string;
-      /**
-       * @description The name of the database, unique in its project.
-       * @example app
-       */
-      name: string;
-      /**
-       * @description The id of the project of the database.
-       * @example proj_6f1c0f0e8a
-       */
-      project: string;
-      /**
-       * @description The recovery point objective: the last checkpoint of the disk, at most 60 s or 512 MiB of writes behind; dev and preview only.
-       * @example last checkpoint (≤ 60 s or 512 MiB of writes); dev/preview only
-       */
-      rpo: string;
-    };
-    /** @description The schedule of the automatic backups of the main branch. */
-    DatabaseBackupCreate: {
-      /**
-       * @description A five-field cron whose next two fires are at least the plan minimum apart.
-       * @example 0 3 * * *
-       */
-      cron: string;
-      /**
-       * @description How many `backup` snapshots of the schedule to keep, from 1 to 100.
-       * @example 7
-       */
-      keep: number;
-    };
-    /** @description A new branch of a database, with its own connection and the copied password that is answered once. */
-    DatabaseBranch: {
-      /** @description Every branch of the database, `main` first. */
-      branches: string[];
-      /** @description The connection of a new database or branch, with the password that it answers once. */
-      connection: components["schemas"]["DatabaseCreatedConnection"];
-      /**
-       * @description The name of the database that the branch belongs to.
-       * @example app
-       */
-      database: string;
-      /**
-       * @description The machine id of the new branch.
-       * @example 6f1c0f0e8b
-       */
-      id: string;
-      /**
-       * @description The name of the branch.
-       * @example dev
-       */
-      name: string;
-      /**
-       * @description The id of the project of the database.
-       * @example proj_6f1c0f0e8a
-       */
-      project: string;
-      /** @description The recovery point objective of a database; dev and preview only. */
-      rpo: string;
-    };
-    /** @description The name of the branch and where its disk comes from. */
-    DatabaseBranchCreate: {
-      /**
-       * @description The branch to fork, by its name; `main` when absent, and an unknown branch answers 404.
-       * @example main
-       */
-      from?: string;
-      /**
-       * @description The name of the branch: the machine name `db-<database>-<name>` must fit the SVM name rules, and `main` is the database itself.
-       * @example dev
-       */
-      name: string;
-      /**
-       * @description A `backup` snapshot of this database to start the branch from, by id or name; it wins over `from`, and a snapshot of another database answers 404.
-       * @example nightly-20261122T100500Z
-       */
-      snapshot?: string;
-    };
-    /** @description How a client reaches the database; its password is never part of it after the create answer. */
-    DatabaseConnection: {
-      /**
-       * @description The `si svm port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.
-       * @example si svm port forward 6f1c0f0e8a 5432
-       */
-      forward: string;
-      /**
-       * @description The Postgres role of the database, in every branch.
-       * @example user
-       */
-      user: string;
-      /**
-       * @description The WebSocket endpoint of the database through its node: `wss://<WSPROXY_PORT>-<id>.<machine domain>/v1?address=127.0.0.1:5432`, public because Postgres SCRAM authenticates.
-       * @example wss://6543-6f1c0f0e8a.slashinfra.dev/v1?address=127.0.0.1:5432
-       */
-      wss: string;
-    };
-    /** @description The name and optional size of the new database. */
-    DatabaseCreate: {
-      /**
-       * @description The name of the database, unique in its project: `db-<name>` must fit the SVM name rules (`^[a-z][a-z0-9-]{0,31}$`).
-       * @example app
-       */
-      name: string;
-      /**
-       * @description The project id or name that the database belongs to; `default` when omitted.
-       * @example staging
-       */
-      project?: string;
-      /**
-       * @description The base memory of every branch in MiB, a whole number from 512 to 16384 in steps of 512; 512 (the `xs` size) when absent.
-       * @example 512
-       * @enum {integer}
-       */
-      size?:
-        | 512
-        | 1024
-        | 1536
-        | 2048
-        | 2560
-        | 3072
-        | 3584
-        | 4096
-        | 4608
-        | 5120
-        | 5632
-        | 6144
-        | 6656
-        | 7168
-        | 7680
-        | 8192
-        | 8704
-        | 9216
-        | 9728
-        | 10240
-        | 10752
-        | 11264
-        | 11776
-        | 12288
-        | 12800
-        | 13312
-        | 13824
-        | 14336
-        | 14848
-        | 15360
-        | 15872
-        | 16384;
-    };
-    /** @description A new database, with its connection and the password that is answered once. */
-    DatabaseCreated: {
-      /**
-       * @description The branches of the new database: `main`.
-       * @example [
-       *       "main"
-       *     ]
-       */
-      branches: string[];
-      /** @description The connection of a new database or branch, with the password that it answers once. */
-      connection: components["schemas"]["DatabaseCreatedConnection"];
-      /**
-       * @description The machine id of the main branch.
-       * @example 6f1c0f0e8a
-       */
-      id: string;
-      /**
-       * @description The name of the database.
-       * @example app
-       */
-      name: string;
-      /**
-       * @description The id of the project of the database.
-       * @example proj_6f1c0f0e8a
-       */
-      project: string;
-      /** @description The recovery point objective of a database; dev and preview only. */
-      rpo: string;
-    };
-    /** @description The connection of a new database or branch, with the password that it answers once. */
-    DatabaseCreatedConnection: {
-      /** @description The `si svm port forward` command that opens a local TCP port to the database. */
-      forward: string;
-      /** @description The generated password of the role: 32 random bytes, base64url; it is never part of a later answer. */
-      password: string;
-      /** @description The Postgres role of the database, in every branch. */
-      user: string;
-      /** @description The WebSocket endpoint of the database through its node. */
-      wss: string;
-    };
-    /** @description The connection of the branch with its new password and URL, answered once. */
-    DatabasePassword: {
-      /** @description The connection of a new database or branch, with the password that it answers once. */
-      connection: components["schemas"]["DatabaseCreatedConnection"];
-    };
     Error: {
       /** @description The storage check that failed, when the error is a failed check. */
       check?: string;
@@ -2612,20 +2352,15 @@ export interface components {
       | "bad_preview"
       | "bad_proxy_request"
       | "bad_request"
-      | "branch_not_found"
       | "cli_outdated"
       | "conflict"
       | "connect_failed"
+      | "connection_exists"
       | "connection_failed"
       | "connection_in_use"
       | "connection_not_found"
       | "connection_refused"
       | "cpu_busy"
-      | "database_create_failed"
-      | "database_init_failed"
-      | "database_not_found"
-      | "database_unavailable"
-      | "databases_not_allowed"
       | "dedicated_capacity"
       | "default_project"
       | "disk_full"
@@ -2640,6 +2375,10 @@ export interface components {
       | "generation_moved"
       | "github_conflict"
       | "host_blocked"
+      | "image_not_found"
+      | "image_platform"
+      | "image_too_large"
+      | "image_unsupported"
       | "inbox_disabled"
       | "inbox_not_allowed"
       | "installation_unavailable"
@@ -2662,7 +2401,6 @@ export interface components {
       | "invalid_expires_in_days"
       | "invalid_get_or_create"
       | "invalid_if_match"
-      | "invalid_image"
       | "invalid_injection"
       | "invalid_keep"
       | "invalid_labels"
@@ -2694,7 +2432,6 @@ export interface components {
       | "key_exists"
       | "key_not_found"
       | "mailbox_full"
-      | "main_branch"
       | "mcp_connection_not_found"
       | "message_not_found"
       | "method_not_allowed"
@@ -2703,12 +2440,10 @@ export interface components {
       | "no_capacity"
       | "no_listener"
       | "no_webhook"
-      | "not_a_backup"
       | "not_connected"
       | "not_found"
       | "not_ready"
       | "not_supported_by_image"
-      | "password_missing"
       | "payload_too_large"
       | "port_closed"
       | "port_limit"
@@ -2723,6 +2458,8 @@ export interface components {
       | "public_ports_not_allowed"
       | "push_failed"
       | "range_not_satisfiable"
+      | "registry_auth"
+      | "registry_unreachable"
       | "reply_unsupported"
       | "reserved_label"
       | "rsa_key_too_short"
@@ -2766,7 +2503,11 @@ export interface components {
       | "unknown_provider"
       | "unknown_region"
       | "unknown_secret"
+      | "unknown_user"
       | "unsupported_key_type"
+      | "upload_incomplete"
+      | "upload_mismatch"
+      | "upload_not_found"
       | "wait_timeout"
       | "wake_queue_full"
       | "wake_timeout"
@@ -4025,6 +3766,8 @@ export interface components {
        * @example timeout
        */
       error: string | null;
+      /** @description The last 40 lines of the import log when it failed, else `null`. */
+      error_detail: string | null;
       /**
        * @description When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.
        * @example 1765339200000
@@ -4035,12 +3778,14 @@ export interface components {
        * @example 0zs0pshr3x
        */
       id: string;
+      /** @description The image reference, digest and config of an image snapshot. */
+      image: components["schemas"]["SnapshotImage"];
       /**
-       * @description Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, or `backup` for a schedule run; only `user` snapshots count against the plan quota.
+       * @description Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.
        * @example user
        * @enum {string}
        */
-      kind: "user" | "fork" | "backup";
+      kind: "user" | "fork" | "backup" | "image";
       /**
        * @description The used bytes of the disk inside the snapshot. `0` while it is creating.
        * @example 2147483648
@@ -4051,6 +3796,25 @@ export interface components {
        * @example build-1-20261110-031900
        */
       name: string;
+      /**
+       * @description The pipeline phase while `creating`.
+       * @example importing
+       * @enum {string|null}
+       */
+      phase: "queued" | "importing" | "committing" | null;
+      /** @description The bytes done and total of the current phase, or null when unknown. */
+      progress: {
+        /**
+         * @description The bytes done in the current phase.
+         * @example 117440512
+         */
+        done_bytes: number;
+        /**
+         * @description The bytes of the current phase, or null while unknown.
+         * @example 167772160
+         */
+        total_bytes: number | null;
+      } | null;
       /**
        * @description The id of the project of the snapshot.
        * @example proj_6f1c0f0e8a
@@ -4086,6 +3850,186 @@ export interface components {
        * @example 604800
        */
       ttl_s?: number;
+    };
+    /** @description The source and optional name and life of a new snapshot. */
+    SnapshotCreateFromSource: {
+      /**
+       * @description The name of the snapshot, unique in the project and using the SVM name rules `^[a-z][a-z0-9-]{0,31}$`; by default a registry image gets `<last path segment>-<tag>-<4 hex>` and an archive `image-YYYYMMDD-HHMMSS`.
+       * @example pg17
+       */
+      name?: string;
+      /** @description The source of a new snapshot. */
+      source: components["schemas"]["SnapshotSource"];
+      /**
+       * @description The life of the snapshot in seconds, a whole number from 1 to 2592000 (30 days); without it a named snapshot lives until deleted and an unnamed image snapshot lives 7 days after its last create or reuse.
+       * @example 604800
+       */
+      ttl_s?: number;
+    };
+    /** @description One snapshot and whether its create reused an existing snapshot. */
+    SnapshotCreated: {
+      /**
+       * @description The creation time in milliseconds since the Unix epoch.
+       * @example 1762747200000
+       */
+      created_ms: number;
+      /**
+       * @description The catalog code of a failed capture.
+       * @example timeout
+       */
+      error: string | null;
+      /** @description The last 40 lines of the import log when it failed, else `null`. */
+      error_detail: string | null;
+      /**
+       * @description When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.
+       * @example 1765339200000
+       */
+      expires_ms: number | null;
+      /**
+       * @description The snapshot id: ten symbols of the same alphabet as an SVM id.
+       * @example 0zs0pshr3x
+       */
+      id: string;
+      /** @description The image reference, digest and config of an image snapshot. */
+      image: components["schemas"]["SnapshotImage"];
+      /**
+       * @description Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.
+       * @example user
+       * @enum {string}
+       */
+      kind: "user" | "fork" | "backup" | "image";
+      /**
+       * @description The used bytes of the disk inside the snapshot. `0` while it is creating.
+       * @example 2147483648
+       */
+      logical_bytes: number;
+      /**
+       * @description The name of the snapshot, unique in its project.
+       * @example build-1-20261110-031900
+       */
+      name: string;
+      /**
+       * @description The pipeline phase while `creating`.
+       * @example importing
+       * @enum {string|null}
+       */
+      phase: "queued" | "importing" | "committing" | null;
+      /** @description The bytes done and total of the current phase, or null when unknown. */
+      progress: {
+        /**
+         * @description The bytes done in the current phase.
+         * @example 117440512
+         */
+        done_bytes: number;
+        /**
+         * @description The bytes of the current phase, or null while unknown.
+         * @example 167772160
+         */
+        total_bytes: number | null;
+      } | null;
+      /**
+       * @description The id of the project of the snapshot.
+       * @example proj_6f1c0f0e8a
+       */
+      project: string;
+      /**
+       * @description True when a ready or creating snapshot of the same digest and platform was returned instead of a new import.
+       * @example false
+       */
+      reused: boolean;
+      /**
+       * @description The SVM that was snapshotted.
+       * @example 6f1c0f0e8a
+       */
+      source: string | null;
+      /**
+       * @description `creating` while the node captures the disk, then `ready` with its sizes, or `failed`.
+       * @example ready
+       * @enum {string}
+       */
+      state: "creating" | "ready" | "failed";
+      /**
+       * @description The compressed bytes that the snapshot uploaded when created; a chunk the shared store already held counts `0`, so this is not the current storage cost. `0` while it is creating.
+       * @example 536870912
+       */
+      stored_bytes: number;
+      /** @description The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted. */
+      used_by: string[];
+    };
+    /** @description The image reference, digest and config of an image snapshot. */
+    SnapshotImage: {
+      /**
+       * @description The image command: ENTRYPOINT and CMD joined.
+       * @example [
+       *       "postgres"
+       *     ]
+       */
+      cmd: string[];
+      /**
+       * @description The image digest that the snapshot holds.
+       * @example sha256:4f2a1c9e0b7d
+       */
+      digest: string;
+      /**
+       * @description The platform of the image.
+       * @example linux/amd64
+       */
+      platform: string;
+      /**
+       * @description The exposed ports of the image config.
+       * @example [
+       *       5432
+       *     ]
+       */
+      ports: number[];
+      /**
+       * @description The resolved reference of a registry image, or the tag an archive recorded.
+       * @example docker.io/library/postgres:17
+       */
+      ref: string | null;
+      /**
+       * @description The user of the image config.
+       * @example postgres
+       */
+      user: string;
+      /**
+       * @description The working directory of the image config.
+       * @example /
+       */
+      workdir: string;
+    } | null;
+    /** @description The source of a new snapshot. */
+    SnapshotSource:
+      | components["schemas"]["SnapshotSourceSvm"]
+      | components["schemas"]["SnapshotSourceRegistry"]
+      | components["schemas"]["SnapshotSourceArchive"];
+    SnapshotSourceArchive: {
+      /** @constant */
+      kind: "archive";
+      /** @description The upload id of a `docker save` or OCI layout tar. */
+      upload: string;
+    };
+    SnapshotSourceRegistry: {
+      /** @description The registry connection id; without it the connection whose host matches the reference is used. */
+      connection?: string;
+      /** @constant */
+      kind: "registry";
+      /**
+       * @description The platform of the image; only `linux/amd64` is supported.
+       * @example linux/amd64
+       */
+      platform?: string;
+      /**
+       * @description A Docker image reference, such as `postgres:17`; a bare name is a Docker Hub library image at `latest`.
+       * @example postgres:17
+       */
+      ref: string;
+    };
+    SnapshotSourceSvm: {
+      /** @constant */
+      kind: "svm";
+      /** @description The SVM to capture, by id or name in the project. */
+      svm: string;
     };
     SnapshotUpdate: {
       /**
@@ -4223,11 +4167,10 @@ export interface components {
        */
       id: string;
       /**
-       * @description The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.
+       * @description The guest image of the SVM, fixed at creation: `default`.
        * @example default
-       * @enum {string}
        */
-      image: "default" | "postgres";
+      image: string;
       /** @description The inbox of a workload: whether it accepts mail and its sender rule. */
       inbox: {
         /**
@@ -4379,7 +4322,7 @@ export interface components {
        */
       state_changed_ms: number | null;
       /**
-       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.
+       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks.
        * @example [
        *       "node",
        *       "browser"
@@ -4719,7 +4662,7 @@ export interface components {
        */
       region: string | null;
       /**
-       * @description The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one, and `[]` for a Postgres machine.
+       * @description The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one.
        * @example [
        *       "node",
        *       "browser"
@@ -4816,11 +4759,10 @@ export interface components {
        */
       id: string;
       /**
-       * @description The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.
+       * @description The guest image of the SVM, fixed at creation: `default`.
        * @example default
-       * @enum {string}
        */
-      image: "default" | "postgres";
+      image: string;
       /** @description The inbox of one SVM, with its count of new messages. */
       inbox: {
         /**
@@ -5042,6 +4984,8 @@ export interface components {
       }[];
       /** @description The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes. */
       sleep: components["schemas"]["Sleep"];
+      /** @description The image root of an SVM created from an image snapshot. */
+      source_image: components["schemas"]["SvmSourceImage"];
       /**
        * @description The reported runtime state: running, paused, stopped, or unknown when unavailable.
        * @example stopped
@@ -5054,7 +4998,7 @@ export interface components {
        */
       state_changed_ms: number | null;
       /**
-       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.
+       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks.
        * @example [
        *       "node",
        *       "browser"
@@ -5090,6 +5034,24 @@ export interface components {
     };
     /** @description An SVM reference: its id, its name in the project, its label or its host. */
     SvmRef: string;
+    /** @description The image root of an SVM created from an image snapshot. */
+    SvmSourceImage: {
+      /**
+       * @description The image digest.
+       * @example sha256:4f2a1c9e0b7d
+       */
+      digest: string;
+      /**
+       * @description The platform of the image.
+       * @example linux/amd64
+       */
+      platform: string;
+      /**
+       * @description The image reference, or the tag an archive recorded.
+       * @example docker.io/library/postgres:17
+       */
+      ref: string | null;
+    } | null;
     /** @description The settings to change: an omitted field keeps its stored value, a given block replaces the stored block whole, and an empty object answers 400 `invalid_patch`. */
     SvmUpdate: {
       /**
@@ -5292,11 +5254,10 @@ export interface components {
        */
       id: string;
       /**
-       * @description The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.
+       * @description The guest image of the SVM, fixed at creation: `default`.
        * @example default
-       * @enum {string}
        */
-      image: "default" | "postgres";
+      image: string;
       /** @description The inbox of a workload: whether it accepts mail and its sender rule. */
       inbox: {
         /**
@@ -5448,7 +5409,7 @@ export interface components {
        */
       state_changed_ms: number | null;
       /**
-       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.
+       * @description The toolsets of the SVM, in catalog order: the layers that its next boot stacks.
        * @example [
        *       "node",
        *       "browser"
@@ -5590,6 +5551,57 @@ export interface components {
     ToolsetList: {
       /** @description Every toolset, in catalog order. */
       items: components["schemas"]["Toolset"][];
+    };
+    /** @description The declared size, hash and optional region of an archive upload. */
+    UploadCreate: {
+      /**
+       * @description The region of the bucket; the project default region when omitted.
+       * @example eu
+       */
+      region?: string;
+      /**
+       * @description The SHA-256 of the archive as 64 lower-case hex characters.
+       * @example 9f2c000000000000000000000000000000000000000000000000000000000000
+       */
+      sha256: string;
+      /**
+       * @description The size of the archive in bytes, from 1 to 5368709120 (5 GiB, the S3 single-PUT ceiling).
+       * @example 2400000
+       */
+      size_bytes: number;
+    };
+    /** @description One archive upload and its presigned PUT. */
+    UploadCreated: {
+      /**
+       * @description When the presigned URL stops working, in milliseconds since the Unix epoch.
+       * @example 1767225600000
+       */
+      expires_ms: number;
+      /** @description The headers the PUT sends. */
+      headers: {
+        /**
+         * @description The size to send in the Content-Length header of the PUT.
+         * @example 2400000
+         */
+        "content-length": string;
+      };
+      /**
+       * @description The upload id, `upl_` and ten id symbols.
+       * @example upl_4k2m9x0zq
+       */
+      id: string;
+      /** @constant */
+      method: "PUT";
+      /**
+       * @description The region of the bucket that holds the object.
+       * @example eu
+       */
+      region: string;
+      /**
+       * @description The SigV4 presigned PUT of the object, valid for one hour.
+       * @example https://s3.example.com/bucket/key?X-Amz-Algorithm=AWS4-HMAC-SHA256
+       */
+      url: string;
     };
     /** @description The usage of the organization and of each SVM between two times. */
     Usage: {
@@ -6191,7 +6203,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    /** @description The provider to connect. */
+    /** @description An OAuth provider to connect, or a registry connection with its host and credentials. */
     requestBody: {
       content: {
         "application/json": components["schemas"]["ConnectionCreate"];
@@ -6207,6 +6219,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ConnectionAuthorization"];
+        };
+      };
+      /** @description One connection of the organization, which holds no token. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Connection"];
         };
       };
       /**
@@ -6232,10 +6253,29 @@ export interface operations {
         };
       };
       /**
-       * @description `forbidden`: This request is not allowed.
+       * @description `registry_auth`: The registry refused the credentials.
+       *     `forbidden`: This request is not allowed.
        *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `connection_exists`: The organization already has a connection for this host. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `registry_unreachable`: The registry did not answer. */
+      502: {
         headers: {
           [name: string]: unknown;
         };
@@ -6351,682 +6391,6 @@ export interface operations {
       };
       /** @description `connection_in_use`: This connection is in use. */
       409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.list": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Every database of the project, newest first; a project with none gets `[]`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Database"][];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `project_not_found`: This project does not exist. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.create": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description The name and optional size of the new database. */
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DatabaseCreate"];
-        "application/x-www-form-urlencoded": components["schemas"]["DatabaseCreate"];
-        "multipart/form-data": components["schemas"]["DatabaseCreate"];
-      };
-    };
-    responses: {
-      /** @description A new database, with its connection and the password that is answered once. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DatabaseCreated"];
-        };
-      };
-      /**
-       * @description `invalid_name`: The name is not valid.
-       *     `invalid_size`: The size is not valid.
-       */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       *     `databases_not_allowed`: Your plan does not include databases.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `project_not_found`: This project does not exist. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `name_taken`: This name is already used. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `size_unavailable`: This size is not available. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `database_create_failed`: The database could not be created.
-       *     `database_init_failed`: The database did not start.
-       *     `no_capacity`: There is no free capacity right now.
-       */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.get": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One Postgres database of the project and its branches. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Database"];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.delete": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Every branch machine and its backup snapshots and password secrets are gone; no body. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "text/plain": string;
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.backups.list": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The `backup` snapshots of the database, newest first; a database without a backup gets `[]`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Snapshot"][];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.backups.create": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-      };
-      cookie?: never;
-    };
-    /** @description The schedule of the automatic backups of the main branch. */
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DatabaseBackupCreate"];
-        "application/x-www-form-urlencoded": components["schemas"]["DatabaseBackupCreate"];
-        "multipart/form-data": components["schemas"]["DatabaseBackupCreate"];
-      };
-    };
-    responses: {
-      /** @description One schedule of an SVM. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Schedule"];
-        };
-      };
-      /**
-       * @description `invalid_cron`: The cron is not valid.
-       *     `schedule_too_frequent`: The schedule runs too often.
-       *     `invalid_keep`: The number to keep is not valid.
-       */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `name_taken`: This name is already used. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.branches.create": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-      };
-      cookie?: never;
-    };
-    /** @description The name of the branch and where its disk comes from. */
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DatabaseBranchCreate"];
-        "application/x-www-form-urlencoded": components["schemas"]["DatabaseBranchCreate"];
-        "multipart/form-data": components["schemas"]["DatabaseBranchCreate"];
-      };
-    };
-    responses: {
-      /** @description A new branch of a database, with its own connection and the copied password that is answered once. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DatabaseBranch"];
-        };
-      };
-      /**
-       * @description `invalid_name`: The name is not valid.
-       *     `invalid_size`: The size is not valid.
-       */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       *     `databases_not_allowed`: Your plan does not include databases.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       *     `branch_not_found`: This branch does not exist.
-       *     `snapshot_not_found`: This snapshot does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `name_taken`: This name is already used.
-       *     `not_a_backup`: This snapshot is not a backup.
-       *     `password_missing`: This branch has no stored password.
-       */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `database_create_failed`: The database could not be created.
-       *     `database_unavailable`: The database is not answering.
-       */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.branches.delete": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-        /** @description The branch name: `si.branch` of its machine, `main` for the database itself. */
-        branch: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The branch machine and its password secret are gone; no body. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "text/plain": string;
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       *     `branch_not_found`: This branch does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `main_branch`: The main branch cannot be deleted. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-    };
-  };
-  "databases.branches.rotatePassword": {
-    parameters: {
-      query?: {
-        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
-        project?: string;
-      };
-      header?: never;
-      path: {
-        /** @description The name of the database: the `si.db` label of its machines, unique in the project. */
-        name: string;
-        /** @description The branch name: `si.branch` of its machine, `main` for the database itself. */
-        branch: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The connection of the branch with its new password and URL, answered once. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DatabasePassword"];
-        };
-      };
-      /** @description `unauthorized`: Sign in or send a valid API key. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `forbidden`: This request is not allowed.
-       *     `forbidden_permission`: The credential does not have this permission.
-       */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /**
-       * @description `project_not_found`: This project does not exist.
-       *     `database_not_found`: This database does not exist.
-       *     `branch_not_found`: This branch does not exist.
-       */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `password_missing`: This branch has no stored password. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `database_unavailable`: The database is not answering. */
-      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -9061,6 +8425,137 @@ export interface operations {
       };
     };
   };
+  "snapshots.create": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The source and optional name and life of a new snapshot. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SnapshotCreateFromSource"];
+        "application/x-www-form-urlencoded": components["schemas"]["SnapshotCreateFromSource"];
+        "multipart/form-data": components["schemas"]["SnapshotCreateFromSource"];
+      };
+    };
+    responses: {
+      /** @description One snapshot and whether its create reused an existing snapshot. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SnapshotCreated"];
+        };
+      };
+      /** @description One snapshot and whether its create reused an existing snapshot. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SnapshotCreated"];
+        };
+      };
+      /**
+       * @description `bad_request`: The request is not valid.
+       *     `invalid_name`: The name is not valid.
+       *     `invalid_ttl`: The lifetime is not valid.
+       *     `unknown_region`: This region does not exist.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       *     `registry_auth`: The registry refused the credentials.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       *     `image_not_found`: This image was not found in its registry.
+       *     `connection_not_found`: This connection does not exist.
+       *     `upload_not_found`: This upload does not exist or has expired.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `snapshot_limit`: You have reached the limit of snapshots.
+       *     `name_taken`: This name is already used.
+       *     `snapshot_failed`: This snapshot failed.
+       *     `upload_incomplete`: This upload has not been written completely.
+       */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `image_platform`: This image has no linux/amd64 variant. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `internal`: Something went wrong on our side. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `registry_unreachable`: The registry did not answer. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
   "snapshots.get": {
     parameters: {
       query?: {
@@ -9625,7 +9120,8 @@ export interface operations {
         };
       };
       /**
-       * @description `svm_limit`: You have reached the limit of SVMs.
+       * @description `not_supported_by_image`: The image of this SVM does not support this.
+       *     `svm_limit`: You have reached the limit of SVMs.
        *     `name_taken`: This name is already used.
        *     `snapshot_limit`: You have reached the limit of snapshots.
        *     `snapshot_failed`: This snapshot failed.
@@ -10299,7 +9795,10 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `name_taken`: This name is already used. */
+      /**
+       * @description `not_supported_by_image`: The image of this SVM does not support this.
+       *     `name_taken`: This name is already used.
+       */
       409: {
         headers: {
           [name: string]: unknown;
@@ -12903,6 +12402,84 @@ export interface operations {
        *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "uploads.create": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The declared size, hash and optional region of an archive upload. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UploadCreate"];
+        "application/x-www-form-urlencoded": components["schemas"]["UploadCreate"];
+        "multipart/form-data": components["schemas"]["UploadCreate"];
+      };
+    };
+    responses: {
+      /** @description One archive upload and its presigned PUT. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UploadCreated"];
+        };
+      };
+      /** @description `unknown_region`: This region does not exist. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `project_not_found`: This project does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `internal`: Something went wrong on our side. */
+      500: {
         headers: {
           [name: string]: unknown;
         };

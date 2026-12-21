@@ -19,7 +19,7 @@ class SnapshotsMixin:
         self.assertEqual((method, path, json.loads(body)), ('POST', '/svms/' + ID + '/snapshots', {'name': 'before-upgrade'}))
         self.run_cli('svm', 'snapshot', 'create', ID)
         self.assertEqual(json.loads(self.server.requests[-1][3]), {})
-        self.assertEqual(self.run_cli('svm', 'snapshot', 'create', ID).stdout, b'snap1\n')
+        self.assertEqual(self.run_cli('svm', 'snapshot', 'create', ID).stdout, b'before-upgrade\n')
 
         self.server.route = lambda *args: (200, {}, [
             {'id': 'snap1', 'name': 'before-upgrade', 'state': 'ready', 'created_ms': 0, 'logical_bytes': 2097152, 'stored_bytes': 1048576, 'source': ID, 'used_by': [ID]},
@@ -113,7 +113,7 @@ class SnapshotsMixin:
         refusal = json.loads(failed.stderr)
         self.assertEqual(refusal['error'], 'Snapshot before-upgrade failed.')
         self.assertEqual(refusal['code'], 'snapshot_failed')
-        self.assertEqual(refusal['fix'], 'Create the snapshot again; if it fails again, run si feedback.')
+        self.assertEqual(refusal['fix'], 'Create a new snapshot.')
         self.assertEqual(refusal['next'], 'si svm snapshot create <svm> --wait')
 
         self.server.route = lambda method, path, body: (202, {}, created) if method == 'POST' else (200, {}, created)

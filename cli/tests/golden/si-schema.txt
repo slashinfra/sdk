@@ -9,11 +9,6 @@ closed-port  The port that was closed.
 connection  One connection of the organization, which holds no token.
 connection-authorization  The authorize URL of the provider; the connection exists only after its callback.
 created-svm  The SVM that the create made or reused, with its expiry, generation, labels, toolsets, any exec result and whether it became the default.
-database  One Postgres database of the project and its branches.
-database-backup  The backup schedule of a database, or its backups.
-database-branch  A new branch of a database, with its own connection and the copied password that is answered once.
-database-created  A new database, with its connection and the password that is answered once.
-database-password  The connection of the branch with its new password and URL, answered once.
 default  The default SVM of this computer.
 deleted  A deleted record and its id and name.
 desktop  The noVNC address of the remote desktop of an SVM.

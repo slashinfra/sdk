@@ -533,13 +533,14 @@ def program_argv(command: str | Sequence[str], what: str) -> list[str]:
     return argv
 
 
-def build_exec_request(
+def build_exec_request(  # noqa: PLR0913 - one argument per request option
     command: str | Sequence[str],
     *,
     cwd: str | None,
     env: Mapping[str, str] | None,
     stdin: str | bytes | None,
     timeout: float | None,
+    user: str | None = None,
 ) -> ExecRequest:
     if isinstance(command, str):
         path = "/bin/bash"
@@ -555,6 +556,8 @@ def build_exec_request(
     query: list[tuple[str, str]] = [("arg", arg) for arg in args]
     if cwd is not None:
         query.append(("cwd", cwd))
+    if user is not None:
+        query.append(("user", user))
     seconds = exec_timeout_seconds(timeout)
     if seconds is not None:
         query.append(("timeout", str(seconds)))

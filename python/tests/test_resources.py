@@ -333,6 +333,10 @@ def _snapshot_payload(name: str = "before-upgrade") -> dict[str, object]:
         "used_by": [],
         "logical_bytes": 1,
         "stored_bytes": 1,
+        "error_detail": None,
+        "phase": None,
+        "progress": None,
+        "image": None,
     }
 
 

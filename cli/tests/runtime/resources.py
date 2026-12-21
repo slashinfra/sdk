@@ -2,9 +2,6 @@ import json
 import urllib
 
 from .fixture import (
-    ERRORS_PAGE,
-    ID,
-    WSPROXY_PORT,
     error_body,
 )
 
@@ -150,118 +147,6 @@ class ResourcesMixin:
         self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
         self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
                       self.run_cli('org', 'node', 'drain', 'own-a1b2c3', code=3).stderr)
-
-    def test_databases(self):
-        database = {'id': ID, 'name': 'app', 'project': 'proj_0123456789', 'branches': ['main'],
-                    'connection': {'wss': 'wss://' + WSPROXY_PORT + '-' + ID + '.slashinfra.dev/v1?address=127.0.0.1:5432',
-                                   'forward': 'si svm port forward ' + ID + ' 5432', 'user': 'user', 'password': 'first-password'},
-                    'rpo': 'last checkpoint (<= 60 s or 512 MiB of writes); dev/preview only'}
-        branch = {**database, 'id': '9876543210', 'name': 'dev', 'database': 'app', 'branches': ['main', 'dev'],
-                  'connection': {**database['connection']}}
-        def password_connection(name):
-            password = 'new-password' if name == 'main' else 'dev-password'
-            return {'connection': {**database['connection'], 'password': password}}
-        def route(method, path, body):
-            if path == '/databases' and method == 'POST':
-                return 201, {}, database
-            if path == '/databases':
-                return 200, {}, [database]
-            if path == '/databases/app/branches' and method == 'POST':
-                return 201, {}, branch
-            if path == '/databases/app/branches/main/password':
-                return 200, {}, password_connection('main')
-            if path == '/databases/app/branches/dev/password':
-                return 200, {}, password_connection('dev')
-            if path == '/databases/app/backups' and method == 'POST':
-                return 201, {}, {'id': '01JCK3AAAAAAAAAAAAAAAAAAAA', 'name': 'app-backup', 'cron': '0 3 * * *',
-                                 'timezone': 'UTC', 'action': {'type': 'snapshot', 'keep': 7}, 'concurrency': 'skip',
-                                 'enabled': True, 'next_at': 1767225600000, 'created_ms': 0}
-            if path == '/databases/app/backups':
-                return 200, {}, [{'id': 'snap1', 'project': 'proj_0123456789', 'name': 'backup-1', 'state': 'ready',
-                                  'kind': 'backup', 'error': None, 'source': ID, 'created_ms': 0, 'expires_ms': None,
-                                  'logical_bytes': 2097152, 'stored_bytes': 1048576, 'used_by': []}]
-            if path == '/databases/app/branches/dev' and method == 'DELETE':
-                return 204, {}, b''
-            if path.startswith('/svms?') and 'label.si.db=app' in path and 'label.si.branch=dev' in path:
-                return 200, {}, {'svms': [{'id': '9876543210', 'name': 'db-app-dev',
-                                           'labels': {'si.db': 'app', 'si.branch': 'dev'}}],
-                                 'next_cursor': None}
-            if path == '/databases/app' and method == 'DELETE':
-                return 204, {}, b''
-            if path == '/databases/app':
-                return 200, {}, {**database, 'connection': {k: v for k, v in database['connection'].items() if k not in ('password', 'url')}}
-            return 404, {}, error_body('not_found')
-        self.server.route = route
-        created = self.run_cli('org', 'db', 'create', 'app', '--size', '512', '--pool', 'platform', '--project', 'staging')
-        self.assertEqual(self.server.requests[-1][:2], ('POST', '/databases'))
-        self.assertEqual(json.loads(self.server.requests[-1][3]),
-                         {'name': 'app', 'size': 512, 'pool': 'platform', 'project': 'staging'})
-        self.run_cli('org', 'db', 'create', 'app', '--size', '1536')
-        self.assertEqual(json.loads(self.server.requests[-1][3]), {'name': 'app', 'size': 1536})
-        for size in ['0', '511', '1000', '16385', '512.5']:
-            self.run_cli('org', 'db', 'create', 'app', '--size', size, code=2)
-        created_text = created.stdout.decode()
-        for line in ['id:', 'name:        app', 'branches:    main', 'user:        user',
-                     'password:    first-password', 'wss:', 'forward:', 'rpo:']:
-            self.assertIn(line, created_text)
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'create', 'app').stdout), database)
-        self.assertEqual(json.loads(self.server.requests[-1][3]), {'name': 'app'})
-        listing = self.run_cli('org', 'db', 'ls').stdout.decode()
-        for cell in ['name', 'id', 'branches', 'user', 'app', 'main']:
-            self.assertIn(cell, listing)
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'ls').stdout), [database])
-        shown = self.run_cli('org', 'db', 'get', 'app').stdout.decode()
-        self.assertIn('wss:', shown)
-        self.assertNotIn('first-password', shown)
-        self.assertNotIn('password:', shown)
-        self.assertNotIn('url:', shown)
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'get', 'app').stdout)['id'], ID)
-        dev = self.run_cli('org', 'db', 'branch', 'app', 'dev', '--from', 'main')
-        for line in ['name:        dev', 'database:    app', 'password:    first-password']:
-            self.assertIn(line, dev.stdout.decode())
-        self.assertEqual(json.loads(self.server.requests[-1][3]), {'name': 'dev', 'from': 'main'})
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'branch', 'app', 'dev').stdout)['name'], 'dev')
-        self.assertEqual(json.loads(self.server.requests[-1][3]), {'name': 'dev'})
-        backups = self.run_cli('org', 'db', 'backup', 'app').stdout.decode()
-        for cell in ['id', 'name', 'state', 'stored', 'created', 'snap1', 'backup-1', 'ready', '1.0 MiB']:
-            self.assertIn(cell, backups)
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'backup', 'app').stdout)[0]['id'], 'snap1')
-        self.assertEqual(self.run_cli('org', 'db', 'backup', 'app', '--cron', '0 3 * * *', '--keep', '7').stdout, b'app-backup\n')
-        self.assertEqual(json.loads(self.server.requests[-1][3]), {'cron': '0 3 * * *', 'keep': 7})
-        self.run_cli('org', 'db', 'backup', 'app', '--cron', '0 3 * * *', code=2)
-        self.run_cli('org', 'db', 'backup', 'app', '--keep', '7', code=2)
-        self.assertEqual(self.run_cli('org', 'db', 'password', 'app').stdout, b'new-password\n')
-        self.assertEqual(urllib.parse.urlsplit(self.server.requests[-1][1]).path, '/databases/app/branches/main/password')
-        self.assertEqual(self.run_cli('org', 'db', 'password', 'app', 'dev').stdout, b'dev-password\n')
-        self.assertEqual(urllib.parse.urlsplit(self.server.requests[-1][1]).path, '/databases/app/branches/dev/password')
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'password', 'app').stdout), password_connection('main'))
-        self.assertIn(b'deleted database app', self.run_cli('org', 'db', 'rm', 'app').stderr)
-        self.assertEqual((self.server.requests[-1][0], urllib.parse.urlsplit(self.server.requests[-1][1]).path),
-                         ('DELETE', '/databases/app'))
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'rm', 'app').stdout),
-                         {'id': 'app', 'name': 'app', 'deleted': True})
-        refused = self.run_cli('org', 'db', 'rm', 'app', '--branch', 'dev', code=2)
-        self.assertIn(b'confirmation_required', refused.stderr)
-        self.assertIn(b'Deleting needs --yes without a terminal.', refused.stderr)
-        self.assertIn(b'next: si org db rm app --branch dev --yes', refused.stderr)
-        self.assertIn(b'deleted branch dev',
-                      self.run_cli('org', 'db', 'rm', 'app', '--branch', 'dev', '--yes').stderr)
-        self.assertEqual((self.server.requests[-1][0], urllib.parse.urlsplit(self.server.requests[-1][1]).path),
-                         ('DELETE', '/databases/app/branches/dev'))
-        self.assertEqual(json.loads(self.run_cli('--json', 'org', 'db', 'rm', 'app', '--branch', 'dev',
-                                                 '--yes').stdout),
-                         {'id': '9876543210', 'name': 'dev', 'deleted': True})
-        self.assertIn(b'error: Nothing exists at this address. (not_found)',
-                      self.run_cli('org', 'db', 'get', 'missing', code=4).stderr)
-        self.server.route = lambda *args: (404, {}, error_body('project_not_found'))
-        self.assertEqual(self.run_cli('--project', 'missing', 'org', 'db', 'ls', code=4).stderr,
-                         b'error: This project does not exist. (project_not_found)\n'
-                         b'  fix: The project "missing" is not in your organization.\n'
-                         b'  next: si org project ls\n'
-                         b'  docs: ' + (ERRORS_PAGE + 'project_not_found').encode() + b'\n')
-        self.server.route = lambda *args: (403, {}, error_body('forbidden_permission'))
-        self.assertIn(b'error: The credential does not have this permission. (forbidden_permission)',
-                      self.run_cli('org', 'db', 'create', 'app', code=3).stderr)
 
     def test_audit(self):
         import time

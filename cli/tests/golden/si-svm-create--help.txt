@@ -20,6 +20,22 @@ Options:
           The sleep mode: auto, off or a timer such as 30m
       --ssh-key <KEY>
           An SSH key name or id, or all; repeat it
+      --image <REF>
+          Create the SVM from an image, such as postgres:17: the local image of that name when this computer has one, else the registry's
+      --dockerfile <PATH>
+          Build a Dockerfile with the container engine of this computer and create the SVM from it: a directory with a Dockerfile, or the file
+      --context <DIR>
+          The build context of --dockerfile; the directory of the Dockerfile by default
+      --target <STAGE>
+          The stage of --dockerfile to build
+      --build-arg <KEY=VALUE>
+          A build argument of --dockerfile; repeat it
+      --engine <ENGINE>
+          The local container engine: docker, podman, nerdctl, container or buildah; by default the first one that runs [possible values: docker, podman, nerdctl, container, buildah]
+      --archive <TAR>
+          Create the SVM from a docker save or OCI layout tar; - reads standard input
+      --registry <CONNECTION>
+          The registry connection of --image: an id or host; by default the one for the image's host
       --snapshot <SNAPSHOT>
           Create the SVM from a snapshot; the disk of the snapshot is its starting disk
       --fork <FORK>
@@ -60,6 +76,8 @@ Other commands take the name (or the id); host is the address, url opens the bro
 
 Examples:
   si svm create --name web
+  si svm create --name db --image postgres:17
+  si svm create --name web --dockerfile .
   si svm exec web -- uname -a
   NAME=$(si svm create --json | jq -r .name)
   si svm default web            # later commands may omit the SVM

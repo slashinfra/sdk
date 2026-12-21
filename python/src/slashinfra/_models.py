@@ -478,13 +478,54 @@ class ConnectionAuthorization(BaseModel):
     ]
 
 
-class ConnectionCreate(BaseModel):
+class ConnectionCreate1(BaseModel):
+    auth: Literal["basic"]
+    host: Annotated[str, Field(description="The registry host.", examples=["ghcr.io"], min_length=1)]
+    provider: Literal["registry"]
+    token: Annotated[str, Field(description="The registry token.", min_length=1)]
+    username: Annotated[str, Field(description="The registry username.", examples=["octo"], min_length=1)]
+
+
+class ConnectionCreate2(BaseModel):
+    auth: Literal["ecr"]
+    host: Annotated[
+        str,
+        Field(
+            description="The ECR registry host.",
+            examples=["123456789012.dkr.ecr.eu-west-1.amazonaws.com"],
+            min_length=1,
+        ),
+    ]
+    provider: Literal["registry"]
+    role_arn: Annotated[
+        str,
+        Field(
+            description="The AWS role that the platform assumes with the organization id as ExternalId.", min_length=1
+        ),
+    ]
+
+
+class ConnectionCreate3(BaseModel):
+    auth: Literal["gcp"]
+    host: Annotated[str, Field(description="The GCP registry host.", examples=["europe-docker.pkg.dev"], min_length=1)]
+    key: Annotated[str, Field(description="The service-account JSON key.", min_length=1)]
+    provider: Literal["registry"]
+
+
+class ConnectionCreate4(BaseModel):
     provider: Annotated[
         str,
         Field(
-            description="The provider id of the registry, such as `github`; a provider whose kind is not enabled answers 400 `provider_unavailable`.",
+            description="The provider id of the registry, such as `github`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.",
             examples=["github"],
         ),
+    ]
+
+
+class ConnectionCreate(RootModel[ConnectionCreate1 | ConnectionCreate2 | ConnectionCreate3 | ConnectionCreate4]):
+    root: Annotated[
+        ConnectionCreate1 | ConnectionCreate2 | ConnectionCreate3 | ConnectionCreate4,
+        Field(description="An OAuth provider to connect, or a registry connection with its host and credentials."),
     ]
 
 
@@ -563,161 +604,20 @@ class ConnectionDetail(BaseModel):
     ]
 
 
-class DatabaseBackupCreate(BaseModel):
-    cron: Annotated[
-        str,
-        Field(
-            description="A five-field cron whose next two fires are at least the plan minimum apart.",
-            examples=["0 3 * * *"],
-        ),
-    ]
-    keep: Annotated[
-        int, Field(description="How many `backup` snapshots of the schedule to keep, from 1 to 100.", examples=[7])
-    ]
-
-
-class DatabaseBranchCreate(BaseModel):
-    from_: Annotated[
-        str | None,
-        Field(
-            alias="from",
-            description="The branch to fork, by its name; `main` when absent, and an unknown branch answers 404.",
-            examples=["main"],
-        ),
-    ] = None
-    name: Annotated[
-        str,
-        Field(
-            description="The name of the branch: the machine name `db-<database>-<name>` must fit the SVM name rules, and `main` is the database itself.",
-            examples=["dev"],
-        ),
-    ]
-    snapshot: Annotated[
-        str | None,
-        Field(
-            description="A `backup` snapshot of this database to start the branch from, by id or name; it wins over `from`, and a snapshot of another database answers 404.",
-            examples=["nightly-20261122T100500Z"],
-        ),
-    ] = None
-
-
-class DatabaseConnection(BaseModel):
-    forward: Annotated[
-        str,
-        Field(
-            description="The `si svm port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.",
-            examples=["si svm port forward 6f1c0f0e8a 5432"],
-        ),
-    ]
-    user: Annotated[str, Field(description="The Postgres role of the database, in every branch.", examples=["user"])]
-    wss: Annotated[
-        str,
-        Field(
-            description="The WebSocket endpoint of the database through its node: `wss://<WSPROXY_PORT>-<id>.<machine domain>/v1?address=127.0.0.1:5432`, public because Postgres SCRAM authenticates.",
-            examples=["wss://6543-6f1c0f0e8a.slashinfra.dev/v1?address=127.0.0.1:5432"],
-        ),
-    ]
-
-
-class Size(IntEnum):
-    integer_512 = 512
-    integer_1024 = 1024
-    integer_1536 = 1536
-    integer_2048 = 2048
-    integer_2560 = 2560
-    integer_3072 = 3072
-    integer_3584 = 3584
-    integer_4096 = 4096
-    integer_4608 = 4608
-    integer_5120 = 5120
-    integer_5632 = 5632
-    integer_6144 = 6144
-    integer_6656 = 6656
-    integer_7168 = 7168
-    integer_7680 = 7680
-    integer_8192 = 8192
-    integer_8704 = 8704
-    integer_9216 = 9216
-    integer_9728 = 9728
-    integer_10240 = 10240
-    integer_10752 = 10752
-    integer_11264 = 11264
-    integer_11776 = 11776
-    integer_12288 = 12288
-    integer_12800 = 12800
-    integer_13312 = 13312
-    integer_13824 = 13824
-    integer_14336 = 14336
-    integer_14848 = 14848
-    integer_15360 = 15360
-    integer_15872 = 15872
-    integer_16384 = 16384
-
-
-class DatabaseCreate(BaseModel):
-    name: Annotated[
-        str,
-        Field(
-            description="The name of the database, unique in its project: `db-<name>` must fit the SVM name rules (`^[a-z][a-z0-9-]{0,31}$`).",
-            examples=["app"],
-        ),
-    ]
-    project: Annotated[
-        str | None,
-        Field(
-            description="The project id or name that the database belongs to; `default` when omitted.",
-            examples=["staging"],
-        ),
-    ] = None
-    size: Annotated[
-        Size | None,
-        Field(
-            description="The base memory of every branch in MiB, a whole number from 512 to 16384 in steps of 512; 512 (the `xs` size) when absent.",
-            examples=[512],
-        ),
-    ] = None
-
-
-class DatabaseCreatedConnection(BaseModel):
-    forward: Annotated[
-        str, Field(description="The `si svm port forward` command that opens a local TCP port to the database.")
-    ]
-    password: Annotated[
-        str,
-        Field(
-            description="The generated password of the role: 32 random bytes, base64url; it is never part of a later answer."
-        ),
-    ]
-    user: Annotated[str, Field(description="The Postgres role of the database, in every branch.")]
-    wss: Annotated[str, Field(description="The WebSocket endpoint of the database through its node.")]
-
-
-class DatabasePassword(BaseModel):
-    connection: Annotated[
-        DatabaseCreatedConnection,
-        Field(description="The connection of a new database or branch, with the password that it answers once."),
-    ]
-
-
 class ErrorCode(StrEnum):
     api_version_unsupported = "api_version_unsupported"
     bad_preview = "bad_preview"
     bad_proxy_request = "bad_proxy_request"
     bad_request = "bad_request"
-    branch_not_found = "branch_not_found"
     cli_outdated = "cli_outdated"
     conflict = "conflict"
     connect_failed = "connect_failed"
+    connection_exists = "connection_exists"
     connection_failed = "connection_failed"
     connection_in_use = "connection_in_use"
     connection_not_found = "connection_not_found"
     connection_refused = "connection_refused"
     cpu_busy = "cpu_busy"
-    database_create_failed = "database_create_failed"
-    database_init_failed = "database_init_failed"
-    database_not_found = "database_not_found"
-    database_unavailable = "database_unavailable"
-    databases_not_allowed = "databases_not_allowed"
     dedicated_capacity = "dedicated_capacity"
     default_project = "default_project"
     disk_full = "disk_full"
@@ -732,6 +632,10 @@ class ErrorCode(StrEnum):
     generation_moved = "generation_moved"
     github_conflict = "github_conflict"
     host_blocked = "host_blocked"
+    image_not_found = "image_not_found"
+    image_platform = "image_platform"
+    image_too_large = "image_too_large"
+    image_unsupported = "image_unsupported"
     inbox_disabled = "inbox_disabled"
     inbox_not_allowed = "inbox_not_allowed"
     installation_unavailable = "installation_unavailable"
@@ -754,7 +658,6 @@ class ErrorCode(StrEnum):
     invalid_expires_in_days = "invalid_expires_in_days"
     invalid_get_or_create = "invalid_get_or_create"
     invalid_if_match = "invalid_if_match"
-    invalid_image = "invalid_image"
     invalid_injection = "invalid_injection"
     invalid_keep = "invalid_keep"
     invalid_labels = "invalid_labels"
@@ -786,7 +689,6 @@ class ErrorCode(StrEnum):
     key_exists = "key_exists"
     key_not_found = "key_not_found"
     mailbox_full = "mailbox_full"
-    main_branch = "main_branch"
     mcp_connection_not_found = "mcp_connection_not_found"
     message_not_found = "message_not_found"
     method_not_allowed = "method_not_allowed"
@@ -795,12 +697,10 @@ class ErrorCode(StrEnum):
     no_capacity = "no_capacity"
     no_listener = "no_listener"
     no_webhook = "no_webhook"
-    not_a_backup = "not_a_backup"
     not_connected = "not_connected"
     not_found = "not_found"
     not_ready = "not_ready"
     not_supported_by_image = "not_supported_by_image"
-    password_missing = "password_missing"
     payload_too_large = "payload_too_large"
     port_closed = "port_closed"
     port_limit = "port_limit"
@@ -815,6 +715,8 @@ class ErrorCode(StrEnum):
     public_ports_not_allowed = "public_ports_not_allowed"
     push_failed = "push_failed"
     range_not_satisfiable = "range_not_satisfiable"
+    registry_auth = "registry_auth"
+    registry_unreachable = "registry_unreachable"
     reply_unsupported = "reply_unsupported"
     reserved_label = "reserved_label"
     rsa_key_too_short = "rsa_key_too_short"
@@ -858,7 +760,11 @@ class ErrorCode(StrEnum):
     unknown_provider = "unknown_provider"
     unknown_region = "unknown_region"
     unknown_secret = "unknown_secret"
+    unknown_user = "unknown_user"
     unsupported_key_type = "unsupported_key_type"
+    upload_incomplete = "upload_incomplete"
+    upload_mismatch = "upload_mismatch"
+    upload_not_found = "upload_not_found"
     wait_timeout = "wait_timeout"
     wake_queue_full = "wake_queue_full"
     wake_timeout = "wake_timeout"
@@ -1712,69 +1618,26 @@ class Kind3(StrEnum):
     user = "user"
     fork = "fork"
     backup = "backup"
+    image = "image"
+
+
+class Phase(Enum):
+    queued = "queued"
+    importing = "importing"
+    committing = "committing"
+
+
+class Progress(BaseModel):
+    done_bytes: Annotated[int, Field(description="The bytes done in the current phase.", examples=[117440512])]
+    total_bytes: Annotated[
+        int | None, Field(description="The bytes of the current phase, or null while unknown.", examples=[167772160])
+    ]
 
 
 class State2(StrEnum):
     creating = "creating"
     ready = "ready"
     failed = "failed"
-
-
-class Snapshot(BaseModel):
-    created_ms: Annotated[
-        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1762747200000])
-    ]
-    error: Annotated[str | None, Field(description="The catalog code of a failed capture.", examples=["timeout"])]
-    expires_ms: Annotated[
-        int | None,
-        Field(
-            description="When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.",
-            examples=[1765339200000],
-        ),
-    ]
-    id: Annotated[
-        str,
-        Field(description="The snapshot id: ten symbols of the same alphabet as an SVM id.", examples=["0zs0pshr3x"]),
-    ]
-    kind: Annotated[
-        Kind3,
-        Field(
-            description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, or `backup` for a schedule run; only `user` snapshots count against the plan quota.",
-            examples=["user"],
-        ),
-    ]
-    logical_bytes: Annotated[
-        int,
-        Field(
-            description="The used bytes of the disk inside the snapshot. `0` while it is creating.",
-            examples=[2147483648],
-        ),
-    ]
-    name: Annotated[
-        str, Field(description="The name of the snapshot, unique in its project.", examples=["build-1-20261110-031900"])
-    ]
-    project: Annotated[str, Field(description="The id of the project of the snapshot.", examples=["proj_6f1c0f0e8a"])]
-    source: Annotated[str | None, Field(description="The SVM that was snapshotted.", examples=["6f1c0f0e8a"])]
-    state: Annotated[
-        State2,
-        Field(
-            description="`creating` while the node captures the disk, then `ready` with its sizes, or `failed`.",
-            examples=["ready"],
-        ),
-    ]
-    stored_bytes: Annotated[
-        int,
-        Field(
-            description="The compressed bytes that the snapshot uploaded when created; a chunk the shared store already held counts `0`, so this is not the current storage cost. `0` while it is creating.",
-            examples=[536870912],
-        ),
-    ]
-    used_by: Annotated[
-        list[str],
-        Field(
-            description="The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted."
-        ),
-    ]
 
 
 class SnapshotCreate(BaseModel):
@@ -1792,6 +1655,67 @@ class SnapshotCreate(BaseModel):
             examples=[604800],
         ),
     ] = None
+
+
+class SnapshotImage(BaseModel):
+    cmd: Annotated[
+        list[str], Field(description="The image command: ENTRYPOINT and CMD joined.", examples=[["postgres"]])
+    ]
+    digest: Annotated[
+        str, Field(description="The image digest that the snapshot holds.", examples=["sha256:4f2a1c9e0b7d"])
+    ]
+    platform: Annotated[str, Field(description="The platform of the image.", examples=["linux/amd64"])]
+    ports: Annotated[list[int], Field(description="The exposed ports of the image config.", examples=[[5432]])]
+    ref: Annotated[
+        str | None,
+        Field(
+            description="The resolved reference of a registry image, or the tag an archive recorded.",
+            examples=["docker.io/library/postgres:17"],
+        ),
+    ]
+    user: Annotated[str, Field(description="The user of the image config.", examples=["postgres"])]
+    workdir: Annotated[str, Field(description="The working directory of the image config.", examples=["/"])]
+
+
+class SnapshotSourceArchive(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["archive"]
+    upload: Annotated[str, Field(description="The upload id of a `docker save` or OCI layout tar.", min_length=1)]
+
+
+class SnapshotSourceRegistry(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    connection: Annotated[
+        str | None,
+        Field(
+            description="The registry connection id; without it the connection whose host matches the reference is used."
+        ),
+    ] = None
+    kind: Literal["registry"]
+    platform: Annotated[
+        str | None,
+        Field(description="The platform of the image; only `linux/amd64` is supported.", examples=["linux/amd64"]),
+    ] = None
+    ref: Annotated[
+        str,
+        Field(
+            description="A Docker image reference, such as `postgres:17`; a bare name is a Docker Hub library image at `latest`.",
+            examples=["postgres:17"],
+            min_length=1,
+        ),
+    ]
+
+
+class SnapshotSourceSvm(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["svm"]
+    svm: Annotated[str, Field(description="The SVM to capture, by id or name in the project.", min_length=1)]
 
 
 class SnapshotUpdate(BaseModel):
@@ -1866,11 +1790,6 @@ class ComputeMode(StrEnum):
 class Egress3(BaseModel):
     allowed_domains: list[str]
     filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
-
-
-class Image(StrEnum):
-    default = "default"
-    postgres = "postgres"
 
 
 class Inbox4(BaseModel):
@@ -1953,7 +1872,7 @@ class SecretInjection4(BaseModel):
     ]
 
 
-class State3(StrEnum):
+class State4(StrEnum):
     running = "running"
     paused = "paused"
     stopped = "stopped"
@@ -2042,11 +1961,7 @@ class Svm(BaseModel):
         ),
     ]
     image: Annotated[
-        Image,
-        Field(
-            description="The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
-            examples=["default"],
-        ),
+        str, Field(description="The guest image of the SVM, fixed at creation: `default`.", examples=["default"])
     ]
     inbox: Annotated[Inbox4, Field(description="The inbox of a workload: whether it accepts mail and its sender rule.")]
     labels: Annotated[
@@ -2098,7 +2013,7 @@ class Svm(BaseModel):
         ),
     ]
     state: Annotated[
-        State3,
+        State4,
         Field(
             description="The reported runtime state: running, paused, stopped, or unknown when unavailable.",
             examples=["stopped"],
@@ -2114,7 +2029,7 @@ class Svm(BaseModel):
     toolsets: Annotated[
         list[Toolset],
         Field(
-            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks.",
             examples=[["node", "browser"]],
         ),
     ]
@@ -2137,7 +2052,7 @@ class SvmActionResult(BaseModel):
     ]
     id: Annotated[str, Field(description="The SVM id.", examples=["6f1c0f0e8a"])]
     state: Annotated[
-        State3,
+        State4,
         Field(
             description="The state of the SVM after the action: `running` after `start`, `paused` after `pause`, and `stopped` after `stop` or after a `pause` of an SVM with no process, which sleeps on disk.",
             examples=["running"],
@@ -2333,7 +2248,7 @@ class SvmCreated(BaseModel):
     toolsets: Annotated[
         list[Toolset],
         Field(
-            description="The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one, and `[]` for a Postgres machine.",
+            description="The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one.",
             examples=[["node", "browser"]],
         ),
     ]
@@ -2463,6 +2378,18 @@ class SvmRef(RootModel[str]):
     root: Annotated[
         str,
         Field(description="An SVM reference: its id, its name in the project, its label or its host.", min_length=1),
+    ]
+
+
+class SvmSourceImage(BaseModel):
+    digest: Annotated[str, Field(description="The image digest.", examples=["sha256:4f2a1c9e0b7d"])]
+    platform: Annotated[str, Field(description="The platform of the image.", examples=["linux/amd64"])]
+    ref: Annotated[
+        str | None,
+        Field(
+            description="The image reference, or the tag an archive recorded.",
+            examples=["docker.io/library/postgres:17"],
+        ),
     ]
 
 
@@ -2714,11 +2641,7 @@ class SvmUpdated(BaseModel):
         ),
     ]
     image: Annotated[
-        Image,
-        Field(
-            description="The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
-            examples=["default"],
-        ),
+        str, Field(description="The guest image of the SVM, fixed at creation: `default`.", examples=["default"])
     ]
     inbox: Annotated[Inbox7, Field(description="The inbox of a workload: whether it accepts mail and its sender rule.")]
     labels: Annotated[
@@ -2770,7 +2693,7 @@ class SvmUpdated(BaseModel):
         ),
     ]
     state: Annotated[
-        State3,
+        State4,
         Field(
             description="The reported runtime state: running, paused, stopped, or unknown when unavailable.",
             examples=["stopped"],
@@ -2786,7 +2709,7 @@ class SvmUpdated(BaseModel):
     toolsets: Annotated[
         list[Toolset],
         Field(
-            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks.",
             examples=[["node", "browser"]],
         ),
     ]
@@ -2902,6 +2825,65 @@ class Toolset9(BaseModel):
 
 class ToolsetList(BaseModel):
     items: Annotated[list[Toolset9], Field(description="Every toolset, in catalog order.")]
+
+
+class UploadCreate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    region: Annotated[
+        str | None,
+        Field(description="The region of the bucket; the project default region when omitted.", examples=["eu"]),
+    ] = None
+    sha256: Annotated[
+        str,
+        Field(
+            description="The SHA-256 of the archive as 64 lower-case hex characters.",
+            examples=["9f2c000000000000000000000000000000000000000000000000000000000000"],
+            pattern="^[0-9a-f]{64}$",
+        ),
+    ]
+    size_bytes: Annotated[
+        int,
+        Field(
+            description="The size of the archive in bytes, from 1 to 5368709120 (5 GiB, the S3 single-PUT ceiling).",
+            examples=[2400000],
+            ge=1,
+            le=5368709120,
+        ),
+    ]
+
+
+class Headers(BaseModel):
+    content_length: Annotated[
+        str,
+        Field(
+            alias="content-length",
+            description="The size to send in the Content-Length header of the PUT.",
+            examples=["2400000"],
+        ),
+    ]
+
+
+class UploadCreated(BaseModel):
+    expires_ms: Annotated[
+        int,
+        Field(
+            description="When the presigned URL stops working, in milliseconds since the Unix epoch.",
+            examples=[1767225600000],
+        ),
+    ]
+    headers: Annotated[Headers, Field(description="The headers the PUT sends.")]
+    id: Annotated[str, Field(description="The upload id, `upl_` and ten id symbols.", examples=["upl_4k2m9x0zq"])]
+    method: Literal["PUT"]
+    region: Annotated[str, Field(description="The region of the bucket that holds the object.", examples=["eu"])]
+    url: Annotated[
+        str,
+        Field(
+            description="The SigV4 presigned PUT of the object, valid for one hour.",
+            examples=["https://s3.example.com/bucket/key?X-Amz-Algorithm=AWS4-HMAC-SHA256"],
+        ),
+    ]
 
 
 class Plan(BaseModel):
@@ -3201,6 +3183,13 @@ class CommandExec(BaseModel):
             description="How long the script may run, in seconds: 1 to 30, 30 by default.", examples=[30], ge=1, le=30
         ),
     ] = None
+    user: Annotated[
+        str | None,
+        Field(
+            description="The user to run as: a name or uid in the SVM, 1 to 64 characters; the image user on an image root or the SVM user when omitted.",
+            examples=["postgres"],
+        ),
+    ] = None
 
 
 class CommandExecResults(BaseModel):
@@ -3275,6 +3264,13 @@ class CommandStartJobs(BaseModel):
             min_length=1,
         ),
     ]
+    user: Annotated[
+        str | None,
+        Field(
+            description="The user to run as: a name or uid in the SVM, 1 to 64 characters; the image user on an image root or the SVM user when omitted.",
+            examples=["postgres"],
+        ),
+    ] = None
 
 
 class CommandWriteFiles(BaseModel):
@@ -3312,65 +3308,6 @@ class CommandWriteFiles(BaseModel):
             min_length=1,
         ),
     ]
-
-
-class Database(BaseModel):
-    branches: Annotated[
-        list[str],
-        Field(
-            description="The branches of the database, `main` first; each is a machine of its own.",
-            examples=[["main", "dev"]],
-        ),
-    ]
-    connection: Annotated[
-        DatabaseConnection,
-        Field(
-            description="How a client reaches the database; its password is never part of it after the create answer."
-        ),
-    ]
-    id: Annotated[
-        str,
-        Field(
-            description="The machine id of the main branch: ten symbols of the SVM id alphabet.",
-            examples=["6f1c0f0e8a"],
-        ),
-    ]
-    name: Annotated[str, Field(description="The name of the database, unique in its project.", examples=["app"])]
-    project: Annotated[str, Field(description="The id of the project of the database.", examples=["proj_6f1c0f0e8a"])]
-    rpo: Annotated[
-        str,
-        Field(
-            description="The recovery point objective: the last checkpoint of the disk, at most 60 s or 512 MiB of writes behind; dev and preview only.",
-            examples=["last checkpoint (≤ 60 s or 512 MiB of writes); dev/preview only"],
-        ),
-    ]
-
-
-class DatabaseBranch(BaseModel):
-    branches: Annotated[list[str], Field(description="Every branch of the database, `main` first.")]
-    connection: Annotated[
-        DatabaseCreatedConnection,
-        Field(description="The connection of a new database or branch, with the password that it answers once."),
-    ]
-    database: Annotated[
-        str, Field(description="The name of the database that the branch belongs to.", examples=["app"])
-    ]
-    id: Annotated[str, Field(description="The machine id of the new branch.", examples=["6f1c0f0e8b"])]
-    name: Annotated[str, Field(description="The name of the branch.", examples=["dev"])]
-    project: Annotated[str, Field(description="The id of the project of the database.", examples=["proj_6f1c0f0e8a"])]
-    rpo: Annotated[str, Field(description="The recovery point objective of a database; dev and preview only.")]
-
-
-class DatabaseCreated(BaseModel):
-    branches: Annotated[list[str], Field(description="The branches of the new database: `main`.", examples=[["main"]])]
-    connection: Annotated[
-        DatabaseCreatedConnection,
-        Field(description="The connection of a new database or branch, with the password that it answers once."),
-    ]
-    id: Annotated[str, Field(description="The machine id of the main branch.", examples=["6f1c0f0e8a"])]
-    name: Annotated[str, Field(description="The name of the database.", examples=["app"])]
-    project: Annotated[str, Field(description="The id of the project of the database.", examples=["proj_6f1c0f0e8a"])]
-    rpo: Annotated[str, Field(description="The recovery point objective of a database; dev and preview only.")]
 
 
 class Error(BaseModel):
@@ -3750,6 +3687,154 @@ class SecretPreset(BaseModel):
     service: Annotated[str, Field(description="The service name, for display.", examples=["OpenAI"])]
 
 
+class Snapshot(BaseModel):
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1762747200000])
+    ]
+    error: Annotated[str | None, Field(description="The catalog code of a failed capture.", examples=["timeout"])]
+    error_detail: Annotated[
+        str | None, Field(description="The last 40 lines of the import log when it failed, else `null`.")
+    ]
+    expires_ms: Annotated[
+        int | None,
+        Field(
+            description="When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.",
+            examples=[1765339200000],
+        ),
+    ]
+    id: Annotated[
+        str,
+        Field(description="The snapshot id: ten symbols of the same alphabet as an SVM id.", examples=["0zs0pshr3x"]),
+    ]
+    image: Annotated[
+        SnapshotImage | None, Field(description="The image reference, digest and config of an image snapshot.")
+    ]
+    kind: Annotated[
+        Kind3,
+        Field(
+            description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.",
+            examples=["user"],
+        ),
+    ]
+    logical_bytes: Annotated[
+        int,
+        Field(
+            description="The used bytes of the disk inside the snapshot. `0` while it is creating.",
+            examples=[2147483648],
+        ),
+    ]
+    name: Annotated[
+        str, Field(description="The name of the snapshot, unique in its project.", examples=["build-1-20261110-031900"])
+    ]
+    phase: Annotated[Phase | None, Field(description="The pipeline phase while `creating`.", examples=["importing"])]
+    progress: Annotated[
+        Progress | None, Field(description="The bytes done and total of the current phase, or null when unknown.")
+    ]
+    project: Annotated[str, Field(description="The id of the project of the snapshot.", examples=["proj_6f1c0f0e8a"])]
+    source: Annotated[str | None, Field(description="The SVM that was snapshotted.", examples=["6f1c0f0e8a"])]
+    state: Annotated[
+        State2,
+        Field(
+            description="`creating` while the node captures the disk, then `ready` with its sizes, or `failed`.",
+            examples=["ready"],
+        ),
+    ]
+    stored_bytes: Annotated[
+        int,
+        Field(
+            description="The compressed bytes that the snapshot uploaded when created; a chunk the shared store already held counts `0`, so this is not the current storage cost. `0` while it is creating.",
+            examples=[536870912],
+        ),
+    ]
+    used_by: Annotated[
+        list[str],
+        Field(
+            description="The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted."
+        ),
+    ]
+
+
+class SnapshotCreated(BaseModel):
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1762747200000])
+    ]
+    error: Annotated[str | None, Field(description="The catalog code of a failed capture.", examples=["timeout"])]
+    error_detail: Annotated[
+        str | None, Field(description="The last 40 lines of the import log when it failed, else `null`.")
+    ]
+    expires_ms: Annotated[
+        int | None,
+        Field(
+            description="When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.",
+            examples=[1765339200000],
+        ),
+    ]
+    id: Annotated[
+        str,
+        Field(description="The snapshot id: ten symbols of the same alphabet as an SVM id.", examples=["0zs0pshr3x"]),
+    ]
+    image: Annotated[
+        SnapshotImage | None, Field(description="The image reference, digest and config of an image snapshot.")
+    ]
+    kind: Annotated[
+        Kind3,
+        Field(
+            description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.",
+            examples=["user"],
+        ),
+    ]
+    logical_bytes: Annotated[
+        int,
+        Field(
+            description="The used bytes of the disk inside the snapshot. `0` while it is creating.",
+            examples=[2147483648],
+        ),
+    ]
+    name: Annotated[
+        str, Field(description="The name of the snapshot, unique in its project.", examples=["build-1-20261110-031900"])
+    ]
+    phase: Annotated[Phase | None, Field(description="The pipeline phase while `creating`.", examples=["importing"])]
+    progress: Annotated[
+        Progress | None, Field(description="The bytes done and total of the current phase, or null when unknown.")
+    ]
+    project: Annotated[str, Field(description="The id of the project of the snapshot.", examples=["proj_6f1c0f0e8a"])]
+    reused: Annotated[
+        bool,
+        Field(
+            description="True when a ready or creating snapshot of the same digest and platform was returned instead of a new import.",
+            examples=[False],
+        ),
+    ]
+    source: Annotated[str | None, Field(description="The SVM that was snapshotted.", examples=["6f1c0f0e8a"])]
+    state: Annotated[
+        State2,
+        Field(
+            description="`creating` while the node captures the disk, then `ready` with its sizes, or `failed`.",
+            examples=["ready"],
+        ),
+    ]
+    stored_bytes: Annotated[
+        int,
+        Field(
+            description="The compressed bytes that the snapshot uploaded when created; a chunk the shared store already held counts `0`, so this is not the current storage cost. `0` while it is creating.",
+            examples=[536870912],
+        ),
+    ]
+    used_by: Annotated[
+        list[str],
+        Field(
+            description="The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted."
+        ),
+    ]
+
+
+class SnapshotSource(RootModel[SnapshotSourceSvm | SnapshotSourceRegistry | SnapshotSourceArchive]):
+    root: Annotated[
+        SnapshotSourceSvm | SnapshotSourceRegistry | SnapshotSourceArchive,
+        Field(description="The source of a new snapshot."),
+    ]
+
+
 class SvmCreate(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -4011,11 +4096,7 @@ class SvmDetail(BaseModel):
         ),
     ]
     image: Annotated[
-        Image,
-        Field(
-            description="The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
-            examples=["default"],
-        ),
+        str, Field(description="The guest image of the SVM, fixed at creation: `default`.", examples=["default"])
     ]
     inbox: Annotated[Inbox6, Field(description="The inbox of one SVM, with its count of new messages.")]
     labels: Annotated[
@@ -4073,8 +4154,11 @@ class SvmDetail(BaseModel):
             description="The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes."
         ),
     ]
+    source_image: Annotated[
+        SvmSourceImage | None, Field(description="The image root of an SVM created from an image snapshot.")
+    ]
     state: Annotated[
-        State3,
+        State4,
         Field(
             description="The reported runtime state: running, paused, stopped, or unknown when unavailable.",
             examples=["stopped"],
@@ -4090,7 +4174,7 @@ class SvmDetail(BaseModel):
     toolsets: Annotated[
         list[Toolset],
         Field(
-            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            description="The toolsets of the SVM, in catalog order: the layers that its next boot stacks.",
             examples=[["node", "browser"]],
         ),
     ]
@@ -4131,3 +4215,21 @@ class Usage(BaseModel):
     totals: Annotated[
         UsageTotals, Field(description="The totals of the seven node usage metrics and of retained object storage.")
     ]
+
+
+class SnapshotCreateFromSource(BaseModel):
+    name: Annotated[
+        str | None,
+        Field(
+            description="The name of the snapshot, unique in the project and using the SVM name rules `^[a-z][a-z0-9-]{0,31}$`; by default a registry image gets `<last path segment>-<tag>-<4 hex>` and an archive `image-YYYYMMDD-HHMMSS`.",
+            examples=["pg17"],
+        ),
+    ] = None
+    source: Annotated[SnapshotSource, Field(description="The source of a new snapshot.")]
+    ttl_s: Annotated[
+        float | None,
+        Field(
+            description="The life of the snapshot in seconds, a whole number from 1 to 2592000 (30 days); without it a named snapshot lives until deleted and an unnamed image snapshot lives 7 days after its last create or reuse.",
+            examples=[604800],
+        ),
+    ] = None

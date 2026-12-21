@@ -16,6 +16,7 @@ export {
   PreconditionFailedError,
   RateLimitError,
   SlashinfraError,
+  TimeoutError,
   type SlashinfraErrorOptions,
 } from "./errors.js";
 

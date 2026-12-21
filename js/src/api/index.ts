@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { HttpClient, type HttpMethod } from "../http.js";
 import { BoundAccessRules, Projects } from "./projects.js";
 import { Profiles, type Profile, type ProfileCreate, type ProfileUpdate } from "./profiles.js";
@@ -7,18 +10,6 @@ import { AgentSessions, type AgentSessionList } from "./agent-sessions.js";
 import { Audit } from "./audit.js";
 import { Commands, ProjectCommands } from "./commands.js";
 import { Connections } from "./connections.js";
-import {
-  Databases,
-  type DatabasesBackups,
-  type DatabasesBranches,
-  type Database,
-  type DatabaseBackupCreate,
-  type DatabaseBranch,
-  type DatabaseBranchCreate,
-  type DatabaseCreate,
-  type DatabaseCreated,
-  type DatabasePassword,
-} from "./databases.js";
 import { Keys, type Whoami } from "./keys.js";
 import { McpConnections } from "./mcp-connections.js";
 import { Sessions } from "./sessions.js";
@@ -26,10 +17,10 @@ import { SelfResource } from "./self.js";
 import { Toolsets } from "./toolsets.js";
 import { UsageResource, type Usage } from "./usage.js";
 import { Snapshots } from "./snapshots.js";
+import { Uploads } from "./uploads.js";
 import { Svms } from "./svms.js";
 import { withSignal } from "./shared.js";
 import type { Svm, SvmCreateOptions, SvmGetOrCreateOptions, SvmListOptions } from "../svm/index.js";
-import type { Schedule } from "../svm/schedules.js";
 import type { paths } from "../generated/api.js";
 
 /**
@@ -45,7 +36,7 @@ export interface SlashinfraOptions {
   apiKey?: string;
   /** The project id or name; defaults to `SI_PROJECT`, else the key's default project. */
   project?: string;
-  /** The API base URL; defaults to `SI_BASE_URL`, else `https://api.slashinfra.com`. */
+  /** The API base URL; defaults to `SI_BASE_URL`, `SI_API_URL` or the CLI config's `api_url`, else `https://api.slashinfra.com`. */
   baseUrl?: string;
   /** The fetch implementation; defaults to the global `fetch`. */
   fetch?: typeof fetch;
@@ -80,6 +71,9 @@ export class Slashinfra {
   /** The snapshots of the client's project. */
   readonly snapshots: Snapshots;
 
+  /** Archive uploads for snapshots. */
+  readonly uploads: Uploads;
+
   /** The secrets of the client's project. */
   readonly secrets: Secrets;
 
@@ -100,9 +94,6 @@ export class Slashinfra {
 
   /** The connections of the organization. */
   readonly connections: Connections;
-
-  /** The databases of the client's project. */
-  readonly databases: Databases;
 
   /** The API key of this client. */
   readonly keys: Keys;
@@ -134,6 +125,8 @@ export class Slashinfra {
     const baseUrl = (
       options.baseUrl ??
       readEnv("SI_BASE_URL") ??
+      readEnv("SI_API_URL") ??
+      readConfigApiUrl() ??
       "https://api.slashinfra.com"
     ).replace(/\/+$/u, "");
     const timeout = options.timeout ?? 60;
@@ -156,6 +149,7 @@ export class Slashinfra {
     this.projects = new Projects(this.#client);
     this.profiles = new Profiles(this.#client);
     this.snapshots = new Snapshots(this.#client);
+    this.uploads = new Uploads(this.#client);
     this.secrets = new Secrets(this.#client);
     this.sshKeys = new SshKeys(this.#client);
     this.usage = new UsageResource(this.#client);
@@ -163,7 +157,6 @@ export class Slashinfra {
     this.audit = new Audit(this.#client);
     this.commands = new Commands(this.#client);
     this.connections = new Connections(this.#client);
-    this.databases = new Databases(this.#client);
     this.keys = new Keys(this.#client);
     this.mcpConnections = new McpConnections(this.#client);
     this.sessions = new Sessions(this.#client);
@@ -256,53 +249,6 @@ interface ProjectProfiles {
 }
 
 /**
- * The backup schedules of one database of a {@link ProjectClient}'s project.
- */
-type ProjectDatabasesBackups = Omit<DatabasesBackups, "list" | "create"> & {
-  list(name: string, options?: { signal?: AbortSignal }): Promise<Schedule[]>;
-  create(
-    name: string,
-    body: DatabaseBackupCreate,
-    options?: { signal?: AbortSignal },
-  ): Promise<Schedule>;
-};
-
-/**
- * The branches of one database of a {@link ProjectClient}'s project.
- */
-type ProjectDatabasesBranches = Omit<DatabasesBranches, "create" | "delete" | "rotatePassword"> & {
-  create(
-    name: string,
-    body: DatabaseBranchCreate,
-    options?: { signal?: AbortSignal },
-  ): Promise<DatabaseBranch>;
-  delete(name: string, branch: string, options?: { signal?: AbortSignal }): Promise<void>;
-  rotatePassword(
-    name: string,
-    branch: string,
-    options?: { signal?: AbortSignal },
-  ): Promise<DatabasePassword>;
-};
-
-/**
- * The databases of a {@link ProjectClient}'s project.
- */
-type ProjectDatabases = Omit<
-  Databases,
-  "backups" | "branches" | "create" | "get" | "list" | "delete"
-> & {
-  readonly backups: ProjectDatabasesBackups;
-  readonly branches: ProjectDatabasesBranches;
-  list(options?: { signal?: AbortSignal }): Promise<Database[]>;
-  create(
-    body: Omit<DatabaseCreate, "project">,
-    options?: { signal?: AbortSignal },
-  ): Promise<DatabaseCreated>;
-  get(name: string, options?: { signal?: AbortSignal }): Promise<Database>;
-  delete(name: string, options?: { signal?: AbortSignal }): Promise<void>;
-};
-
-/**
  * The usage of a {@link ProjectClient}'s project.
  */
 type ProjectUsage = Omit<UsageResource, "get"> & {
@@ -345,11 +291,11 @@ export class ProjectClient {
   /** The snapshots of the project. */
   readonly snapshots: Snapshots;
 
+  /** Archive uploads for snapshots. */
+  readonly uploads: Uploads;
+
   /** The secrets of the project; the preset catalog is not part of the view. */
   readonly secrets: BoundSecrets;
-
-  /** The databases of the project and their branches and backups. */
-  readonly databases: ProjectDatabases;
 
   /** The usage of the project. */
   readonly usage: ProjectUsage;
@@ -370,8 +316,8 @@ export class ProjectClient {
     this.svms = new Svms(client, project);
     this.profiles = new Profiles(client, project);
     this.snapshots = new Snapshots(client, project);
+    this.uploads = new Uploads(client, project);
     this.secrets = new BoundSecrets(client, project);
-    this.databases = new Databases(client, project);
     this.usage = new UsageResource(client, project);
     this.agentSessions = new AgentSessions(client, project);
     this.accessRules = new BoundAccessRules(client, project);
@@ -501,3 +447,35 @@ export interface RequestOptions<P extends RequestPath, M extends RequestMethod<P
 export type RequestResult<P extends RequestPath, M extends RequestMethod<P>> = ResponseBody<
   SuccessResponses<OperationAt<P, M>>
 >;
+
+function readConfigApiUrl(): string | undefined {
+  if (typeof process === "undefined" || process.env === undefined) {
+    return undefined;
+  }
+  const directory = process.env.SI_CONFIG_DIR;
+  const home = process.env.HOME;
+  const path =
+    directory !== undefined && directory !== ""
+      ? join(directory, "config.json")
+      : home !== undefined && home !== ""
+        ? join(home, ".config", "si", "config.json")
+        : undefined;
+  if (path === undefined) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "api_url" in parsed &&
+      typeof parsed.api_url === "string" &&
+      parsed.api_url.length > 0
+    ) {
+      return parsed.api_url;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}

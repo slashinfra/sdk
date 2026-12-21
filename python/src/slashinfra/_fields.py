@@ -205,8 +205,33 @@ class ConnectionAuthorization(TypedDict):
     id: str
 
 
-class ConnectionCreate(TypedDict):
+class ConnectionCreate1(TypedDict):
+    auth: Literal["basic"]
+    host: str
+    provider: Literal["registry"]
+    token: str
+    username: str
+
+
+class ConnectionCreate2(TypedDict):
+    auth: Literal["ecr"]
+    host: str
+    provider: Literal["registry"]
+    role_arn: str
+
+
+class ConnectionCreate3(TypedDict):
+    auth: Literal["gcp"]
+    host: str
+    key: str
+    provider: Literal["registry"]
+
+
+class ConnectionCreate4(TypedDict):
     provider: str
+
+
+ConnectionCreate: TypeAlias = ConnectionCreate1 | ConnectionCreate2 | ConnectionCreate3 | ConnectionCreate4
 
 
 class SecretInjection(TypedDict):
@@ -229,98 +254,20 @@ class ConnectionDetail(TypedDict):
     status: Literal["active", "error"]
 
 
-class DatabaseBackupCreate(TypedDict):
-    cron: str
-    keep: int
-
-
-DatabaseBranchCreate = TypedDict(
-    "DatabaseBranchCreate",
-    {
-        "from": NotRequired[str],
-        "name": str,
-        "snapshot": NotRequired[str],
-    },
-)
-
-
-class DatabaseConnection(TypedDict):
-    forward: str
-    user: str
-    wss: str
-
-
-class DatabaseCreate(TypedDict):
-    name: str
-    project: NotRequired[str]
-    size: NotRequired[
-        Literal[
-            512,
-            1024,
-            1536,
-            2048,
-            2560,
-            3072,
-            3584,
-            4096,
-            4608,
-            5120,
-            5632,
-            6144,
-            6656,
-            7168,
-            7680,
-            8192,
-            8704,
-            9216,
-            9728,
-            10240,
-            10752,
-            11264,
-            11776,
-            12288,
-            12800,
-            13312,
-            13824,
-            14336,
-            14848,
-            15360,
-            15872,
-            16384,
-        ]
-    ]
-
-
-class DatabaseCreatedConnection(TypedDict):
-    forward: str
-    password: str
-    user: str
-    wss: str
-
-
-class DatabasePassword(TypedDict):
-    connection: DatabaseCreatedConnection
-
-
 ErrorCode: TypeAlias = Literal[
     "api_version_unsupported",
     "bad_preview",
     "bad_proxy_request",
     "bad_request",
-    "branch_not_found",
     "cli_outdated",
     "conflict",
     "connect_failed",
+    "connection_exists",
     "connection_failed",
     "connection_in_use",
     "connection_not_found",
     "connection_refused",
     "cpu_busy",
-    "database_create_failed",
-    "database_init_failed",
-    "database_not_found",
-    "database_unavailable",
-    "databases_not_allowed",
     "dedicated_capacity",
     "default_project",
     "disk_full",
@@ -335,6 +282,10 @@ ErrorCode: TypeAlias = Literal[
     "generation_moved",
     "github_conflict",
     "host_blocked",
+    "image_not_found",
+    "image_platform",
+    "image_too_large",
+    "image_unsupported",
     "inbox_disabled",
     "inbox_not_allowed",
     "installation_unavailable",
@@ -357,7 +308,6 @@ ErrorCode: TypeAlias = Literal[
     "invalid_expires_in_days",
     "invalid_get_or_create",
     "invalid_if_match",
-    "invalid_image",
     "invalid_injection",
     "invalid_keep",
     "invalid_labels",
@@ -389,7 +339,6 @@ ErrorCode: TypeAlias = Literal[
     "key_exists",
     "key_not_found",
     "mailbox_full",
-    "main_branch",
     "mcp_connection_not_found",
     "message_not_found",
     "method_not_allowed",
@@ -398,12 +347,10 @@ ErrorCode: TypeAlias = Literal[
     "no_capacity",
     "no_listener",
     "no_webhook",
-    "not_a_backup",
     "not_connected",
     "not_found",
     "not_ready",
     "not_supported_by_image",
-    "password_missing",
     "payload_too_large",
     "port_closed",
     "port_limit",
@@ -418,6 +365,8 @@ ErrorCode: TypeAlias = Literal[
     "public_ports_not_allowed",
     "push_failed",
     "range_not_satisfiable",
+    "registry_auth",
+    "registry_unreachable",
     "reply_unsupported",
     "reserved_label",
     "rsa_key_too_short",
@@ -461,7 +410,11 @@ ErrorCode: TypeAlias = Literal[
     "unknown_provider",
     "unknown_region",
     "unknown_secret",
+    "unknown_user",
     "unsupported_key_type",
+    "upload_incomplete",
+    "upload_mismatch",
+    "upload_not_found",
     "wait_timeout",
     "wake_queue_full",
     "wake_timeout",
@@ -735,24 +688,41 @@ class SleepSet(TypedDict):
     mode: Literal["auto", "timer", "off"]
 
 
-class Snapshot(TypedDict):
-    created_ms: int
-    error: str | None
-    expires_ms: int | None
-    id: str
-    kind: Literal["user", "fork", "backup"]
-    logical_bytes: int
-    name: str
-    project: str
-    source: str | None
-    state: Literal["creating", "ready", "failed"]
-    stored_bytes: int
-    used_by: list[str]
+class Progress(TypedDict):
+    done_bytes: int
+    total_bytes: int | None
 
 
 class SnapshotCreate(TypedDict):
     name: NotRequired[str]
     ttl_s: NotRequired[float]
+
+
+class SnapshotImage(TypedDict):
+    cmd: list[str]
+    digest: str
+    platform: str
+    ports: list[int]
+    ref: str | None
+    user: str
+    workdir: str
+
+
+class SnapshotSourceArchive(TypedDict, closed=True):
+    kind: Literal["archive"]
+    upload: str
+
+
+class SnapshotSourceRegistry(TypedDict, closed=True):
+    connection: NotRequired[str]
+    kind: Literal["registry"]
+    platform: NotRequired[str]
+    ref: str
+
+
+class SnapshotSourceSvm(TypedDict, closed=True):
+    kind: Literal["svm"]
+    svm: str
 
 
 class SnapshotUpdate(TypedDict):
@@ -816,7 +786,7 @@ class Svm(TypedDict):
     guest_vcpus: int
     host: str
     id: str
-    image: Literal["default", "postgres"]
+    image: str
     inbox: Inbox4
     labels: dict[str, str]
     memory_mib: Literal[
@@ -985,6 +955,12 @@ class SvmPage(TypedDict):
 SvmRef: TypeAlias = str
 
 
+class SvmSourceImage(TypedDict):
+    digest: str
+    platform: str
+    ref: str | None
+
+
 class Egress6(TypedDict):
     allowed_domains: NotRequired[list[str]]
     filtering: NotRequired[bool]
@@ -1049,7 +1025,7 @@ class SvmUpdated(TypedDict):
     guest_vcpus: int
     host: str
     id: str
-    image: Literal["default", "postgres"]
+    image: str
     inbox: Inbox7
     labels: dict[str, str]
     memory_mib: Literal[
@@ -1134,6 +1110,29 @@ class Toolset(TypedDict):
 
 class ToolsetList(TypedDict):
     items: list[Toolset]
+
+
+class UploadCreate(TypedDict, closed=True):
+    region: NotRequired[str]
+    sha256: str
+    size_bytes: int
+
+
+Headers = TypedDict(
+    "Headers",
+    {
+        "content-length": str,
+    },
+)
+
+
+class UploadCreated(TypedDict):
+    expires_ms: int
+    headers: Headers
+    id: str
+    method: Literal["PUT"]
+    region: str
+    url: str
 
 
 class Plan(TypedDict):
@@ -1247,6 +1246,7 @@ class CommandExec(TypedDict, closed=True):
     script: str
     svms: list[SvmRef]
     timeout_s: NotRequired[int]
+    user: NotRequired[str]
 
 
 class CommandExecResults(TypedDict):
@@ -1265,6 +1265,7 @@ class CommandStartJobs(TypedDict, closed=True):
     project: NotRequired[str]
     script: str
     svms: list[SvmRef]
+    user: NotRequired[str]
 
 
 class CommandWriteFiles(TypedDict, closed=True):
@@ -1273,34 +1274,6 @@ class CommandWriteFiles(TypedDict, closed=True):
     path: str
     project: NotRequired[str]
     svms: list[SvmRef]
-
-
-class Database(TypedDict):
-    branches: list[str]
-    connection: DatabaseConnection
-    id: str
-    name: str
-    project: str
-    rpo: str
-
-
-class DatabaseBranch(TypedDict):
-    branches: list[str]
-    connection: DatabaseCreatedConnection
-    database: str
-    id: str
-    name: str
-    project: str
-    rpo: str
-
-
-class DatabaseCreated(TypedDict):
-    branches: list[str]
-    connection: DatabaseCreatedConnection
-    id: str
-    name: str
-    project: str
-    rpo: str
 
 
 class Error(TypedDict):
@@ -1429,6 +1402,48 @@ class SecretPreset(TypedDict):
     service: str
 
 
+class Snapshot(TypedDict):
+    created_ms: int
+    error: str | None
+    error_detail: str | None
+    expires_ms: int | None
+    id: str
+    image: SnapshotImage | None
+    kind: Literal["user", "fork", "backup", "image"]
+    logical_bytes: int
+    name: str
+    phase: Literal["queued", "importing", "committing"] | None
+    progress: Progress | None
+    project: str
+    source: str | None
+    state: Literal["creating", "ready", "failed"]
+    stored_bytes: int
+    used_by: list[str]
+
+
+class SnapshotCreated(TypedDict):
+    created_ms: int
+    error: str | None
+    error_detail: str | None
+    expires_ms: int | None
+    id: str
+    image: SnapshotImage | None
+    kind: Literal["user", "fork", "backup", "image"]
+    logical_bytes: int
+    name: str
+    phase: Literal["queued", "importing", "committing"] | None
+    progress: Progress | None
+    project: str
+    reused: bool
+    source: str | None
+    state: Literal["creating", "ready", "failed"]
+    stored_bytes: int
+    used_by: list[str]
+
+
+SnapshotSource: TypeAlias = SnapshotSourceSvm | SnapshotSourceRegistry | SnapshotSourceArchive
+
+
 class SvmCreate(TypedDict, closed=True):
     compute_mode: NotRequired[Literal["shared", "dedicated"]]
     concurrency: NotRequired[float]
@@ -1482,7 +1497,7 @@ class SvmDetail(TypedDict):
     guest_vcpus: int
     host: str
     id: str
-    image: Literal["default", "postgres"]
+    image: str
     inbox: Inbox6
     labels: dict[str, str]
     memory_mib: Literal[
@@ -1527,6 +1542,7 @@ class SvmDetail(TypedDict):
     region: str | None
     secret_injections: list[SecretInjection6]
     sleep: Sleep
+    source_image: SvmSourceImage | None
     state: Literal["running", "paused", "stopped", "unknown"]
     state_changed_ms: int | None
     toolsets: list[Literal["node", "python", "go", "rust", "java", "docker", "browser", "desktop", "editors", "agents"]]
@@ -1540,3 +1556,9 @@ class Usage(TypedDict):
     svms: list[Svm1]
     to_ms: int
     totals: UsageTotals
+
+
+class SnapshotCreateFromSource(TypedDict):
+    name: NotRequired[str]
+    source: SnapshotSource
+    ttl_s: NotRequired[float]

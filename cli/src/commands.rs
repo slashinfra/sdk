@@ -24,7 +24,7 @@ pub(crate) use grant::GrantCommand;
 pub(crate) use inbox::{Inbox, MessageInput, Telegram};
 pub(crate) use job::Job;
 pub(crate) use org::{
-    ConnectionCommand, Db, Node, OrgCommand, Pool, Profile, Project, Secret, SshKey, Storage,
+    ConnectionCommand, Node, OrgCommand, Pool, Profile, Project, Secret, SshKey, Storage,
 };
 pub(crate) use port::Port;
 pub(crate) use schedule::Schedule;
@@ -141,7 +141,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Box<SvmCommand>,
     },
-    /// The projects, secrets, SSH keys, profiles, connections, databases and audit log of the organization
+    /// The projects, secrets, SSH keys, profiles, connections and audit log of the organization
     #[command(disable_help_subcommand = true)]
     Org {
         #[command(subcommand)]

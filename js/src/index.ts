@@ -9,7 +9,12 @@ export type {
   ProjectUpdate,
 } from "./api/projects.js";
 export type { Profile, ProfileCreate, ProfileUpdate } from "./api/profiles.js";
-export type { SnapshotUpdate } from "./api/snapshots.js";
+export type {
+  ArchiveInput,
+  SnapshotCreateFromSourceOptions,
+  SnapshotUpdate,
+} from "./api/snapshots.js";
+export type { UploadCreate, UploadCreated } from "./api/uploads.js";
 export type {
   Secret,
   SecretCreate,
@@ -48,16 +53,6 @@ export type {
   ConnectionCreate,
   ConnectionDetail,
 } from "./api/connections.js";
-export type {
-  Database,
-  DatabaseBackupCreate,
-  DatabaseBranch,
-  DatabaseBranchCreate,
-  DatabaseConnection,
-  DatabaseCreate,
-  DatabaseCreated,
-  DatabasePassword,
-} from "./api/databases.js";
 export type { KeyWhoami, PersonWhoami, SvmWhoami, Whoami } from "./api/keys.js";
 export type {
   McpConnection,
@@ -84,6 +79,8 @@ export {
   PreconditionFailedError,
   RateLimitError,
   SlashinfraError,
+  SnapshotFailedError,
+  TimeoutError,
   type SlashinfraErrorOptions,
 } from "./errors.js";
 export { WebhookSignatureError, verifyWebhook } from "./webhooks.js";
@@ -144,7 +141,12 @@ export type {
 } from "./svm/schedules.js";
 export type { Service, ServiceAddOptions, ServiceState } from "./svm/services.js";
 export type { Sleep, SleepSet } from "./svm/sleep.js";
-export type { Snapshot, SnapshotCreate, SnapshotCreateOptions } from "./svm/snapshots.js";
+export type {
+  Snapshot,
+  SnapshotCreate,
+  SnapshotCreated,
+  SnapshotCreateOptions,
+} from "./svm/snapshots.js";
 export type {
   TerminalCreateOptions,
   TerminalInfo,

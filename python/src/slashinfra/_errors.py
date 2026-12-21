@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
+
+if TYPE_CHECKING:
+    from slashinfra import _models
 
 _CLIENT_ERRORS: dict[str, tuple[str | None, str | None, str]] = {
     "api_key_missing": (
@@ -213,6 +216,28 @@ class ConnectionFailedError(SlashinfraError):
     """
 
     code_default: ClassVar[str] = "network_error"
+
+
+class SnapshotFailedError(SlashinfraError):
+    """A snapshot import or capture failed.
+
+    Attributes:
+        code: The catalog code of the failure, from the snapshot's `error`.
+        detail: The last lines of the import log, from the snapshot's `error_detail`.
+        snapshot: The failed snapshot record.
+
+    Example:
+        >>> try:
+        ...     client.snapshots.create(image="postgres:17")
+        ... except SnapshotFailedError as error:
+        ...     print(error.code, error.detail)
+    """
+
+    def __init__(self, snapshot: _models.Snapshot, detail: str | None = None) -> None:
+        code = snapshot.error or "snapshot_failed"
+        self.detail = snapshot.error_detail if detail is None else detail
+        self.snapshot = snapshot
+        super().__init__(0, code, "The snapshot failed.")
 
 
 _ERROR_CLASSES: dict[int, type[SlashinfraError]] = {

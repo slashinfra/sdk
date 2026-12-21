@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import builtins
+import io
+import os
+import tarfile
+import tempfile
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 import httpx
@@ -74,6 +79,39 @@ class SvmFiles:
             True
         """
         return _parse_file(self._svm._send(_get_spec(self._svm, path)), path)
+
+    def upload_dir(self, local: str | os.PathLike[str], remote: str) -> None:
+        """Upload a directory tree to an SVM, keeping modes and owners.
+
+        Args:
+            local: The local directory path.
+            remote: The absolute directory path in the SVM.
+
+        Raises:
+            SlashinfraError: The API rejected the upload.
+
+        Example:
+            >>> vm.files.upload_dir("./site", "/home/user/site")
+        """
+        archive = _tar_directory(local)
+        _core.svm_checked(self._svm._send(_tree_spec(self._svm, "PUT", remote, content=archive)))
+
+    def download_dir(self, remote: str, local: str | os.PathLike[str]) -> None:
+        """Download a directory tree from an SVM, keeping modes and owners.
+
+        Args:
+            remote: The absolute directory path in the SVM.
+            local: The local directory path to extract into.
+
+        Raises:
+            SlashinfraError: The API rejected the download.
+
+        Example:
+            >>> vm.files.download_dir("/home/user/out", "./out")
+        """
+        response = self._svm._send(_tree_spec(self._svm, "GET", remote))
+        _core.svm_checked(response)
+        _extract_tree(response.content, local)
 
     def write(
         self,
@@ -191,6 +229,39 @@ class AsyncSvmFiles:
         """
         return _parse_file(await self._svm._send(_get_spec(self._svm, path)), path)
 
+    async def upload_dir(self, local: str | os.PathLike[str], remote: str) -> None:
+        """Upload a directory tree to an SVM, keeping modes and owners.
+
+        Args:
+            local: The local directory path.
+            remote: The absolute directory path in the SVM.
+
+        Raises:
+            SlashinfraError: The API rejected the upload.
+
+        Example:
+            >>> await vm.files.upload_dir("./site", "/home/user/site")
+        """
+        archive = _tar_directory(local)
+        _core.svm_checked(await self._svm._send(_tree_spec(self._svm, "PUT", remote, content=archive)))
+
+    async def download_dir(self, remote: str, local: str | os.PathLike[str]) -> None:
+        """Download a directory tree from an SVM, keeping modes and owners.
+
+        Args:
+            remote: The absolute directory path in the SVM.
+            local: The local directory path to extract into.
+
+        Raises:
+            SlashinfraError: The API rejected the download.
+
+        Example:
+            >>> await vm.files.download_dir("/home/user/out", "./out")
+        """
+        response = await self._svm._send(_tree_spec(self._svm, "GET", remote))
+        _core.svm_checked(response)
+        _extract_tree(response.content, local)
+
     async def write(
         self,
         path: str,
@@ -247,6 +318,41 @@ class AsyncSvmFiles:
             _core.svm_checked(response)
             async for event in _awatch_events(response.aiter_bytes()):
                 yield event
+
+
+def _tree_spec(
+    svm: _SvmBase | _AsyncSvmBase,
+    method: str,
+    path: str,
+    *,
+    content: bytes | None = None,
+) -> _core.RequestSpec:
+    if method == "GET":
+        return _file_spec(svm, method, path, accept="application/x-tar")
+    return _file_spec(
+        svm,
+        method,
+        path,
+        content=content,
+        headers={"Content-Type": "application/x-tar"},
+    )
+
+
+def _tar_directory(local: str | os.PathLike[str]) -> bytes:
+    root = Path(local)
+    with tempfile.TemporaryFile() as temporary:
+        with tarfile.open(fileobj=temporary, mode="w") as archive:
+            for child in sorted(root.iterdir(), key=lambda entry: entry.name):
+                archive.add(child, arcname=child.name)
+        temporary.seek(0)
+        return temporary.read()
+
+
+def _extract_tree(data: bytes, local: str | os.PathLike[str]) -> None:
+    target = Path(local)
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+        archive.extractall(target, filter="fully_trusted")  # noqa: S202 - the tree comes from the user's SVM
 
 
 def _file_spec(  # noqa: PLR0913 - one argument per request field

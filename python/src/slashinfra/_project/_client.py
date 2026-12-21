@@ -6,22 +6,22 @@ from typing import TYPE_CHECKING, cast
 
 from slashinfra._resources._agent_sessions import AgentSessions, AsyncAgentSessions
 from slashinfra._resources._commands import AsyncCommands, Commands
-from slashinfra._resources._databases import AsyncDatabases, Databases
 from slashinfra._resources._profiles import AsyncProfiles, Profiles
 from slashinfra._resources._secrets import AsyncSecrets, Secrets
 from slashinfra._resources._snapshots import AsyncSnapshots, Snapshots
 from slashinfra._resources._svms import AsyncSvms, Svms
+from slashinfra._resources._uploads import AsyncUploads, Uploads
 from slashinfra._resources._usage import AsyncUsageResource, UsageResource
 
 from ._access_rules import AsyncProjectAccessRules, ProjectAccessRules
 from ._agent_sessions import AsyncProjectAgentSessions, ProjectAgentSessions
 from ._bound import _AsyncBound, _Bound
 from ._commands import AsyncProjectCommands, ProjectCommands
-from ._databases import AsyncProjectDatabases, ProjectDatabases
 from ._profiles import AsyncProjectProfiles, ProjectProfiles
 from ._secrets import AsyncProjectSecrets, ProjectSecrets
 from ._snapshots import AsyncProjectSnapshots, ProjectSnapshots
 from ._svms import AsyncProjectSvms, ProjectSvms
+from ._uploads import AsyncProjectUploads, ProjectUploads
 from ._usage import AsyncProjectUsage, ProjectUsage
 
 if TYPE_CHECKING:
@@ -47,8 +47,8 @@ class ProjectClient:
         self.svms = ProjectSvms(Svms(bound))
         self.profiles = ProjectProfiles(Profiles(bound))
         self.snapshots = ProjectSnapshots(Snapshots(bound))
+        self.uploads = ProjectUploads(Uploads(bound))
         self.secrets = ProjectSecrets(Secrets(bound))
-        self.databases = ProjectDatabases(Databases(bound))
         self.usage = ProjectUsage(UsageResource(bound))
         self.agent_sessions = ProjectAgentSessions(AgentSessions(bound))
         self.access_rules = ProjectAccessRules(client, project)
@@ -74,8 +74,8 @@ class AsyncProjectClient:
         self.svms = AsyncProjectSvms(AsyncSvms(bound))
         self.profiles = AsyncProjectProfiles(AsyncProfiles(bound))
         self.snapshots = AsyncProjectSnapshots(AsyncSnapshots(bound))
+        self.uploads = AsyncProjectUploads(AsyncUploads(bound))
         self.secrets = AsyncProjectSecrets(AsyncSecrets(bound))
-        self.databases = AsyncProjectDatabases(AsyncDatabases(bound))
         self.usage = AsyncProjectUsage(AsyncUsageResource(bound))
         self.agent_sessions = AsyncProjectAgentSessions(AsyncAgentSessions(bound))
         self.access_rules = AsyncProjectAccessRules(client, project)

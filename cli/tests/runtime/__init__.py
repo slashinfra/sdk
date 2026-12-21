@@ -10,6 +10,7 @@ from .credentials import CredentialsMixin
 from .projects import ProjectsMixin
 from .resources import ResourcesMixin
 from .exec_files import ExecFilesMixin
+from .images import ImagesMixin
 from .terminal_shell import TerminalShellMixin
 from .terminal import TerminalMixin
 from .services import ServicesMixin
@@ -33,6 +34,7 @@ class Runtime(
     ProjectsMixin,
     ResourcesMixin,
     ExecFilesMixin,
+    ImagesMixin,
     TerminalShellMixin,
     TerminalMixin,
     ServicesMixin,

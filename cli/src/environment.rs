@@ -5,6 +5,7 @@ use std::{ffi::OsString, path::PathBuf, sync::OnceLock};
 /// server and shorten its timeouts; only a debug build reads them.
 pub struct Environment {
     pub si_config_dir: Option<PathBuf>,
+    pub path: Option<OsString>,
     pub home: Option<PathBuf>,
     pub si_api_key: Option<String>,
     pub si_api_url: Option<String>,
@@ -44,6 +45,7 @@ impl Environment {
     pub fn read() -> Result<Self> {
         Ok(Self {
             si_config_dir: std::env::var_os("SI_CONFIG_DIR").map(PathBuf::from),
+            path: std::env::var_os("PATH"),
             home: std::env::var_os("HOME").map(PathBuf::from),
             si_api_key: text("SI_API_KEY", std::env::var_os("SI_API_KEY"))?,
             si_api_url: text("SI_API_URL", std::env::var_os("SI_API_URL"))?,

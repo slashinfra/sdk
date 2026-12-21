@@ -8,43 +8,88 @@ use crate::{
 };
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::{
+    io::{self, IsTerminal},
+    time::{Duration, Instant},
+};
 
 /// Runs one `si org connection` command and returns the process exit code.
 pub(super) fn run(command: &ConnectionCommand, json_output: bool) -> Result<u8> {
     let connection = Connection::api(None)?;
     match command {
-        ConnectionCommand::Add { provider } => {
-            let body: Value = auth::checked(
-                connection.send_json(
-                    Method::POST,
-                    "/connections",
-                    &json!({ "provider": provider }),
-                )?,
-                "run si org connection add --help",
-            )?
-            .body_json()?;
-            let url = body
-                .get("authorize_url")
-                .and_then(Value::as_str)
-                .ok_or("the API did not return an authorize URL")?;
-            if json_output {
-                write_json(&body)?;
+        ConnectionCommand::Add {
+            provider,
+            host,
+            username,
+            token_stdin,
+            role_arn,
+            key_file,
+        } => {
+            let registry_flags = host.is_some()
+                || username.is_some()
+                || *token_stdin
+                || role_arn.is_some()
+                || key_file.is_some();
+            if provider == "registry" {
+                let body = registry_body(
+                    host.as_deref(),
+                    username.as_deref(),
+                    *token_stdin,
+                    role_arn.as_deref(),
+                    key_file.as_deref(),
+                )?;
+                let created: Value = auth::checked(
+                    connection.send_json(Method::POST, "/connections", &body)?,
+                    "run si org connection ls",
+                )?
+                .body_json()?;
+                if json_output {
+                    write_json(&created)?;
+                } else {
+                    println!(
+                        "connected {} {} ({})",
+                        text(&created, "provider"),
+                        text(&created, "account"),
+                        text(&created, "id")
+                    );
+                }
             } else {
-                println!("{url}");
-                auth::open_browser(url)?;
-                let id = body
-                    .get("id")
+                if registry_flags {
+                    return Err(usage(
+                        "registry flags need the registry provider; run si org connection add registry --help",
+                    ));
+                }
+                let body: Value = auth::checked(
+                    connection.send_json(
+                        Method::POST,
+                        "/connections",
+                        &json!({ "provider": provider }),
+                    )?,
+                    "run si org connection add --help",
+                )?
+                .body_json()?;
+                let url = body
+                    .get("authorize_url")
                     .and_then(Value::as_str)
-                    .ok_or("the API did not return a connection id")?;
-                eprintln!("waiting for the approval in the browser");
-                let connected = wait_for(&connection, id, provider)?;
-                println!(
-                    "connected {} {} ({})",
-                    text(&connected, "provider"),
-                    text(&connected, "account"),
-                    text(&connected, "id")
-                );
+                    .ok_or("the API did not return an authorize URL")?;
+                if json_output {
+                    write_json(&body)?;
+                } else {
+                    println!("{url}");
+                    auth::open_browser(url)?;
+                    let id = body
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .ok_or("the API did not return a connection id")?;
+                    eprintln!("waiting for the approval in the browser");
+                    let connected = wait_for(&connection, id, provider)?;
+                    println!(
+                        "connected {} {} ({})",
+                        text(&connected, "provider"),
+                        text(&connected, "account"),
+                        text(&connected, "id")
+                    );
+                }
             }
         }
         ConnectionCommand::Ls => {
@@ -96,6 +141,78 @@ pub(super) fn run(command: &ConnectionCommand, json_output: bool) -> Result<u8> 
         }
     }
     Ok(0)
+}
+
+fn registry_body(
+    host: Option<&str>,
+    username: Option<&str>,
+    token_stdin: bool,
+    role_arn: Option<&str>,
+    key_file: Option<&str>,
+) -> Result<Value> {
+    let host = host.ok_or_else(|| {
+        usage("add --host with registry; run si org connection add registry --help")
+    })?;
+    if let Some(username) =
+        username.filter(|_| token_stdin && role_arn.is_none() && key_file.is_none())
+    {
+        let token = read_secret(
+            "pipe the registry token into standard input; it is never a command-line argument:\n  printf '%s' \"$TOKEN\" | si org connection add registry --host ghcr.io --username octo --token-stdin",
+        )?;
+        return Ok(json!({
+            "provider": "registry",
+            "host": host,
+            "auth": "basic",
+            "username": username,
+            "token": token,
+        }));
+    }
+    if let Some(role_arn) =
+        role_arn.filter(|_| username.is_none() && !token_stdin && key_file.is_none())
+    {
+        return Ok(json!({
+            "provider": "registry",
+            "host": host,
+            "auth": "ecr",
+            "role_arn": role_arn,
+        }));
+    }
+    if let Some(key_file) =
+        key_file.filter(|_| username.is_none() && !token_stdin && role_arn.is_none())
+    {
+        let key = if key_file == "-" {
+            read_secret("pipe the service-account JSON key into standard input")?
+        } else {
+            let text = std::fs::read_to_string(key_file)?;
+            let key = text.trim().to_owned();
+            if key.is_empty() {
+                return Err(usage("the service-account JSON key file is empty"));
+            }
+            key
+        };
+        return Ok(json!({
+            "provider": "registry",
+            "host": host,
+            "auth": "gcp",
+            "key": key,
+        }));
+    }
+    Err(usage(
+        "give --username with --token-stdin, --role-arn, or --key-file; run si org connection add registry --help",
+    ))
+}
+
+fn read_secret(prompt: &str) -> Result<String> {
+    if io::stdin().is_terminal() {
+        return Err(usage(prompt));
+    }
+    let value = crate::read_stdin()?
+        .trim_end_matches(&['\r', '\n'][..])
+        .to_owned();
+    if value.is_empty() {
+        return Err(usage("the secret from standard input is empty"));
+    }
+    Ok(value)
 }
 
 /// How long a started flow can finish: the life of its signed state.

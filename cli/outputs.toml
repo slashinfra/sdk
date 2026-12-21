@@ -279,11 +279,11 @@ text = "the allowed users"
 json = "TelegramStatus"
 
 ["svm snapshot create"]
-text = "the snapshot id"
+text = "the snapshot name"
 json = "Snapshot"
 
 ["svm snapshot ls"]
-text = "a table: id, name, state, stored, created, source, used by"
+text = "a table: id, name, state, stored, created, source, image, used by"
 json = "[Snapshot]"
 
 ["svm snapshot rename"]
@@ -389,34 +389,6 @@ json = "[Connection]"
 ["org connection rm"]
 text = "deleted connection"
 json = "Deleted"
-
-["org db create"]
-text = "the database and its connection"
-json = "DatabaseCreated"
-
-["org db ls"]
-text = "a table: name, id, branches, user"
-json = "[Database]"
-
-["org db get"]
-text = "the database and its connection"
-json = "Database"
-
-["org db rm"]
-text = "deleted database"
-json = "Deleted"
-
-["org db branch"]
-text = "the branch and its connection"
-json = "DatabaseBranch"
-
-["org db backup"]
-text = "the backup schedule or a table of backups"
-json = "DatabaseBackup"
-
-["org db password"]
-text = "the database password"
-json = "DatabasePassword"
 
 ["org audit"]
 text = "a table: at, actor, action, target, ip"

@@ -157,6 +157,18 @@ ERROR_MESSAGES = {
     'toolset_missing': 'This SVM has no agents toolset.',
     'unauthorized': 'Sign in or send a valid API key.',
     'unknown_provider': 'This provider is not supported.',
+    'connection_exists': 'The organization already has a connection for this host.',
+    'registry_auth': 'The registry refused the credentials.',
+    'registry_unreachable': 'The registry did not answer.',
+    'image_not_found': 'This image was not found in its registry.',
+    'image_platform': 'This image has no linux/amd64 variant.',
+    'image_unsupported': 'This image or tar cannot be used as an SVM root.',
+    'image_too_large': 'This image is larger than the SVM disk.',
+    'upload_not_found': 'This upload does not exist or has expired.',
+    'upload_incomplete': 'This upload has not been written completely.',
+    'upload_mismatch': 'The uploaded file does not match its hash.',
+    'not_supported_by_image': "This SVM's image does not support this feature.",
+    'unknown_user': 'This user does not exist in the SVM.',
     'wait_timeout': 'The state did not change in time.',
 }
 

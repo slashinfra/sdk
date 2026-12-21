@@ -41,8 +41,8 @@ export class Connections {
   create(
     body: ConnectionCreate,
     options?: { signal?: AbortSignal },
-  ): Promise<ConnectionAuthorization> {
-    return this.#client.call<ConnectionAuthorization>("POST", "/connections", {
+  ): Promise<ConnectionAuthorization | Connection> {
+    return this.#client.call<ConnectionAuthorization | Connection>("POST", "/connections", {
       body,
       ...withSignal(options?.signal),
     });

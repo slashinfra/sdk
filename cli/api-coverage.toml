@@ -14,15 +14,6 @@
 "connections.delete" = "org connection rm"
 "connections.get" = "org connection add"
 "connections.list" = "org connection ls"
-"databases.backups.create" = "org db backup"
-"databases.backups.list" = "org db backup"
-"databases.branches.create" = "org db branch"
-"databases.branches.delete" = "org db rm"
-"databases.branches.rotatePassword" = "org db password"
-"databases.create" = "org db create"
-"databases.delete" = "org db rm"
-"databases.get" = "org db get"
-"databases.list" = "org db ls"
 "keys.whoami" = "whoami"
 "mcpConnections.delete" = { excluded = "a dashboard session route" }
 "mcpConnections.list" = { excluded = "a dashboard session route" }
@@ -55,6 +46,7 @@
 "sessions.delete" = { excluded = "a dashboard session route" }
 "sessions.list" = { excluded = "a dashboard session route" }
 "snapshots.delete" = "svm snapshot rm"
+"snapshots.create" = "svm snapshot create"
 "snapshots.get" = "svm snapshot create"
 "snapshots.list" = "svm snapshot ls"
 "snapshots.update" = "svm snapshot rename"
@@ -100,3 +92,4 @@
 "svms.wait" = "svm wait"
 "toolsets.list" = "svm toolsets"
 "usage.get" = "org usage"
+"uploads.create" = "svm create"

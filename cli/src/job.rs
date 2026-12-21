@@ -2,7 +2,7 @@
 
 use crate::{
     Failure, Result,
-    client::{Connection, exit_code, query},
+    client::{Connection, exit_code, query, query_with_user},
     commands::Job,
     exec::execution_words,
     guest,
@@ -26,7 +26,13 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
                 .as_deref()
                 .map(|cwd| guest::resolve_path(cwd, false));
             let number = if let Some(script) = &execution.command {
-                start_job(&connection, script, cwd.as_deref(), &execution.env)?
+                start_job_with_user(
+                    &connection,
+                    script,
+                    cwd.as_deref(),
+                    &execution.env,
+                    execution.user.as_deref(),
+                )?
             } else {
                 let words = [&["-q".into()][..], &execution.program].concat();
                 parse_number(
@@ -35,7 +41,13 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
                             Method::POST,
                             &format!(
                                 "/usr/bin/job?{}",
-                                query(&words, cwd.as_deref(), None, &execution.env)
+                                query_with_user(
+                                    &words,
+                                    cwd.as_deref(),
+                                    None,
+                                    &execution.env,
+                                    execution.user.as_deref(),
+                                )
                             ),
                             vec![],
                         )
@@ -127,13 +139,26 @@ pub(super) fn start_job(
     cwd: Option<&str>,
     env: &[String],
 ) -> Result<u64> {
+    start_job_with_user(connection, script, cwd, env, None)
+}
+
+fn start_job_with_user(
+    connection: &Connection,
+    script: &str,
+    cwd: Option<&str>,
+    env: &[String],
+    user: Option<&str>,
+) -> Result<u64> {
     if script.trim().is_empty() || script.len() > 1024 * 1024 {
         return Err(usage("the script must contain 1 byte to 1 MiB"));
     }
     let response = connection
         .checked(
             Method::POST,
-            &format!("/usr/bin/job?{}", query(&["-q".into()], cwd, None, env)),
+            &format!(
+                "/usr/bin/job?{}",
+                query_with_user(&["-q".into()], cwd, None, env, user)
+            ),
             script.as_bytes().to_vec(),
         )
         .map_err(|error| guest::cwd_error(error, cwd))?;

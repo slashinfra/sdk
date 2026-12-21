@@ -30,6 +30,10 @@ interface SendOptions {
   reauthorize?: (() => Promise<RequestInit>) | undefined;
   invalidateAuth?: (() => void) | undefined;
 }
+interface LocalDirectories {
+  tar(path: string): Promise<Uint8Array>;
+  extract(path: string, data: Uint8Array): Promise<void>;
+}
 interface SvmTransport {
   origin: string;
   headers: Record<string, string>;
@@ -37,6 +41,7 @@ interface SvmTransport {
   invalidate?: (() => void) | undefined;
   fetch: typeof fetch;
   maxRetries: number;
+  local?: LocalDirectories | undefined;
 }
 declare class SvmClient {
   readonly origin: string;
@@ -45,6 +50,7 @@ declare class SvmClient {
   readonly transport: typeof fetch;
   readonly authorize: (() => Promise<Record<string, string>>) | undefined;
   readonly invalidate: (() => void) | undefined;
+  readonly local: LocalDirectories | undefined;
   constructor(options: SvmTransport);
   url(path: string, query?: Query): string;
   send(url: string, init: RequestInit, options: SendOptions): Promise<Response>;
@@ -1053,7 +1059,7 @@ declare class Connections {
    */
   create(body: ConnectionCreate, options?: {
     signal?: AbortSignal;
-  }): Promise<ConnectionAuthorization>;
+  }): Promise<ConnectionAuthorization | Connection>;
   /**
    * Get one connection with the rules that attach it to an SVM.
    *
@@ -1105,363 +1111,6 @@ type ConnectionCreate = components["schemas"]["ConnectionCreate"];
  * console.log(detail.secret_injections.length);
  */
 type ConnectionDetail = components["schemas"]["ConnectionDetail"];
-interface ApiCalls {
-  ref(): string;
-  call<T>(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<T>;
-  callBytes(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<Uint8Array>;
-}
-/**
- * The past fires of one schedule of an SVM.
- *
- * @example
- * const runs = await vm.schedules.runs.list("01JCK3AAAAAAAAAAAAAAAAAAAA");
- * console.log(runs[0]?.status);
- */
-declare class SvmScheduleRuns {
-  #private;
-  /**
-   * @internal
-   */
-  constructor(api: ApiCalls);
-  /**
-   * List the last 50 runs of a schedule, newest first.
-   *
-   * @example
-   * const runs = await vm.schedules.runs.list("01JCK3AAAAAAAAAAAAAAAAAAAA");
-   * console.log(runs.length);
-   */
-  list(scheduleId: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<ScheduleRun[]>;
-}
-/**
- * The schedules of one SVM.
- *
- * @example
- * const schedule = await vm.schedules.create({
- *   name: "nightly",
- *   cron: "0 3 * * *",
- *   action: { type: "command", command: "make backup" },
- * });
- * console.log(schedule.next_at);
- */
-declare class SvmSchedules {
-  #private;
-  /** The past fires of each schedule. */
-  readonly runs: SvmScheduleRuns;
-  /**
-   * @internal
-   */
-  constructor(api: ApiCalls);
-  /**
-   * List the schedules of the SVM, by name.
-   *
-   * @example
-   * for (const schedule of await vm.schedules.list()) console.log(schedule.name);
-   */
-  list(options?: {
-    signal?: AbortSignal;
-  }): Promise<Schedule[]>;
-  /**
-   * Create a schedule of the SVM.
-   *
-   * @example
-   * const schedule = await vm.schedules.create({
-   *   name: "nightly",
-   *   cron: "0 3 * * *",
-   *   action: { type: "command", command: "make backup" },
-   * });
-   * console.log(schedule.name);
-   */
-  create(body: ScheduleCreate, options?: {
-    signal?: AbortSignal;
-  }): Promise<Schedule>;
-  /**
-   * Get one schedule of the SVM by id or name.
-   *
-   * @example
-   * const schedule = await vm.schedules.get("nightly");
-   * console.log(schedule.cron);
-   */
-  get(id: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<Schedule>;
-  /**
-   * Change a schedule of the SVM.
-   *
-   * @example
-   * await vm.schedules.update("nightly", { enabled: false });
-   */
-  update(id: string, body: ScheduleUpdate, options?: {
-    signal?: AbortSignal;
-  }): Promise<Schedule>;
-  /**
-   * Delete a schedule of the SVM.
-   *
-   * @example
-   * await vm.schedules.delete("nightly");
-   */
-  delete(id: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<void>;
-  /**
-   * Fire a schedule of the SVM now.
-   *
-   * @example
-   * await vm.schedules.run("nightly");
-   */
-  run(id: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<ScheduleRunStarted>;
-}
-/**
- * One schedule of an SVM.
- *
- * @example
- * const schedule = await vm.schedules.create({
- *   name: "nightly",
- *   cron: "0 3 * * *",
- *   action: { type: "command", command: "make backup" },
- * });
- * console.log(schedule.next_at);
- */
-type Schedule = components["schemas"]["Schedule"];
-/**
- * The settings of `svms.schedules.create`.
- *
- * @example
- * await vm.schedules.create({
- *   name: "nightly",
- *   cron: "0 3 * * *",
- *   action: { type: "snapshot", keep: 7 },
- * });
- */
-type ScheduleCreate = components["schemas"]["ScheduleCreate"];
-/**
- * One past fire of a schedule.
- *
- * @example
- * const runs = await vm.schedules.runs.list("01JCK3AAAAAAAAAAAAAAAAAAAA");
- * console.log(runs[0]?.status);
- */
-type ScheduleRun = components["schemas"]["ScheduleRun"];
-/**
- * The answer of `svms.schedules.run`: the queued run and its due time.
- *
- * @example
- * const started = await vm.schedules.run("nightly");
- * console.log(started.run);
- */
-type ScheduleRunStarted = components["schemas"]["ScheduleRunStarted"];
-/**
- * The settings of `svms.schedules.update`.
- *
- * @example
- * await vm.schedules.update("nightly", { enabled: false });
- */
-type ScheduleUpdate = components["schemas"]["ScheduleUpdate"];
-/**
- * The scheduled backups of one database.
- *
- * @example
- * const schedule = await si.databases.backups.create("app", { cron: "0 3 * * *", keep: 7 });
- * console.log(schedule.name);
- */
-declare class DatabasesBackups {
-  #private;
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project?: string);
-  /**
-   * List the backup schedules of a database.
-   *
-   * @example
-   * for (const schedule of await si.databases.backups.list("app")) console.log(schedule.cron);
-   */
-  list(name: string, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<Schedule[]>;
-  /**
-   * Schedule regular backup snapshots of a database.
-   *
-   * @example
-   * const schedule = await si.databases.backups.create("app", { cron: "0 3 * * *", keep: 7 });
-   * console.log(schedule.name);
-   */
-  create(name: string, body: DatabaseBackupCreate, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<Schedule>;
-}
-/**
- * The branches of one database; each branch is a machine of its own.
- *
- * @example
- * const branch = await si.databases.branches.create("app", { name: "dev" });
- * console.log(branch.connection.forward);
- */
-declare class DatabasesBranches {
-  #private;
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project?: string);
-  /**
-   * Create a branch of a database.
-   *
-   * @example
-   * const branch = await si.databases.branches.create("app", { name: "dev", from: "main" });
-   * console.log(branch.name);
-   */
-  create(name: string, body: DatabaseBranchCreate, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<DatabaseBranch>;
-  /**
-   * Delete one branch of a database.
-   *
-   * @example
-   * await si.databases.branches.delete("app", "dev");
-   */
-  delete(name: string, branch: string, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<void>;
-  /**
-   * Rotate the password of one branch.
-   *
-   * @example
-   * const password = await si.databases.branches.rotatePassword("app", "main");
-   * console.log(password.connection.user);
-   */
-  rotatePassword(name: string, branch: string, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<DatabasePassword>;
-}
-/**
- * The Postgres databases of the client's project.
- *
- * @example
- * const database = await si.databases.create({ name: "app" });
- * console.log(database.connection.forward);
- */
-declare class Databases {
-  #private;
-  /** The scheduled backups of each database. */
-  readonly backups: DatabasesBackups;
-  /** The branches of each database. */
-  readonly branches: DatabasesBranches;
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project?: string);
-  /**
-   * List the databases, newest first.
-   *
-   * @example
-   * for (const database of await si.databases.list()) console.log(database.name);
-   */
-  list(options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<Database[]>;
-  /**
-   * Create a database with its `main` branch.
-   *
-   * @example
-   * const database = await si.databases.create({ name: "app", size: 512 });
-   * console.log(database.connection.user);
-   */
-  create(body: DatabaseCreate, options?: {
-    signal?: AbortSignal;
-  }): Promise<DatabaseCreated>;
-  /**
-   * Get a database by name.
-   *
-   * @example
-   * const database = await si.databases.get("app");
-   * console.log(database.branches);
-   */
-  get(name: string, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<Database>;
-  /**
-   * Delete a database and every branch of it.
-   *
-   * @example
-   * await si.databases.delete("app");
-   */
-  delete(name: string, options?: {
-    project?: string;
-    signal?: AbortSignal;
-  }): Promise<void>;
-}
-/**
- * How a client reaches a database branch.
- *
- * @example
- * const database = await si.databases.create({ name: "app" });
- * console.log(database.connection.forward);
- */
-type DatabaseConnection = components["schemas"]["DatabaseConnection"];
-/**
- * A Postgres database of a project, without its connection password.
- *
- * @example
- * const databases = await si.databases.list();
- * console.log(databases[0]?.branches);
- */
-type Database = components["schemas"]["Database"];
-/**
- * The settings of `databases.create`.
- *
- * @example
- * const database = await si.databases.create({ name: "app", size: 512 });
- * console.log(database.name);
- */
-type DatabaseCreate = components["schemas"]["DatabaseCreate"];
-/**
- * The answer of `databases.create`, with the password of its connection.
- *
- * @example
- * const database = await si.databases.create({ name: "app" });
- * console.log(database.connection.user);
- */
-type DatabaseCreated = components["schemas"]["DatabaseCreated"];
-/**
- * One branch of a database; each branch is a machine of its own.
- *
- * @example
- * const branch = await si.databases.branches.create("app", { name: "dev" });
- * console.log(branch.connection.forward);
- */
-type DatabaseBranch = components["schemas"]["DatabaseBranch"];
-/**
- * The settings of `databases.branches.create`.
- *
- * @example
- * await si.databases.branches.create("app", { name: "dev", from: "main" });
- */
-type DatabaseBranchCreate = components["schemas"]["DatabaseBranchCreate"];
-/**
- * The settings of `databases.backups.create`.
- *
- * @example
- * await si.databases.backups.create("app", { cron: "0 3 * * *", keep: 7 });
- */
-type DatabaseBackupCreate = components["schemas"]["DatabaseBackupCreate"];
-/**
- * The rotated connection of one branch, with its new password.
- *
- * @example
- * const password = await si.databases.branches.rotatePassword("app", "main");
- * console.log(password.connection.user);
- */
-type DatabasePassword = components["schemas"]["DatabasePassword"];
 /**
  * The API key of this client and its identity.
  *
@@ -1644,6 +1293,11 @@ declare class Sessions {
  * console.log(sessions[0]?.current);
  */
 type Session = components["schemas"]["Session"];
+interface ApiCalls {
+  ref(): string;
+  call<T>(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<T>;
+  callBytes(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<Uint8Array>;
+}
 /**
  * The inbox messages of the calling SVM, addressed by its own key.
  *
@@ -1903,6 +1557,14 @@ declare class SvmSnapshots {
  */
 type Snapshot = components["schemas"]["Snapshot"];
 /**
+ * The snapshot returned by `snapshots.create`, with whether it reused an existing snapshot.
+ *
+ * @example
+ * const snapshot = await si.snapshots.create({ image: "postgres:17" });
+ * console.log(snapshot.reused);
+ */
+type SnapshotCreated = components["schemas"]["SnapshotCreated"];
+/**
  * The API model of the settings of `vm.snapshots.create`.
  *
  * @example
@@ -1923,6 +1585,8 @@ interface SnapshotCreateOptions {
   /** The lifetime in seconds, rounded up to whole seconds; the snapshot lives until deleted without one. */
   ttl?: number;
 }
+/** The input of `snapshots.create`'s `archive`: a local path or binary file object. */
+type ArchiveInput = string | Blob | Uint8Array | ArrayBuffer;
 /**
  * The snapshots of the client's project.
  *
@@ -1936,6 +1600,18 @@ declare class Snapshots {
    * @internal
    */
   constructor(client: HttpClient, project?: string);
+  /**
+   * Create a snapshot from a registry image or an uploaded archive.
+   *
+   * Exactly one of `image` and `archive` is required. A failed snapshot
+   * rejects with `SnapshotFailedError`; the timeout rejects with `TimeoutError`
+   * and leaves the snapshot running.
+   *
+   * @example
+   * const snapshot = await si.snapshots.create({ image: "postgres:17" });
+   * console.log(snapshot.state, snapshot.reused);
+   */
+  create(options: SnapshotCreateFromSourceOptions): Promise<SnapshotCreated>;
   /**
    * List the snapshots.
    *
@@ -1980,6 +1656,65 @@ declare class Snapshots {
  * await si.snapshots.update("before-upgrade", { name: "before-v2" });
  */
 type SnapshotUpdate = components["schemas"]["SnapshotUpdate"];
+/** The options of `snapshots.create`. */
+interface SnapshotCreateFromSourceOptions {
+  /** A registry image reference, such as `postgres:17`; give `image` or `archive`, not both. */
+  image?: string;
+  /** A local path or binary file object of a docker save or OCI layout tar. */
+  archive?: ArchiveInput;
+  /** The snapshot name; the server chooses one when omitted. */
+  name?: string;
+  /** The image platform; only `linux/amd64` is supported. */
+  platform?: string;
+  /** The registry connection id or host. */
+  registry?: string;
+  /** Wait until the snapshot is ready; true by default. */
+  wait?: boolean;
+  /** How long to wait, in seconds; 1800 by default. */
+  timeout?: number;
+  /** Called with each polled snapshot record. */
+  onProgress?: (snapshot: Snapshot) => void | Promise<void>;
+  /** Cancels the request or wait. */
+  signal?: AbortSignal;
+}
+/**
+ * Archive uploads for image snapshots.
+ *
+ * @example
+ * const upload = await si.uploads.create({ size_bytes: 5, sha256: "a".repeat(64) });
+ * console.log(upload.method);
+ */
+declare class Uploads {
+  #private;
+  /**
+   * @internal
+   */
+  constructor(client: HttpClient, project?: string);
+  /**
+   * Create an upload for a docker save or OCI layout tar.
+   *
+   * @example
+   * const upload = await si.uploads.create({ size_bytes: 5, sha256: "a".repeat(64) });
+   */
+  create(body: UploadCreate, options?: {
+    signal?: AbortSignal;
+  }): Promise<UploadCreated>;
+}
+/**
+ * The settings of `uploads.create`.
+ *
+ * @example
+ * const body: UploadCreate = { size_bytes: 5, sha256: "a".repeat(64) };
+ */
+type UploadCreate = components["schemas"]["UploadCreate"];
+/**
+ * One archive upload with its presigned PUT.
+ *
+ * @example
+ * const upload = await si.uploads.create({ size_bytes: 5, sha256: "a".repeat(64) });
+ * console.log(upload.id, upload.url);
+ */
+type UploadCreated = components["schemas"]["UploadCreated"];
 /**
  * The result of `vm.exec`.
  *
@@ -2037,6 +1772,8 @@ interface ExecOptions {
   stdin?: ExecStdin;
   /** The timeout in seconds, from 1 to 30, rounded up to whole seconds; longer work belongs in a job. */
   timeout?: number;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the request and the stream. */
   signal?: AbortSignal;
 }
@@ -2187,6 +1924,12 @@ interface JobWaitResult {
 interface JobStartOptions {
   /** A key that returns the existing job instead of starting a second one. */
   key?: string;
+  /** The absolute working directory; `/home/user` when omitted. */
+  cwd?: string;
+  /** Environment variables for the job only. */
+  env?: Record<string, string>;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the start request. */
   signal?: AbortSignal;
 }
@@ -2211,6 +1954,12 @@ interface JobWaitOptions {
 interface JobRunOptions {
   /** The longest time to wait in seconds; without it the run waits until the job ends. */
   timeout?: number;
+  /** The absolute working directory; `/home/user` when omitted. */
+  cwd?: string;
+  /** Environment variables for the job only. */
+  env?: Record<string, string>;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the run's requests. */
   signal?: AbortSignal;
 }
@@ -2480,6 +2229,24 @@ declare class Files {
    * if (file.etag !== null) await vm.files.write("/home/user/notes.txt", "world", { ifMatch: file.etag });
    */
   write(path: string, data: BodyInit, options?: FileWriteOptions): Promise<void>;
+  /**
+   * Upload a directory tree to an SVM, keeping modes and owners.
+   *
+   * @example
+   * await vm.files.uploadDir("./site", "/home/user/site");
+   */
+  uploadDir(local: string, remote: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
+  /**
+   * Download a directory tree from an SVM, keeping modes and owners.
+   *
+   * @example
+   * await vm.files.downloadDir("/home/user/out", "./out");
+   */
+  downloadDir(remote: string, local: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
   /**
    * List a directory.
    *
@@ -3153,6 +2920,156 @@ type TelegramStatus = components["schemas"]["TelegramStatus"];
  * await vm.inbox.telegram.users.set({ allowed_users: ["123456789"] });
  */
 type TelegramUsersSet = components["schemas"]["TelegramUsersSet"];
+/**
+ * The past fires of one schedule of an SVM.
+ *
+ * @example
+ * const runs = await vm.schedules.runs.list("01JCK3AAAAAAAAAAAAAAAAAAAA");
+ * console.log(runs[0]?.status);
+ */
+declare class SvmScheduleRuns {
+  #private;
+  /**
+   * @internal
+   */
+  constructor(api: ApiCalls);
+  /**
+   * List the last 50 runs of a schedule, newest first.
+   *
+   * @example
+   * const runs = await vm.schedules.runs.list("01JCK3AAAAAAAAAAAAAAAAAAAA");
+   * console.log(runs.length);
+   */
+  list(scheduleId: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<ScheduleRun[]>;
+}
+/**
+ * The schedules of one SVM.
+ *
+ * @example
+ * const schedule = await vm.schedules.create({
+ *   name: "nightly",
+ *   cron: "0 3 * * *",
+ *   action: { type: "command", command: "make backup" },
+ * });
+ * console.log(schedule.next_at);
+ */
+declare class SvmSchedules {
+  #private;
+  /** The past fires of each schedule. */
+  readonly runs: SvmScheduleRuns;
+  /**
+   * @internal
+   */
+  constructor(api: ApiCalls);
+  /**
+   * List the schedules of the SVM, by name.
+   *
+   * @example
+   * for (const schedule of await vm.schedules.list()) console.log(schedule.name);
+   */
+  list(options?: {
+    signal?: AbortSignal;
+  }): Promise<Schedule[]>;
+  /**
+   * Create a schedule of the SVM.
+   *
+   * @example
+   * const schedule = await vm.schedules.create({
+   *   name: "nightly",
+   *   cron: "0 3 * * *",
+   *   action: { type: "command", command: "make backup" },
+   * });
+   * console.log(schedule.name);
+   */
+  create(body: ScheduleCreate, options?: {
+    signal?: AbortSignal;
+  }): Promise<Schedule>;
+  /**
+   * Get one schedule of the SVM by id or name.
+   *
+   * @example
+   * const schedule = await vm.schedules.get("nightly");
+   * console.log(schedule.cron);
+   */
+  get(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<Schedule>;
+  /**
+   * Change a schedule of the SVM.
+   *
+   * @example
+   * await vm.schedules.update("nightly", { enabled: false });
+   */
+  update(id: string, body: ScheduleUpdate, options?: {
+    signal?: AbortSignal;
+  }): Promise<Schedule>;
+  /**
+   * Delete a schedule of the SVM.
+   *
+   * @example
+   * await vm.schedules.delete("nightly");
+   */
+  delete(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
+  /**
+   * Fire a schedule of the SVM now.
+   *
+   * @example
+   * await vm.schedules.run("nightly");
+   */
+  run(id: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<ScheduleRunStarted>;
+}
+/**
+ * One schedule of an SVM.
+ *
+ * @example
+ * const schedule = await vm.schedules.create({
+ *   name: "nightly",
+ *   cron: "0 3 * * *",
+ *   action: { type: "command", command: "make backup" },
+ * });
+ * console.log(schedule.next_at);
+ */
+type Schedule = components["schemas"]["Schedule"];
+/**
+ * The settings of `svms.schedules.create`.
+ *
+ * @example
+ * await vm.schedules.create({
+ *   name: "nightly",
+ *   cron: "0 3 * * *",
+ *   action: { type: "snapshot", keep: 7 },
+ * });
+ */
+type ScheduleCreate = components["schemas"]["ScheduleCreate"];
+/**
+ * One past fire of a schedule.
+ *
+ * @example
+ * const runs = await vm.schedules.runs.list("01JCK3AAAAAAAAAAAAAAAAAAAA");
+ * console.log(runs[0]?.status);
+ */
+type ScheduleRun = components["schemas"]["ScheduleRun"];
+/**
+ * The answer of `svms.schedules.run`: the queued run and its due time.
+ *
+ * @example
+ * const started = await vm.schedules.run("nightly");
+ * console.log(started.run);
+ */
+type ScheduleRunStarted = components["schemas"]["ScheduleRunStarted"];
+/**
+ * The settings of `svms.schedules.update`.
+ *
+ * @example
+ * await vm.schedules.update("nightly", { enabled: false });
+ */
+type ScheduleUpdate = components["schemas"]["ScheduleUpdate"];
 /**
  * The supervised services of one SVM, kept running by the guest `svc` program.
  *
@@ -4033,6 +3950,10 @@ interface SvmCreateOptions extends Omit<SvmCreate, "ttl_s" | "get_or_create"> {
   profile?: string;
   /** The lifetime of the SVM in seconds, rounded up to whole seconds; it lives until deleted without one. */
   ttl?: number;
+  /** Create from this registry image; creates the snapshot first. */
+  image?: string;
+  /** Create from this archive path or binary file object; creates the snapshot first. */
+  archive?: ArchiveInput;
 }
 /**
  * The settings of `svms.getOrCreate`.
@@ -4150,7 +4071,7 @@ interface SlashinfraOptions {
   apiKey?: string;
   /** The project id or name; defaults to `SI_PROJECT`, else the key's default project. */
   project?: string;
-  /** The API base URL; defaults to `SI_BASE_URL`, else `https://api.slashinfra.com`. */
+  /** The API base URL; defaults to `SI_BASE_URL`, `SI_API_URL` or the CLI config's `api_url`, else `https://api.slashinfra.com`. */
   baseUrl?: string;
   /** The fetch implementation; defaults to the global `fetch`. */
   fetch?: typeof fetch;
@@ -4181,6 +4102,8 @@ export declare class Slashinfra {
   readonly profiles: Profiles;
   /** The snapshots of the client's project. */
   readonly snapshots: Snapshots;
+  /** Archive uploads for snapshots. */
+  readonly uploads: Uploads;
   /** The secrets of the client's project. */
   readonly secrets: Secrets;
   /** The SSH keys of the organization. */
@@ -4195,8 +4118,6 @@ export declare class Slashinfra {
   readonly commands: Commands;
   /** The connections of the organization. */
   readonly connections: Connections;
-  /** The databases of the client's project. */
-  readonly databases: Databases;
   /** The API key of this client. */
   readonly keys: Keys;
   /** The MCP connections of the signed-in person. */
@@ -4292,50 +4213,6 @@ interface ProjectProfiles {
   }): Promise<void>;
 }
 /**
- * The backup schedules of one database of a {@link ProjectClient}'s project.
- */
-type ProjectDatabasesBackups = Omit<DatabasesBackups, "list" | "create"> & {
-  list(name: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<Schedule[]>;
-  create(name: string, body: DatabaseBackupCreate, options?: {
-    signal?: AbortSignal;
-  }): Promise<Schedule>;
-};
-/**
- * The branches of one database of a {@link ProjectClient}'s project.
- */
-type ProjectDatabasesBranches = Omit<DatabasesBranches, "create" | "delete" | "rotatePassword"> & {
-  create(name: string, body: DatabaseBranchCreate, options?: {
-    signal?: AbortSignal;
-  }): Promise<DatabaseBranch>;
-  delete(name: string, branch: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<void>;
-  rotatePassword(name: string, branch: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<DatabasePassword>;
-};
-/**
- * The databases of a {@link ProjectClient}'s project.
- */
-type ProjectDatabases = Omit<Databases, "backups" | "branches" | "create" | "get" | "list" | "delete"> & {
-  readonly backups: ProjectDatabasesBackups;
-  readonly branches: ProjectDatabasesBranches;
-  list(options?: {
-    signal?: AbortSignal;
-  }): Promise<Database[]>;
-  create(body: Omit<DatabaseCreate, "project">, options?: {
-    signal?: AbortSignal;
-  }): Promise<DatabaseCreated>;
-  get(name: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<Database>;
-  delete(name: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<void>;
-};
-/**
  * The usage of a {@link ProjectClient}'s project.
  */
 type ProjectUsage = Omit<UsageResource, "get"> & {
@@ -4376,10 +4253,10 @@ export declare class ProjectClient {
   readonly profiles: ProjectProfiles;
   /** The snapshots of the project. */
   readonly snapshots: Snapshots;
+  /** Archive uploads for snapshots. */
+  readonly uploads: Uploads;
   /** The secrets of the project; the preset catalog is not part of the view. */
   readonly secrets: BoundSecrets;
-  /** The databases of the project and their branches and backups. */
-  readonly databases: ProjectDatabases;
   /** The usage of the project. */
   readonly usage: ProjectUsage;
   /** The agent sessions of the project. */
@@ -4604,6 +4481,47 @@ export declare class RateLimitError extends SlashinfraError {}
  */
 export declare class ConnectionFailedError extends SlashinfraError {}
 /**
+ * The wait for a snapshot ran past its timeout; the snapshot keeps running.
+ *
+ * @example
+ * try {
+ *   await si.snapshots.create({ image: "postgres:17", timeout: 1 });
+ * } catch (error) {
+ *   if (error instanceof TimeoutError) console.log(error.message);
+ * }
+ */
+export declare class TimeoutError extends Error {
+  constructor(message: string);
+}
+/**
+ * A snapshot import or capture failed.
+ *
+ * @example
+ * try {
+ *   await si.snapshots.create({ image: "postgres:17" });
+ * } catch (error) {
+ *   if (error instanceof SnapshotFailedError) {
+ *     console.log(error.code, error.detail, error.snapshot.state);
+ *   }
+ * }
+ */
+export declare class SnapshotFailedError extends SlashinfraError {
+  /** The last lines of the import log, from the snapshot's `error_detail`. */
+  readonly detail: string | null;
+  /** The failed snapshot record. */
+  readonly snapshot: Snapshot;
+  /**
+   * Create a failed snapshot error.
+   *
+   * @example
+   * const error = new SnapshotFailedError({ snapshot });
+   */
+  constructor(options: {
+    snapshot: Snapshot;
+    summary?: string;
+  });
+}
+/**
  * A webhook delivery whose signature does not match, or is older than the
  * tolerance.
  *
@@ -4630,4 +4548,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, Database, DatabaseBackupCreate, DatabaseBranch, DatabaseBranchCreate, DatabaseConnection, DatabaseCreate, DatabaseCreated, DatabasePassword, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateOptions, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };

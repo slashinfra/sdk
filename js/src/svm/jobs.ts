@@ -1,5 +1,5 @@
 import { NotFoundError, SlashinfraError } from "../errors.js";
-import type { SvmClient } from "../transport.js";
+import type { Query, SvmClient } from "../transport.js";
 import type {
   JobInfo,
   JobRunOptions,
@@ -52,7 +52,20 @@ export class Jobs {
       }
       args.push(...command);
     }
-    const response = await this.#post(args, script, options?.signal);
+    const query: Query = { arg: args };
+    if (options?.cwd !== undefined) {
+      query.cwd = options.cwd;
+    }
+    if (options?.user !== undefined) {
+      query.user = options.user;
+    }
+    if (options?.env !== undefined) {
+      const env = Object.entries(options.env).map(([key, value]) => `${key}=${value}`);
+      if (env.length > 0) {
+        query.env = env;
+      }
+    }
+    const response = await this.#post(query, script, options?.signal);
     const id = Number((await response.text()).trim());
     if (!Number.isInteger(id) || id <= 0) {
       throw new SlashinfraError({
@@ -71,7 +84,7 @@ export class Jobs {
    * for (const job of await vm.jobs.list()) console.log(job.id, job.state);
    */
   async list(options?: { signal?: AbortSignal }): Promise<JobInfo[]> {
-    const response = await this.#post(["ls"], undefined, options?.signal);
+    const response = await this.#post({ arg: ["ls"] }, undefined, options?.signal);
     return parseJobRows(await response.text());
   }
 
@@ -95,7 +108,12 @@ export class Jobs {
    */
   async run(command: string | string[], options?: JobRunOptions): Promise<JobRunResult> {
     const signal = options?.signal === undefined ? {} : { signal: options.signal };
-    const job = await this.start(command, signal);
+    const job = await this.start(command, {
+      ...signal,
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
+      ...(options?.env === undefined ? {} : { env: options.env }),
+      ...(options?.user === undefined ? {} : { user: options.user }),
+    });
     const waited = await job.wait({
       ...(options?.timeout === undefined ? {} : { timeout: options.timeout }),
       ...signal,
@@ -105,7 +123,7 @@ export class Jobs {
   }
 
   async #info(id: number, signal: AbortSignal | undefined): Promise<JobInfo> {
-    const response = await this.#post(["ls", String(id)], undefined, signal);
+    const response = await this.#post({ arg: ["ls", String(id)] }, undefined, signal);
     const rows = parseJobRows(await response.text());
     const row = rows[0];
     if (row === undefined) {
@@ -119,7 +137,7 @@ export class Jobs {
   }
 
   async #post(
-    args: string[],
+    query: Query,
     body: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<Response> {
@@ -128,7 +146,7 @@ export class Jobs {
       init.body = body;
       init.headers = { "Content-Type": "text/plain; charset=utf-8" };
     }
-    return this.#client.send(this.#client.url("/usr/bin/job", { arg: args }), init, {
+    return this.#client.send(this.#client.url("/usr/bin/job", query), init, {
       retry: false,
       signal,
     });

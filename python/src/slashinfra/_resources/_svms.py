@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator, Mapping
-from typing import TYPE_CHECKING, Unpack
+from typing import TYPE_CHECKING, Unpack, cast
 
 import httpx
 from pydantic import ValidationError
 
 from slashinfra import _core, _models
 from slashinfra._svm import AsyncSvm, Svm
+
+from ._snapshots import Archive
 
 if TYPE_CHECKING:
     from slashinfra import _fields
@@ -33,6 +35,8 @@ class Svms:
         *,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[_fields.SvmCreate],
     ) -> Svm:
         """Create an SVM.
@@ -43,6 +47,8 @@ class Svms:
         Args:
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image; creates the snapshot first.
+            archive: Create from this archive path or binary file; creates the snapshot first.
             **fields: The create fields, such as `name` or `memory_mib`.
 
         Returns:
@@ -50,12 +56,15 @@ class Svms:
 
         Raises:
             ConflictError: An SVM already has the name.
+            SnapshotFailedError: The image snapshot failed.
             SlashinfraError: The API rejected the request.
 
         Example:
             >>> vm = si.svms.create(name="user-ada", profile="worker", ttl=7200)
+            >>> db = si.svms.create(name="db", image="postgres:17")
             >>> vm.files.write("/home/user/app.py", "print(1)")
         """
+        fields = cast("_fields.SvmCreate", _source_fields(self._client, image, archive, fields))
         spec, project = _create_spec(
             self._client._config, fields, name=None, ttl=ttl, profile=profile, get_or_create=False
         )
@@ -67,6 +76,8 @@ class Svms:
         name: str,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[_fields.SvmCreate],  # ty: ignore[invalid-type-form]
     ) -> Svm:
         """Create an SVM, or return the SVM that already has the name.
@@ -77,18 +88,22 @@ class Svms:
             name: The unique name of the SVM in its project.
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image when no SVM has the name.
+            archive: Create from this archive when no SVM has the name.
             **fields: The other create fields, such as `memory_mib`.
 
         Returns:
             A handle whose data is the full SVM model.
 
         Raises:
+            SnapshotFailedError: The image snapshot failed.
             SlashinfraError: The API rejected the request.
 
         Example:
             >>> vm = si.svms.get_or_create(name="user-ada", profile="worker", ttl=7200)
             >>> vm.files.write("/home/user/app.py", "print(1)")
         """
+        fields = cast("_fields.SvmCreate", _source_fields(self._client, image, archive, fields))
         spec, project = _create_spec(
             self._client._config, fields, name=name, ttl=ttl, profile=profile, get_or_create=True
         )
@@ -180,6 +195,8 @@ class AsyncSvms:
         *,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[_fields.SvmCreate],
     ) -> AsyncSvm:
         """Create an SVM.
@@ -190,6 +207,8 @@ class AsyncSvms:
         Args:
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image; creates the snapshot first.
+            archive: Create from this archive path or binary file; creates the snapshot first.
             **fields: The create fields, such as `name` or `memory_mib`.
 
         Returns:
@@ -197,12 +216,15 @@ class AsyncSvms:
 
         Raises:
             ConflictError: An SVM already has the name.
+            SnapshotFailedError: The image snapshot failed.
             SlashinfraError: The API rejected the request.
 
         Example:
             >>> vm = await si.svms.create(name="user-ada", profile="worker", ttl=7200)
+            >>> db = await si.svms.create(name="db", image="postgres:17")
             >>> await vm.exec("echo hi")
         """
+        fields = cast("_fields.SvmCreate", await _asource_fields(self._client, image, archive, fields))
         spec, project = _create_spec(
             self._client._config, fields, name=None, ttl=ttl, profile=profile, get_or_create=False
         )
@@ -215,6 +237,8 @@ class AsyncSvms:
         name: str,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[_fields.SvmCreate],  # ty: ignore[invalid-type-form]
     ) -> AsyncSvm:
         """Create an SVM, or return the SVM that already has the name.
@@ -225,18 +249,22 @@ class AsyncSvms:
             name: The unique name of the SVM in its project.
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image when no SVM has the name.
+            archive: Create from this archive when no SVM has the name.
             **fields: The other create fields, such as `memory_mib`.
 
         Returns:
             A handle whose data is the full SVM model.
 
         Raises:
+            SnapshotFailedError: The image snapshot failed.
             SlashinfraError: The API rejected the request.
 
         Example:
             >>> vm = await si.svms.get_or_create(name="user-ada", profile="worker", ttl=7200)
             >>> await vm.exec("echo hi")
         """
+        fields = cast("_fields.SvmCreate", await _asource_fields(self._client, image, archive, fields))
         spec, project = _create_spec(
             self._client._config, fields, name=name, ttl=ttl, profile=profile, get_or_create=True
         )
@@ -309,6 +337,46 @@ class AsyncSvms:
             >>> await si.svms.delete("6f1c0f0e8a")
         """
         _core.api_checked(await self._client._send(_delete_spec(self._client._config, id, project)))
+
+
+def _source_fields(
+    client: Slashinfra, image: str | None, archive: Archive | None, fields: Mapping[str, object]
+) -> dict[str, object]:
+    if image is None and archive is None:
+        return dict(fields)
+    if image is not None and archive is not None:
+        raise TypeError("svms.create takes image or archive, not both")  # noqa: TRY003 - public error copy
+    if "snapshot" in fields or "fork_of" in fields:
+        raise TypeError("svms.create takes image or archive, not snapshot or fork_of")  # noqa: TRY003 - public error copy
+    project = fields.get("project")
+    snapshot = client.snapshots.create(
+        image=image,
+        archive=archive,
+        wait=True,
+        timeout=1800,
+        project=project if isinstance(project, str) else None,
+    )
+    return {**fields, "snapshot": snapshot.name}
+
+
+async def _asource_fields(
+    client: AsyncSlashinfra, image: str | None, archive: Archive | None, fields: Mapping[str, object]
+) -> dict[str, object]:
+    if image is None and archive is None:
+        return dict(fields)
+    if image is not None and archive is not None:
+        raise TypeError("svms.create takes image or archive, not both")  # noqa: TRY003 - public error copy
+    if "snapshot" in fields or "fork_of" in fields:
+        raise TypeError("svms.create takes image or archive, not snapshot or fork_of")  # noqa: TRY003 - public error copy
+    project = fields.get("project")
+    snapshot = await client.snapshots.create(
+        image=image,
+        archive=archive,
+        wait=True,
+        timeout=1800,
+        project=project if isinstance(project, str) else None,
+    )
+    return {**fields, "snapshot": snapshot.name}
 
 
 def _svm_create_body(  # noqa: PLR0913 - one argument per create field

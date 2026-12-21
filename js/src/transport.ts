@@ -20,6 +20,11 @@ export interface SendOptions {
   invalidateAuth?: (() => void) | undefined;
 }
 
+export interface LocalDirectories {
+  tar(path: string): Promise<Uint8Array>;
+  extract(path: string, data: Uint8Array): Promise<void>;
+}
+
 export interface SvmTransport {
   origin: string;
   headers: Record<string, string>;
@@ -27,6 +32,7 @@ export interface SvmTransport {
   invalidate?: (() => void) | undefined;
   fetch: typeof fetch;
   maxRetries: number;
+  local?: LocalDirectories | undefined;
 }
 
 export class SvmClient {
@@ -36,6 +42,7 @@ export class SvmClient {
   readonly transport: typeof fetch;
   readonly authorize: (() => Promise<Record<string, string>>) | undefined;
   readonly invalidate: (() => void) | undefined;
+  readonly local: LocalDirectories | undefined;
 
   constructor(options: SvmTransport) {
     this.origin = options.origin;
@@ -44,6 +51,7 @@ export class SvmClient {
     this.invalidate = options.invalidate;
     this.maxRetries = options.maxRetries;
     this.transport = options.fetch;
+    this.local = options.local;
   }
 
   url(path: string, query?: Query): string {

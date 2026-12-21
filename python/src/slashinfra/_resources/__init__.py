@@ -6,14 +6,6 @@ from ._agent_sessions import AgentSessions, AsyncAgentSessions
 from ._audit import AsyncAudit, Audit
 from ._commands import AsyncCommands, Commands
 from ._connections import AsyncConnections, Connections
-from ._databases import (
-    AsyncDatabases,
-    AsyncDatabasesBackups,
-    AsyncDatabasesBranches,
-    Databases,
-    DatabasesBackups,
-    DatabasesBranches,
-)
 from ._keys import AsyncKeys, Keys
 from ._mcp_connections import AsyncMcpConnections, McpConnections
 from ._profiles import AsyncProfiles, Profiles
@@ -25,6 +17,7 @@ from ._snapshots import AsyncSnapshots, Snapshots
 from ._ssh_keys import AsyncSshKeys, SshKeys
 from ._svms import AsyncSvms, Svms
 from ._toolsets import AsyncToolsets, Toolsets
+from ._uploads import AsyncUploads, Uploads
 from ._usage import AsyncUsageResource, UsageResource
 
 __all__ = [
@@ -33,9 +26,6 @@ __all__ = [
     "AsyncAudit",
     "AsyncCommands",
     "AsyncConnections",
-    "AsyncDatabases",
-    "AsyncDatabasesBackups",
-    "AsyncDatabasesBranches",
     "AsyncKeys",
     "AsyncMcpConnections",
     "AsyncProfiles",
@@ -50,13 +40,11 @@ __all__ = [
     "AsyncSshKeys",
     "AsyncSvms",
     "AsyncToolsets",
+    "AsyncUploads",
     "AsyncUsageResource",
     "Audit",
     "Commands",
     "Connections",
-    "Databases",
-    "DatabasesBackups",
-    "DatabasesBranches",
     "Keys",
     "McpConnections",
     "Profiles",
@@ -71,5 +59,6 @@ __all__ = [
     "SshKeys",
     "Svms",
     "Toolsets",
+    "Uploads",
     "UsageResource",
 ]

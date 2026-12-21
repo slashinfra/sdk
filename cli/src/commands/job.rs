@@ -18,6 +18,9 @@ pub(crate) struct JobExecution {
     /// A variable of this job only; repeat it. The value is split at its first `=`.
     #[arg(long, value_name = "KEY=value")]
     pub(crate) env: Vec<String>,
+    /// Run as this user; the image's user or the default user otherwise.
+    #[arg(long, value_name = "USER")]
+    pub(crate) user: Option<String>,
     /// The program and its arguments, after --.
     #[arg(last = true)]
     pub(crate) program: Vec<String>,

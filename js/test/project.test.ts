@@ -106,17 +106,6 @@ const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "commands.waitJobs": (view) => view.commands.waitJobs({ jobs: [{ svm: "build-1", job: 1 }] }),
   "commands.writeFiles": (view) =>
     view.commands.writeFiles({ svms: ["build-1"], path: "/home/user/notes.txt", content: "hello" }),
-  "databases.backups.create": (view) =>
-    view.databases.backups.create("app", { cron: "0 3 * * *", keep: 7 }),
-  "databases.backups.list": (view) => view.databases.backups.list("app"),
-  "databases.branches.create": (view) => view.databases.branches.create("app", { name: "dev" }),
-  "databases.branches.delete": (view) => view.databases.branches.delete("app", "dev"),
-  "databases.branches.rotatePassword": (view) =>
-    view.databases.branches.rotatePassword("app", "main"),
-  "databases.create": (view) => view.databases.create({ name: "app", size: 512 }),
-  "databases.delete": (view) => view.databases.delete("app"),
-  "databases.get": (view) => view.databases.get("app"),
-  "databases.list": (view) => view.databases.list(),
   "profiles.create": (view) => view.profiles.create({ name: "dev" }),
   "profiles.delete": (view) => view.profiles.delete("dev"),
   "profiles.get": (view) => view.profiles.get("dev"),
@@ -130,6 +119,7 @@ const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "secrets.list": (view) => view.secrets.list(),
   "secrets.replace": (view) => view.secrets.replace("openai", { value: "sk-new" }),
   "secrets.update": (view) => view.secrets.update("openai", { description: "key" }),
+  "snapshots.create": (view) => view.snapshots.create({ image: "postgres:17", wait: false }),
   "snapshots.delete": (view) => view.snapshots.delete("before-upgrade"),
   "snapshots.get": (view) => view.snapshots.get("before-upgrade"),
   "snapshots.list": (view) => view.snapshots.list(),
@@ -144,6 +134,7 @@ const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
     }
     return ids;
   },
+  "uploads.create": (view) => view.uploads.create({ size_bytes: 5, sha256: "a".repeat(64) }),
   "usage.get": (view) => view.usage.get(),
 };
 
@@ -167,13 +158,10 @@ function handler(request: Request): Response {
   if (request.method === "DELETE") {
     return empty(204);
   }
-  if (path === "/databases" && request.method === "GET") {
-    return json([]);
-  }
   if (path.endsWith("/backups") && request.method === "GET") {
     return json([]);
   }
-  if (path === "/profiles" || path === "/snapshots" || path === "/secrets") {
+  if (path === "/profiles" || path === "/snapshots" || path === "/secrets" || path === "/uploads") {
     return request.method === "GET" ? json([]) : json({}, request.method === "POST" ? 201 : 200);
   }
   return json({});

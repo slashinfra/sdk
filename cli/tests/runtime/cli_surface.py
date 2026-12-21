@@ -80,6 +80,8 @@ Other commands take the name (or the id); host is the address, url opens the bro
 
 Examples:
   si svm create --name web
+  si svm create --name db --image postgres:17
+  si svm create --name web --dockerfile .
   si svm exec web -- uname -a
   NAME=$(si svm create --json | jq -r .name)
   si svm default web            # later commands may omit the SVM""")
@@ -275,7 +277,6 @@ Examples:
             '/profiles': [{'id': 'prf_1', 'name': 'ci'}],
             '/connections': [{'id': 'conn_0123456789', 'account': 'octo-org'}],
             '/secrets': [{'id': 'sec_1', 'name': 'token'}],
-            '/databases': [{'id': 'db_1', 'name': 'main-db'}],
             '/storage/connections': [{'id': 'stc_0123456789'}],
             '/pools': [{'id': 'pool_1', 'name': 'eu-pool'}],
             '/nodes': [{'name': 'node-a'}],
@@ -302,11 +303,8 @@ Examples:
             (['org', 'profile', 'show', ''], ['ci']),
             (['org', 'secret', 'rm', ''], ['token']),
             (['org', 'ssh-key', 'rm', ''], ['laptop']),
-            (['org', 'connection', 'add', ''], ['github']),
+            (['org', 'connection', 'add', ''], ['github', 'registry']),
             (['org', 'connection', 'rm', ''], ['conn_0123456789']),
-            (['org', 'db', 'get', ''], ['main-db']),
-            (['org', 'db', 'create', 'x', '--size', '15'], ['1536', '15360', '15872']),
-            (['org', 'db', 'create', 'x', '--pool', ''], ['eu-pool']),
             (['org', 'storage', 'delete', ''], ['stc_0123456789']),
             (['org', 'pool', 'create', 'p', '--region', 'r', '--storage', ''], ['stc_0123456789']),
             (['org', 'pool', 'delete', ''], ['eu-pool']),

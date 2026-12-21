@@ -26,15 +26,6 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "connections.delete": ("client", ("connections", "delete")),
     "connections.get": ("client", ("connections", "get")),
     "connections.list": ("client", ("connections", "list")),
-    "databases.backups.create": ("client", ("databases", "backups", "create")),
-    "databases.backups.list": ("client", ("databases", "backups", "list")),
-    "databases.branches.create": ("client", ("databases", "branches", "create")),
-    "databases.branches.delete": ("client", ("databases", "branches", "delete")),
-    "databases.branches.rotatePassword": ("client", ("databases", "branches", "rotate_password")),
-    "databases.create": ("client", ("databases", "create")),
-    "databases.delete": ("client", ("databases", "delete")),
-    "databases.get": ("client", ("databases", "get")),
-    "databases.list": ("client", ("databases", "list")),
     "keys.whoami": ("client", ("keys", "whoami")),
     "mcpConnections.delete": ("client", ("mcp_connections", "delete")),
     "mcpConnections.list": ("client", ("mcp_connections", "list")),
@@ -66,6 +57,7 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "self.messages.list": ("client", ("self", "messages", "list")),
     "self.messages.raw": ("client", ("self", "messages", "raw")),
     "self.messages.reply": ("client", ("self", "messages", "reply")),
+    "snapshots.create": ("client", ("snapshots", "create")),
     "snapshots.delete": ("client", ("snapshots", "delete")),
     "snapshots.get": ("client", ("snapshots", "get")),
     "snapshots.list": ("client", ("snapshots", "list")),
@@ -111,6 +103,7 @@ MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
     "svms.update": ("vm", ("update",)),
     "svms.wait": ("vm", ("wait",)),
     "toolsets.list": ("client", ("toolsets", "list")),
+    "uploads.create": ("client", ("uploads", "create")),
     "usage.get": ("client", ("usage", "get")),
 }
 
@@ -173,96 +166,6 @@ def test_every_operation_has_a_typed_method_on_both_clients() -> None:
         sync_root, async_root = roots[root]
         assert callable(_resolve(sync_root, segments)), operation_id
         assert callable(_resolve(async_root, segments)), operation_id
-
-
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_databases_branches_and_backups(mode: str) -> None:
-    requests: list[httpx.Request] = []
-
-    def handler(  # noqa: PLR0911 - one return per canned route
-        request: httpx.Request,
-    ) -> httpx.Response:
-        requests.append(request)
-        path = request.url.path
-        if "/branches/" in path and path.endswith("/password"):
-            return httpx.Response(
-                200,
-                json={
-                    "connection": {
-                        "forward": "postgres://db:5432/app",
-                        "password": "new-secret",
-                        "user": "postgres",
-                        "wss": "wss://db.slashinfra.dev/",
-                    }
-                },
-            )
-        if path.endswith("/branches") and request.method == "POST":
-            return httpx.Response(201, json=_database_payload(name="dev", database="app", created=True))
-        if path.endswith("/backups") and request.method == "POST":
-            return httpx.Response(201, json=_schedule_payload())
-        if path.endswith("/backups"):
-            return httpx.Response(200, json=[_schedule_payload()])
-        if request.method == "POST" and path == "/databases":
-            return httpx.Response(201, json=_database_payload(created=True))
-        if request.method == "DELETE":
-            return httpx.Response(204)
-        if path == "/databases":
-            return httpx.Response(200, json=[_database_payload()])
-        return httpx.Response(200, json=_database_payload())
-
-    def run(si: Any) -> object:
-        if mode == "sync":
-            created = si.databases.create(name="app", size=512)
-            branch = si.databases.branches.create("app", name="dev")
-            backup = si.databases.backups.create("app", cron="0 3 * * *", keep=7)
-            listed = si.databases.list()
-            got = si.databases.get("app")
-            rotated = si.databases.branches.rotate_password("app", "main")
-            backups = si.databases.backups.list("app")
-            si.databases.branches.delete("app", "dev")
-            si.databases.delete("app")
-            return created, branch, backup, listed, got, rotated, backups
-
-        async def go() -> object:
-            created = await si.databases.create(name="app", size=512)
-            branch = await si.databases.branches.create("app", name="dev")
-            backup = await si.databases.backups.create("app", cron="0 3 * * *", keep=7)
-            listed = await si.databases.list()
-            got = await si.databases.get("app")
-            rotated = await si.databases.branches.rotate_password("app", "main")
-            backups = await si.databases.backups.list("app")
-            await si.databases.branches.delete("app", "dev")
-            await si.databases.delete("app")
-            return created, branch, backup, listed, got, rotated, backups
-
-        return go()
-
-    created, branch, backup, listed, got, rotated, backups = Harness(
-        mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging"
-    ).run(run)
-
-    assert created.branches == ["main"]
-    assert branch.name == "dev"
-    assert backup.cron == "0 3 * * *"
-    assert [database.name for database in listed] == ["app"]
-    assert got.name == "app"
-    assert rotated.connection.password == "new-secret"  # noqa: S105 - fake value in a contract test
-    assert [schedule.name for schedule in backups] == ["nightly"]
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("POST", "/databases"),
-        ("POST", "/databases/app/branches"),
-        ("POST", "/databases/app/backups"),
-        ("GET", "/databases"),
-        ("GET", "/databases/app"),
-        ("POST", "/databases/app/branches/main/password"),
-        ("GET", "/databases/app/backups"),
-        ("DELETE", "/databases/app/branches/dev"),
-        ("DELETE", "/databases/app"),
-    ]
-    assert json.loads(requests[0].content) == {"name": "app", "size": 512, "project": "staging"}
-    assert json.loads(requests[1].content) == {"name": "dev"}
-    assert json.loads(requests[2].content) == {"cron": "0 3 * * *", "keep": 7}
-    assert requests[3].url.params["project"] == "staging"
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
@@ -825,32 +728,6 @@ def test_vm_schedules_inbox_messages_sleep_and_port_rotate(mode: str) -> None:  
         "action": {"type": "command", "command": "make backup"},
     }
     assert json.loads(requests[16].content) == {"mode": "timer", "after_s": 1800}
-
-
-def _database_payload(
-    *,
-    name: str = "app",
-    created: bool = False,
-    database: str | None = None,
-) -> dict[str, object]:
-    connection: dict[str, object] = {
-        "forward": "postgres://db:5432/app",
-        "user": "postgres",
-        "wss": "wss://db.slashinfra.dev/",
-    }
-    if created:
-        connection["password"] = "pw-test"  # noqa: S105 - fake value in a contract test
-    payload: dict[str, object] = {
-        "id": "6f1c0f0e8a",
-        "name": name,
-        "project": "proj_6f1c0f0e8a",
-        "branches": ["main"],
-        "connection": connection,
-        "rpo": "last checkpoint (<= 60 s or 512 MiB of writes); dev/preview only",
-    }
-    if database is not None:
-        payload["database"] = database
-    return payload
 
 
 def _connection_payload(*, created: bool) -> dict[str, object]:  # noqa: ARG001 - part of the payload helper's call shape

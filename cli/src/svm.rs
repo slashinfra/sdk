@@ -31,6 +31,14 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
             size,
             sleep,
             ssh_keys,
+            image,
+            dockerfile,
+            context,
+            target,
+            build_arg,
+            engine,
+            archive,
+            registry,
             snapshot,
             fork,
             email,
@@ -74,6 +82,70 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
                     crate::ssh_keys::selection(&connection, ssh_keys)?,
                 );
             }
+            let started = std::time::Instant::now();
+            let snapshot_ref: Option<String> =
+                if image.is_some() || dockerfile.is_some() || archive.is_some() {
+                    let progress = if json_output {
+                        crate::images::Progress::disabled()
+                    } else {
+                        crate::images::Progress::new()
+                    };
+                    let request = crate::images::ImageRequest {
+                        image: image.as_deref(),
+                        dockerfile: dockerfile.as_deref(),
+                        context: context.as_deref(),
+                        target: target.as_deref(),
+                        build_args: build_arg,
+                        engine: engine.as_deref(),
+                        registry: registry.as_deref(),
+                        archive: archive.as_deref(),
+                    };
+                    let mut prepared =
+                        crate::images::prepare_source(&connection, &request, &progress)?;
+                    let mut initial = crate::images::create_source_snapshot(
+                        &connection,
+                        &mut prepared,
+                        None,
+                        &progress,
+                    )?;
+                    crate::images::announce(&progress, prepared.announcement.as_ref(), &initial)?;
+                    let outcome = loop {
+                        let next = format!(
+                            "si svm create{} --snapshot {}",
+                            name.as_ref()
+                                .map_or_else(String::new, |name| format!(" --name {name}")),
+                            crate::images::snapshot_name(&initial)
+                        );
+                        match crate::images::wait_snapshot(
+                            &connection,
+                            initial,
+                            crate::images::SHORTCUT_WAIT,
+                            &progress,
+                            started,
+                            Some(&next),
+                            Some("si svm snapshot ls"),
+                        ) {
+                            Ok(outcome) => break outcome,
+                            Err(error) => {
+                                initial = crate::images::fallback_snapshot(
+                                    &connection,
+                                    &mut prepared,
+                                    None,
+                                    error,
+                                    &progress,
+                                )?;
+                            }
+                        }
+                    };
+                    match outcome {
+                        crate::images::WaitOutcome::Ready(record) => {
+                            Some(crate::images::snapshot_name(&record))
+                        }
+                        crate::images::WaitOutcome::Interrupted => return Ok(130),
+                    }
+                } else {
+                    snapshot.clone()
+                };
             let mut settings = crate::profiles::env_object(env)?;
             if let Some(project) = project {
                 field(&mut body, "project", json!(project));
@@ -98,7 +170,7 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
             if let Some(toolsets) = toolsets {
                 field(&mut body, "toolsets", toolsets_selection(toolsets));
             }
-            if let Some(snapshot) = snapshot {
+            if let Some(snapshot) = &snapshot_ref {
                 field(&mut body, "snapshot", json!(snapshot));
             }
             if let Some(fork) = fork {
@@ -141,7 +213,7 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
             if !settings.is_empty() {
                 field(&mut body, "env", json!(settings));
             }
-            let hint = if snapshot.is_some() || fork.is_some() {
+            let hint = if snapshot_ref.is_some() || fork.is_some() {
                 "run si svm snapshot ls"
             } else {
                 "choose another name, then run si svm ls"

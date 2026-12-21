@@ -670,7 +670,10 @@ impl ApiError {
                 return Some("run `si update`".into());
             }
             if code.ends_with("_not_found")
-                && !matches!(code, "project_not_found" | "svm_not_found")
+                && !matches!(
+                    code,
+                    "project_not_found" | "svm_not_found" | "image_not_found"
+                )
                 && !self.hint.is_empty()
             {
                 return Some(self.hint.clone());

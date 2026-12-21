@@ -68,7 +68,7 @@ class ProjectsMixin:
             resource = urllib.parse.urlsplit(path).path
             if resource == '/svms':
                 return 200, {}, {'svms': [], 'next_cursor': None}
-            if resource in ['/profiles', '/secrets', '/snapshots', '/databases', '/svms/' + ID + '/schedules', '/svms/' + ID + '/ports']:
+            if resource in ['/profiles', '/secrets', '/snapshots', '/svms/' + ID + '/schedules', '/svms/' + ID + '/ports']:
                 return 200, {}, []
             if resource == '/svms/' + ID + '/inbox':
                 return 200, {}, {'enabled': False, 'address': 'box@slashinfra.dev', 'webhook_url': None}
@@ -81,7 +81,7 @@ class ProjectsMixin:
         # Every read of a project-scoped route carries the project as its query.
         for command in [['svm', 'ls'], ['org', 'profile', 'ls'], ['org', 'secret', 'ls'], ['svm', 'snapshot', 'ls'],
                         ['svm', 'schedule', 'ls', ID], ['svm', 'port', 'ls', ID], ['svm', 'inbox', ID],
-                        ['svm', 'sleep', ID], ['org', 'db', 'ls']]:
+                        ['svm', 'sleep', ID]]:
             with self.subTest(command=command):
                 self.run_cli(*command, '--project', 'staging')
                 self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(self.server.requests[-1][1]).query),
@@ -89,8 +89,7 @@ class ProjectsMixin:
         # A create carries the project in its body, where the route reads it.
         for command, input in [(['svm', 'create', '--project', 'staging'], b''),
                                (['org', 'profile', 'create', 'dev', '--project', 'staging'], b''),
-                               (['org', 'secret', 'create', 'token', '--project', 'staging'], b'value'),
-                               (['org', 'db', 'create', 'app', '--project', 'staging'], b'')]:
+                               (['org', 'secret', 'create', 'token', '--project', 'staging'], b'value')]:
             with self.subTest(command=command):
                 self.run_cli(*command, input=input)
                 self.assertEqual(json.loads(self.server.requests[-1][3])['project'], 'staging')

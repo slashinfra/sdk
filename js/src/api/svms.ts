@@ -8,6 +8,7 @@ import {
 } from "../svm/index.js";
 import type { components } from "../generated/api.js";
 import { projectQuery, withSignal } from "./shared.js";
+import { Snapshots, type ArchiveInput } from "./snapshots.js";
 
 type SvmCreated = components["schemas"]["SvmCreated"];
 type SvmPage = components["schemas"]["SvmPage"];
@@ -65,9 +66,31 @@ export class Svms {
     getOrCreate: boolean,
     options?: { signal?: AbortSignal },
   ): Promise<Svm> {
-    const { profile, ttl, ...rest } = settings;
+    const { profile, ttl, image, archive, ...rest } = settings as SvmCreateOptions & {
+      image?: string;
+      archive?: ArchiveInput;
+    };
+    if (image !== undefined && archive !== undefined) {
+      throw new TypeError("svms.create takes image or archive, not both.");
+    }
+    if (
+      (image !== undefined || archive !== undefined) &&
+      ("snapshot" in rest || "fork_of" in rest)
+    ) {
+      throw new TypeError("svms.create takes image or archive, not snapshot or fork_of.");
+    }
     const body: Record<string, unknown> = { ...rest };
     delete body.get_or_create;
+    if (image !== undefined || archive !== undefined) {
+      const snapshot = await new Snapshots(this.#client, this.#project).create({
+        ...(image === undefined ? {} : { image }),
+        ...(archive === undefined ? {} : { archive }),
+        wait: true,
+        timeout: 1800,
+        ...withSignal(options?.signal),
+      });
+      body.snapshot = snapshot.name;
+    }
     if (profile !== undefined && body.profile_id === undefined) {
       body.profile_id = profile;
     }

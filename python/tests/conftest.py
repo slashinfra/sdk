@@ -195,6 +195,7 @@ def svm_payload(**overrides: object) -> dict[str, object]:
         "region": "eu",
         "secret_injections": [],
         "sleep": {"mode": "auto"},
+        "source_image": None,
         "state": "stopped",
         "state_changed_ms": 1767225600000,
         "toolsets": [],

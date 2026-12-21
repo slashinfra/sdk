@@ -23,7 +23,6 @@ mod completion;
 mod config;
 mod connections;
 mod copy;
-mod databases;
 mod docs;
 mod environment;
 mod exec;
@@ -32,6 +31,7 @@ mod forward;
 mod grants;
 mod guest;
 mod help;
+mod images;
 mod inbox;
 mod job;
 mod json;
@@ -429,6 +429,17 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
         }
         return cli_error_report(api.message());
     }
+    if let Some(failure) = error.downcast_ref::<images::SnapshotFailure>() {
+        return Report {
+            error: failure.message.clone(),
+            code: failure.code.clone(),
+            fix: failure.fix.clone(),
+            docs: docs::error_page(&failure.code),
+            next: failure.next.clone(),
+            field: None,
+            usage: failure.detail.clone(),
+        };
+    }
     if error.downcast_ref::<copy::LocalError>().is_some() {
         return Report {
             error: error.to_string(),
@@ -749,7 +760,11 @@ fn run() -> u8 {
         Err(error) => {
             let report = report_of(error.as_ref());
             emit_failure(&report, arguments.json);
-            (auth::exit_code(error.as_ref()), Some(report.code.clone()))
+            let code = match error.downcast_ref::<images::SnapshotFailure>() {
+                Some(failure) => failure.exit_code,
+                None => auth::exit_code(error.as_ref()),
+            };
+            (code, Some(report.code.clone()))
         }
     };
     if updates && let Err(error) = notice::finish(arguments.json) {
@@ -783,7 +798,6 @@ fn org(command: &OrgCommand, json_output: bool, project: Option<&str>) -> Result
         OrgCommand::SshKey { command } => ssh_keys::run(command, json_output),
         OrgCommand::Profile { command } => profiles::run(command, json_output, project),
         OrgCommand::Connection { command } => connections::run(command, json_output),
-        OrgCommand::Db { command } => databases::run(command, json_output, project),
         OrgCommand::Audit {
             action,
             actor,

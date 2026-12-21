@@ -1,4 +1,4 @@
-use crate::{client, resources};
+use crate::client;
 use clap::Subcommand;
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter};
 
@@ -29,11 +29,6 @@ pub(crate) enum OrgCommand {
     Connection {
         #[command(subcommand)]
         command: ConnectionCommand,
-    },
-    /// Create, list, read, delete, branch, back up and set a password of a database.
-    Db {
-        #[command(subcommand)]
-        command: Db,
     },
     /// Read the audit log of the organization, newest first.
     Audit {
@@ -225,79 +220,6 @@ pub(crate) enum Node {
 }
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
-pub(crate) enum Db {
-    /// Create a Postgres database and print its connection, password included, once.
-    Create {
-        /// The name; the machine is `db-<name>`.
-        name: String,
-        /// The base memory of every branch in MiB: 512 to 16384 in steps of 512.
-        #[arg(long, value_name = "MIB", value_parser = resources::database_memory_mib, add = ArgValueCandidates::new(resources::database_memory_candidates))]
-        size: Option<u32>,
-        /// The pool id or name; the organization default pool by default.
-        #[arg(long, hide = true, add = ArgValueCandidates::new(|| client::list_candidates("/pools", "name")))]
-        pool: Option<String>,
-    },
-    /// List the databases of the project.
-    Ls,
-    /// Show one database, its branches and its connection without the password.
-    Get {
-        /// The database name.
-        #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/databases", "name")))]
-        name: String,
-    },
-    /// Delete a database, its branches, backups and passwords.
-    Rm {
-        /// The database name.
-        #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/databases", "name")))]
-        name: String,
-        /// Delete only this branch and its password; main is the database itself
-        #[arg(long, value_name = "BRANCH")]
-        branch: Option<String>,
-        /// Skip the confirmation prompt; needed without a terminal.
-        #[arg(short, long)]
-        yes: bool,
-    },
-    /// Create a branch of a database; print its connection, password included, once.
-    Branch {
-        /// The database name.
-        #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/databases", "name")))]
-        database: String,
-        /// The branch name.
-        name: String,
-        /// The branch to fork; `main` by default.
-        #[arg(long)]
-        from: Option<String>,
-        /// A backup snapshot of this database to start the branch from.
-        #[arg(long, conflicts_with = "from")]
-        snapshot: Option<String>,
-    },
-    /// List the backups of a database, or schedule them with --cron and --keep.
-    Backup {
-        /// The database name.
-        #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/databases", "name")))]
-        database: String,
-        /// A five-field cron for the backup schedule.
-        #[arg(long, requires = "keep")]
-        cron: Option<String>,
-        /// How many backups the schedule keeps, 1 to 100.
-        #[arg(
-            long,
-            requires = "cron",
-            value_parser = clap::value_parser!(u32).range(1..=100)
-        )]
-        keep: Option<u32>,
-    },
-    /// Set a new password of a branch and print it once.
-    Password {
-        /// The database name.
-        #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/databases", "name")))]
-        database: String,
-        /// The branch name; `main` by default.
-        branch: Option<String>,
-    },
-}
-#[derive(Subcommand)]
-#[command(disable_help_subcommand = true)]
 pub(crate) enum Secret {
     /// Create a secret; the value comes from standard input only.
     Create {
@@ -416,12 +338,29 @@ pub(crate) enum Profile {
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
 pub(crate) enum ConnectionCommand {
-    /// Connect an account of a provider to the organization.
-    #[command(after_help = "Examples:\n  si org connection add github")]
+    /// Connect an account of a provider to the organization, or add a registry connection.
+    #[command(
+        after_help = "Examples:\n  si org connection add github\n  si org connection add registry --host ghcr.io --username octo --token-stdin\n  si org connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si org connection add registry --host europe-docker.pkg.dev --key-file sa.json"
+    )]
     Add {
-        /// The provider to connect: github.
-        #[arg(add = ArgValueCandidates::new(|| client::fixed_candidates(&["github"])))]
+        /// The provider to connect: github, or registry.
+        #[arg(add = ArgValueCandidates::new(|| client::fixed_candidates(&["github", "registry"])))]
         provider: String,
+        /// The registry host.
+        #[arg(long, value_name = "HOST")]
+        host: Option<String>,
+        /// The registry username for basic auth.
+        #[arg(long, value_name = "USERNAME")]
+        username: Option<String>,
+        /// Read the registry token from standard input.
+        #[arg(long = "token-stdin")]
+        token_stdin: bool,
+        /// The AWS role ARN for ECR.
+        #[arg(long = "role-arn", value_name = "ARN")]
+        role_arn: Option<String>,
+        /// The service-account JSON key file for GCP; - reads standard input.
+        #[arg(long = "key-file", value_name = "FILE")]
+        key_file: Option<String>,
     },
     /// List the connections of the organization.
     Ls,

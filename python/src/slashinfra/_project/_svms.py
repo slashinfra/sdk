@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Unpack
 from slashinfra._svm import AsyncSvm, Svm
 
 if TYPE_CHECKING:
+    from slashinfra._resources._snapshots import Archive
     from slashinfra._resources._svms import AsyncSvms, Svms
 
     from ._types import SvmCreateFields
@@ -30,6 +31,8 @@ class ProjectSvms:
         *,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[SvmCreateFields],
     ) -> Svm:
         """Create an SVM in the view's project.
@@ -37,6 +40,8 @@ class ProjectSvms:
         Args:
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image; creates the snapshot first.
+            archive: Create from this archive; creates the snapshot first.
             **fields: The create fields, such as `name` or `memory_mib`.
 
         Returns:
@@ -46,7 +51,7 @@ class ProjectSvms:
             >>> acme.svms.create(name="user-ada").state
             'stopped'
         """
-        return self._inner.create(ttl=ttl, profile=profile, **fields)
+        return self._inner.create(ttl=ttl, profile=profile, image=image, archive=archive, **fields)
 
     def get_or_create(
         self,
@@ -54,6 +59,8 @@ class ProjectSvms:
         name: str,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[SvmCreateFields],  # ty: ignore[invalid-type-form]
     ) -> Svm:
         """Get the SVM with that name in the view's project, or create it.
@@ -62,6 +69,8 @@ class ProjectSvms:
             name: The unique name of the SVM in its project.
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image when no SVM has the name.
+            archive: Create from this archive when no SVM has the name.
             **fields: The other create fields, such as `memory_mib`.
 
         Returns:
@@ -71,7 +80,14 @@ class ProjectSvms:
             >>> acme.svms.get_or_create(name="user-ada", profile="worker").id
             '6f1c0f0e8a'
         """
-        return self._inner.get_or_create(name=name, ttl=ttl, profile=profile, **fields)  # ty: ignore[parameter-already-assigned]
+        return self._inner.get_or_create(
+            name=name,
+            ttl=ttl,
+            profile=profile,
+            image=image,
+            archive=archive,
+            **fields,  # ty: ignore[parameter-already-assigned]
+        )
 
     def get(self, ref: str) -> Svm:
         """Return one SVM of the view's project by id, name or host.
@@ -138,6 +154,8 @@ class AsyncProjectSvms:
         *,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[SvmCreateFields],
     ) -> AsyncSvm:
         """Create an SVM in the view's project.
@@ -145,6 +163,8 @@ class AsyncProjectSvms:
         Args:
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image; creates the snapshot first.
+            archive: Create from this archive; creates the snapshot first.
             **fields: The create fields, such as `name` or `memory_mib`.
 
         Returns:
@@ -154,7 +174,7 @@ class AsyncProjectSvms:
             >>> (await acme.svms.create(name="user-ada")).state
             'stopped'
         """
-        return await self._inner.create(ttl=ttl, profile=profile, **fields)
+        return await self._inner.create(ttl=ttl, profile=profile, image=image, archive=archive, **fields)
 
     async def get_or_create(
         self,
@@ -162,6 +182,8 @@ class AsyncProjectSvms:
         name: str,
         ttl: float | None = None,
         profile: str | None = None,
+        image: str | None = None,
+        archive: Archive | None = None,
         **fields: Unpack[SvmCreateFields],  # ty: ignore[invalid-type-form]
     ) -> AsyncSvm:
         """Get the SVM with that name in the view's project, or create it.
@@ -170,6 +192,8 @@ class AsyncProjectSvms:
             name: The unique name of the SVM in its project.
             ttl: The life of the SVM in seconds; rounded up to whole seconds.
             profile: The workload profile to copy, by id or by name; the API's `profile_id`.
+            image: Create from this registry image when no SVM has the name.
+            archive: Create from this archive when no SVM has the name.
             **fields: The other create fields, such as `memory_mib`.
 
         Returns:
@@ -179,7 +203,14 @@ class AsyncProjectSvms:
             >>> (await acme.svms.get_or_create(name="user-ada")).id
             '6f1c0f0e8a'
         """
-        return await self._inner.get_or_create(name=name, ttl=ttl, profile=profile, **fields)  # ty: ignore[parameter-already-assigned]
+        return await self._inner.get_or_create(
+            name=name,
+            ttl=ttl,
+            profile=profile,
+            image=image,
+            archive=archive,
+            **fields,  # ty: ignore[parameter-already-assigned]
+        )
 
     async def get(self, ref: str) -> AsyncSvm:
         """Return one SVM of the view's project by id, name or host.

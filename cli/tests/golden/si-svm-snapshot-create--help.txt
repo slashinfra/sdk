@@ -1,0 +1,31 @@
+$ si svm snapshot create --help
+exit 0
+--- stdout
+Take a snapshot of an SVM's disk
+
+Usage: si svm snapshot create [OPTIONS] [SVM]
+
+Arguments:
+  [SVM]  The SVM to use; defaults to the one set with si svm default
+
+Options:
+      --json                   Print the result as JSON [env: SI_JSON=]
+      --name <NAME>            The snapshot name; by default the SVM name or id and a timestamp
+      --image <REF>            Create the snapshot from an image, such as postgres:17: the local image of that name when this computer has one, else the registry's
+      --project <PROJECT>      The project of the command: an id or a name; `SI_PROJECT` when the flag is absent [env: SI_PROJECT=]
+      --dockerfile <PATH>      Build a Dockerfile with the container engine of this computer and create the snapshot from it: a directory with a Dockerfile, or the file
+      --context <DIR>          The build context of --dockerfile; the directory of the Dockerfile by default
+      --target <STAGE>         The stage of --dockerfile to build
+      --build-arg <KEY=VALUE>  A build argument of --dockerfile; repeat it
+      --engine <ENGINE>        The local container engine: docker, podman, nerdctl, container or buildah; by default the first one that runs [possible values: docker, podman, nerdctl, container, buildah]
+      --archive <TAR>          Create the snapshot from a docker save or OCI layout tar; - reads standard input
+      --registry <CONNECTION>  The registry connection of --image: an id or host; by default the one for the image's host
+      --wait                   Wait until the snapshot is ready or has failed
+      --timeout <TIMEOUT>      Give up waiting after this many seconds; 300 by default
+  -h, --help                   Print help
+
+Output: the snapshot name. With --json: a Snapshot record
+  created_ms, error, error_detail, expires_ms, id, image, kind, logical_bytes, name, phase,
+  progress, project, source, state, stored_bytes, used_by
+  schema: si schema snapshot
+--- stderr

@@ -251,4 +251,8 @@ def _snapshot_payload() -> dict[str, object]:
         "used_by": [],
         "logical_bytes": 0,
         "stored_bytes": 0,
+        "error_detail": None,
+        "phase": None,
+        "progress": None,
+        "image": None,
     }

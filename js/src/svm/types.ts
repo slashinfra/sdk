@@ -51,6 +51,8 @@ export interface ExecOptions {
   stdin?: ExecStdin;
   /** The timeout in seconds, from 1 to 30, rounded up to whole seconds; longer work belongs in a job. */
   timeout?: number;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the request and the stream. */
   signal?: AbortSignal;
 }
@@ -211,6 +213,12 @@ export interface JobWaitResult {
 export interface JobStartOptions {
   /** A key that returns the existing job instead of starting a second one. */
   key?: string;
+  /** The absolute working directory; `/home/user` when omitted. */
+  cwd?: string;
+  /** Environment variables for the job only. */
+  env?: Record<string, string>;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the start request. */
   signal?: AbortSignal;
 }
@@ -237,6 +245,12 @@ export interface JobWaitOptions {
 export interface JobRunOptions {
   /** The longest time to wait in seconds; without it the run waits until the job ends. */
   timeout?: number;
+  /** The absolute working directory; `/home/user` when omitted. */
+  cwd?: string;
+  /** Environment variables for the job only. */
+  env?: Record<string, string>;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the run's requests. */
   signal?: AbortSignal;
 }

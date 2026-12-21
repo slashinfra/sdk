@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import builtins
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 import httpx
@@ -30,12 +30,23 @@ class SvmJobs:
     def __init__(self, svm: _SvmBase) -> None:
         self._svm = svm
 
-    def start(self, command: str | Sequence[str], *, key: str | None = None) -> Job:
+    def start(
+        self,
+        command: str | Sequence[str],
+        *,
+        key: str | None = None,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        user: str | None = None,
+    ) -> Job:
         """Start a background job.
 
         Args:
             command: A shell script sent on standard input, or an argv list.
             key: A key that returns the existing job instead of starting it again.
+            cwd: The absolute working directory; the home directory when omitted.
+            env: Variables of the job only.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Returns:
             A handle for the new job.
@@ -46,7 +57,7 @@ class SvmJobs:
             True
         """
         args, content = _start_args(command, key)
-        response = self._svm._send(_job_spec(self._svm, args, content=content))
+        response = self._svm._send(_job_spec(self._svm, args, content=content, cwd=cwd, env=env, user=user))
         return Job(self, _parse_started_id(response))
 
     def list(self) -> builtins.list[_core.JobInfo]:
@@ -81,12 +92,23 @@ class SvmJobs:
         _require_job(self._svm._send(_job_spec(self._svm, ["ls", str(number)])), number)
         return Job(self, number)
 
-    def run(self, command: str | Sequence[str], *, timeout: float | None = None) -> JobRunResult:
+    def run(
+        self,
+        command: str | Sequence[str],
+        *,
+        timeout: float | None = None,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        user: str | None = None,
+    ) -> JobRunResult:
         """Start a job, wait for it and return its exit code and logs.
 
         Args:
             command: A shell script sent on standard input, or an argv list.
             timeout: The longest total wait in seconds; wait until the job ends when omitted.
+            cwd: The absolute working directory; the home directory when omitted.
+            env: Variables of the job only.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Returns:
             The exit code (None at the deadline) and the job's output so far.
@@ -96,7 +118,7 @@ class SvmJobs:
             >>> result.exit_code
             0
         """
-        job = self.start(command)
+        job = self.start(command, cwd=cwd, env=env, user=user)
         waited = job.wait(timeout=timeout)
         return JobRunResult(waited.exit_code, job.logs())
 
@@ -113,12 +135,23 @@ class AsyncSvmJobs:
     def __init__(self, svm: _AsyncSvmBase) -> None:
         self._svm = svm
 
-    async def start(self, command: str | Sequence[str], *, key: str | None = None) -> AsyncJob:
+    async def start(
+        self,
+        command: str | Sequence[str],
+        *,
+        key: str | None = None,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        user: str | None = None,
+    ) -> AsyncJob:
         """Start a background job.
 
         Args:
             command: A shell script sent on standard input, or an argv list.
             key: A key that returns the existing job instead of starting it again.
+            cwd: The absolute working directory; the home directory when omitted.
+            env: Variables of the job only.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Returns:
             A handle for the new job.
@@ -129,7 +162,7 @@ class AsyncSvmJobs:
             True
         """
         args, content = _start_args(command, key)
-        response = await self._svm._send(_job_spec(self._svm, args, content=content))
+        response = await self._svm._send(_job_spec(self._svm, args, content=content, cwd=cwd, env=env, user=user))
         return AsyncJob(self, _parse_started_id(response))
 
     async def list(self) -> builtins.list[_core.JobInfo]:
@@ -164,12 +197,23 @@ class AsyncSvmJobs:
         _require_job(await self._svm._send(_job_spec(self._svm, ["ls", str(number)])), number)
         return AsyncJob(self, number)
 
-    async def run(self, command: str | Sequence[str], *, timeout: float | None = None) -> JobRunResult:
+    async def run(
+        self,
+        command: str | Sequence[str],
+        *,
+        timeout: float | None = None,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        user: str | None = None,
+    ) -> JobRunResult:
         """Start a job, wait for it and return its exit code and logs.
 
         Args:
             command: A shell script sent on standard input, or an argv list.
             timeout: The longest total wait in seconds; wait until the job ends when omitted.
+            cwd: The absolute working directory; the home directory when omitted.
+            env: Variables of the job only.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Returns:
             The exit code (None at the deadline) and the job's output so far.
@@ -179,7 +223,7 @@ class AsyncSvmJobs:
             >>> result.exit_code
             0
         """
-        job = await self.start(command)
+        job = await self.start(command, cwd=cwd, env=env, user=user)
         waited = await job.wait(timeout=timeout)
         return JobRunResult(waited.exit_code, await job.logs())
 
@@ -324,16 +368,25 @@ def _start_args(command: str | Sequence[str], key: str | None) -> tuple[builtins
     return args, None
 
 
-def _job_spec(
+def _job_spec(  # noqa: PLR0913 - one argument per request option
     svm: _SvmBase | _AsyncSvmBase,
     args: Sequence[str],
     *,
     content: bytes | None = None,
     timeout: float | None = None,
+    cwd: str | None = None,
+    env: Mapping[str, str] | None = None,
+    user: str | None = None,
 ) -> _core.RequestSpec:
     query = [("arg", arg) for arg in args]
+    if cwd is not None:
+        query.append(("cwd", cwd))
+    if user is not None:
+        query.append(("user", user))
     if timeout is not None:
         query.append(("timeout", str(_core.whole_seconds(timeout))))
+    if env is not None:
+        query.extend(("env", f"{key}={value}") for key, value in env.items())
     return svm._spec("POST", "/usr/bin/job", query=query, content=content)
 
 

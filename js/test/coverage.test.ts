@@ -21,15 +21,6 @@ const MAPPING: Record<string, [string, string[]]> = {
   "connections.delete": ["client", ["connections", "delete"]],
   "connections.get": ["client", ["connections", "get"]],
   "connections.list": ["client", ["connections", "list"]],
-  "databases.backups.create": ["client", ["databases", "backups", "create"]],
-  "databases.backups.list": ["client", ["databases", "backups", "list"]],
-  "databases.branches.create": ["client", ["databases", "branches", "create"]],
-  "databases.branches.delete": ["client", ["databases", "branches", "delete"]],
-  "databases.branches.rotatePassword": ["client", ["databases", "branches", "rotatePassword"]],
-  "databases.create": ["client", ["databases", "create"]],
-  "databases.delete": ["client", ["databases", "delete"]],
-  "databases.get": ["client", ["databases", "get"]],
-  "databases.list": ["client", ["databases", "list"]],
   "keys.whoami": ["client", ["keys", "whoami"]],
   "mcpConnections.delete": ["client", ["mcpConnections", "delete"]],
   "mcpConnections.list": ["client", ["mcpConnections", "list"]],
@@ -61,6 +52,7 @@ const MAPPING: Record<string, [string, string[]]> = {
   "self.messages.list": ["client", ["self", "messages", "list"]],
   "self.messages.raw": ["client", ["self", "messages", "raw"]],
   "self.messages.reply": ["client", ["self", "messages", "reply"]],
+  "snapshots.create": ["client", ["snapshots", "create"]],
   "snapshots.delete": ["client", ["snapshots", "delete"]],
   "snapshots.get": ["client", ["snapshots", "get"]],
   "snapshots.list": ["client", ["snapshots", "list"]],
@@ -106,6 +98,7 @@ const MAPPING: Record<string, [string, string[]]> = {
   "svms.update": ["vm", ["update"]],
   "svms.wait": ["vm", ["wait"]],
   "toolsets.list": ["client", ["toolsets", "list"]],
+  "uploads.create": ["client", ["uploads", "create"]],
   "usage.get": ["client", ["usage", "get"]],
 };
 
@@ -185,63 +178,6 @@ function client(handler: (request: Request) => Response) {
   return { si, requests: recorder.requests };
 }
 
-describe("databases", () => {
-  it("calls database, branch and backup operations", async () => {
-    const { si, requests } = client((request) => {
-      const path = new URL(request.url).pathname;
-      if (path.endsWith("/password")) {
-        return json({ connection: { user: "postgres" } });
-      }
-      if (path.endsWith("/branches") && request.method === "POST") {
-        return json({ name: "dev" }, 201);
-      }
-      if (path.endsWith("/backups") && request.method === "POST") {
-        return json({ name: "app-backup", cron: "0 3 * * *" }, 201);
-      }
-      if (path.endsWith("/backups")) {
-        return json([{ name: "app-backup" }]);
-      }
-      if (request.method === "DELETE") {
-        return empty(204);
-      }
-      if (path === "/databases" && request.method === "POST") {
-        return json({ name: "app", branches: ["main"] }, 201);
-      }
-      return json({ name: "app", branches: ["main"] });
-    });
-
-    const created = await si.databases.create({ name: "app", size: 512 });
-    const branch = await si.databases.branches.create("app", { name: "dev" });
-    const backup = await si.databases.backups.create("app", { cron: "0 3 * * *", keep: 7 });
-    await si.databases.list();
-    await si.databases.get("app");
-    const rotated = await si.databases.branches.rotatePassword("app", "main");
-    await si.databases.backups.list("app");
-    await si.databases.branches.delete("app", "dev");
-    await si.databases.delete("app");
-
-    expect(created.name).toBe("app");
-    expect(branch.name).toBe("dev");
-    expect(backup.cron).toBe("0 3 * * *");
-    expect(rotated.connection.user).toBe("postgres");
-    expect(requests.map(shape)).toEqual([
-      "POST /databases",
-      "POST /databases/app/branches",
-      "POST /databases/app/backups",
-      "GET /databases",
-      "GET /databases/app",
-      "POST /databases/app/branches/main/password",
-      "GET /databases/app/backups",
-      "DELETE /databases/app/branches/dev",
-      "DELETE /databases/app",
-    ]);
-    expect(await requests[0]?.json()).toEqual({ name: "app", size: 512, project: "staging" });
-    expect(await requests[1]?.json()).toEqual({ name: "dev" });
-    expect(await requests[2]?.json()).toEqual({ cron: "0 3 * * *", keep: 7 });
-    expect(new URL(requests[3]?.url ?? "").searchParams.get("project")).toBe("staging");
-  });
-});
-
 describe("connections, sessions, audit, toolsets and keys", () => {
   it("calls each new client operation", async () => {
     const { si, requests } = client((request) => {
@@ -283,7 +219,7 @@ describe("connections, sessions, audit, toolsets and keys", () => {
     const toolsets = await si.toolsets.list();
     const whoami = await si.keys.whoami();
 
-    expect(pending.authorize_url).toBe("https://github.com/login");
+    expect("authorize_url" in pending && pending.authorize_url).toBe("https://github.com/login");
     expect(connections[0]?.provider).toBe("github");
     expect(toolsets.items[0]?.name).toBe("node");
     expect(whoami).toMatchObject({ org_name: "Acme Inc." });

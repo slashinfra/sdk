@@ -1,8 +1,9 @@
 use crate::auth::JsonBody;
 use crate::{
-    Failure, Result, auth,
+    Result, auth,
     client::{Connection, encode},
     commands::{Snapshot, confirm_delete, delete_json, reference_name},
+    images::{self, Progress, WaitOutcome},
     json::{table, text, timestamp, write_json},
 };
 use reqwest::Method;
@@ -16,30 +17,114 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
         Snapshot::Create {
             svm,
             name,
+            image,
+            dockerfile,
+            context,
+            target,
+            build_arg,
+            engine,
+            archive,
+            registry,
             wait,
             timeout,
         } => {
-            let reference = connection.reference(svm.as_deref())?;
-            let body = match name {
-                Some(name) => json!({ "name": name }),
-                None => json!({}),
-            };
-            let snapshot: Value = connection
-                .checked_json(
-                    Method::POST,
-                    &connection.scoped(&format!("/svms/{}/snapshots", encode(&reference))),
-                    &body,
-                )?
-                .body_json()?;
-            let snapshot = if *wait {
-                wait_ready(&connection, snapshot, timeout.unwrap_or(300))?
+            let started = Instant::now();
+            let progress = if *wait && !json_output {
+                Progress::new()
             } else {
-                snapshot
+                Progress::disabled()
+            };
+            let snapshot = if image.is_some() || dockerfile.is_some() || archive.is_some() {
+                let request = images::ImageRequest {
+                    image: image.as_deref(),
+                    dockerfile: dockerfile.as_deref(),
+                    context: context.as_deref(),
+                    target: target.as_deref(),
+                    build_args: build_arg,
+                    engine: engine.as_deref(),
+                    registry: registry.as_deref(),
+                    archive: archive.as_deref(),
+                };
+                let mut prepared = images::prepare_source(&connection, &request, &progress)?;
+                let mut initial = images::create_source_snapshot(
+                    &connection,
+                    &mut prepared,
+                    name.as_deref(),
+                    &progress,
+                )?;
+                if *wait {
+                    images::announce(&progress, prepared.announcement.as_ref(), &initial)?;
+                    let outcome = loop {
+                        let next = format!(
+                            "si svm create --snapshot {}",
+                            images::snapshot_name(&initial)
+                        );
+                        match images::wait_snapshot(
+                            &connection,
+                            initial,
+                            Duration::from_secs(timeout.unwrap_or(300)),
+                            &progress,
+                            started,
+                            Some(&next),
+                            Some("si svm snapshot ls"),
+                        ) {
+                            Ok(outcome) => break outcome,
+                            Err(error) => {
+                                initial = images::fallback_snapshot(
+                                    &connection,
+                                    &mut prepared,
+                                    name.as_deref(),
+                                    error,
+                                    &progress,
+                                )?;
+                            }
+                        }
+                    };
+                    match outcome {
+                        WaitOutcome::Ready(record) => record,
+                        WaitOutcome::Interrupted => return Ok(130),
+                    }
+                } else {
+                    initial
+                }
+            } else {
+                let reference = connection.reference(svm.as_deref())?;
+                let body = match name {
+                    Some(name) => json!({ "name": name }),
+                    None => json!({}),
+                };
+                let created: Value = connection
+                    .checked_json(
+                        Method::POST,
+                        &connection.scoped(&format!("/svms/{}/snapshots", encode(&reference))),
+                        &body,
+                    )?
+                    .body_json()?;
+                if *wait {
+                    let next = format!(
+                        "si svm create --snapshot {}",
+                        images::snapshot_name(&created)
+                    );
+                    match images::wait_snapshot(
+                        &connection,
+                        created,
+                        Duration::from_secs(timeout.unwrap_or(300)),
+                        &progress,
+                        started,
+                        Some(&next),
+                        Some("si svm snapshot create <svm> --wait"),
+                    )? {
+                        WaitOutcome::Ready(record) => record,
+                        WaitOutcome::Interrupted => return Ok(130),
+                    }
+                } else {
+                    created
+                }
             };
             if json_output {
                 write_json(&snapshot)?;
             } else {
-                println!("{}", text(&snapshot, "id"));
+                println!("{}", images::snapshot_name(&snapshot));
             }
         }
         Snapshot::Ls => {
@@ -57,7 +142,8 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                 } else {
                     table(
                         &[
-                            "id", "name", "state", "stored", "created", "source", "used by",
+                            "id", "name", "state", "stored", "created", "source", "image",
+                            "used by",
                         ],
                         rows.iter()
                             .map(|row| {
@@ -68,6 +154,7 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                                     stored_size(row),
                                     timestamp(row["created_ms"].as_i64().unwrap_or(0)),
                                     text(row, "source"),
+                                    image_column(row),
                                     joined(row, "used_by"),
                                 ]
                             })
@@ -117,53 +204,14 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
     Ok(0)
 }
 
-fn wait_ready(connection: &Connection, snapshot: Value, timeout: u64) -> Result<Value> {
-    let id = snapshot
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or("the API did not return a snapshot id; run si svm snapshot ls")?
-        .to_owned();
-    let started = Instant::now();
-    let mut record = snapshot;
-    loop {
-        if started.elapsed().as_secs() >= timeout {
-            return Err(Box::new(Failure {
-                message: format!(
-                    "Snapshot {} is not ready after {timeout} s.",
-                    snapshot_name(&record, &id)
-                ),
-                code: 75,
-                error_code: Some("wait_timeout".into()),
-                fix: "Wait longer or check its state.".into(),
-                next: Some("si svm snapshot ls".into()),
-            }));
-        }
-        std::thread::sleep(Duration::from_secs(2));
-        record = connection
-            .checked(Method::GET, &connection.scoped(&path(&id)), vec![])?
-            .body_json()?;
-        match record.get("state").and_then(Value::as_str) {
-            Some("ready") => return Ok(record),
-            Some("failed") => {
-                return Err(Box::new(Failure {
-                    message: format!("Snapshot {} failed.", snapshot_name(&record, &id)),
-                    code: 1,
-                    error_code: Some("snapshot_failed".into()),
-                    fix: "Create the snapshot again; if it fails again, run si feedback.".into(),
-                    next: Some("si svm snapshot create <svm> --wait".into()),
-                }));
-            }
-            _ => {}
-        }
+fn image_column(row: &Value) -> String {
+    match row.get("image") {
+        Some(Value::Null) | None => String::new(),
+        Some(image) => match image.get("ref").and_then(Value::as_str) {
+            Some(reference) => reference.to_owned(),
+            None => "archive".to_owned(),
+        },
     }
-}
-
-fn snapshot_name<'a>(record: &'a Value, id: &'a str) -> &'a str {
-    record
-        .get("name")
-        .and_then(Value::as_str)
-        .filter(|name| !name.is_empty())
-        .unwrap_or(id)
 }
 
 fn path(snapshot: &str) -> String {

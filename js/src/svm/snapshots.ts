@@ -58,6 +58,15 @@ export class SvmSnapshots {
 export type Snapshot = components["schemas"]["Snapshot"];
 
 /**
+ * The snapshot returned by `snapshots.create`, with whether it reused an existing snapshot.
+ *
+ * @example
+ * const snapshot = await si.snapshots.create({ image: "postgres:17" });
+ * console.log(snapshot.reused);
+ */
+export type SnapshotCreated = components["schemas"]["SnapshotCreated"];
+
+/**
  * The API model of the settings of `vm.snapshots.create`.
  *
  * @example

@@ -562,6 +562,13 @@
             "maximum": 30,
             "minimum": 1,
             "type": "integer"
+          },
+          "user": {
+            "description": "The user to run as: a name or uid in the SVM, 1 to 64 characters; the image user on an image root or the SVM user when omitted.",
+            "examples": [
+              "postgres"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -884,6 +891,13 @@
             "maxItems": 100,
             "minItems": 1,
             "type": "array"
+          },
+          "user": {
+            "description": "The user to run as: a name or uid in the SVM, 1 to 64 characters; the image user on an image root or the SVM user when omitted.",
+            "examples": [
+              "postgres"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -1392,20 +1406,129 @@
         "type": "object"
       },
       "ConnectionCreate": {
-        "description": "The provider to connect.",
-        "properties": {
-          "provider": {
-            "description": "The provider id of the registry, such as `github`; a provider whose kind is not enabled answers 400 `provider_unavailable`.",
-            "examples": [
-              "github"
+        "anyOf": [
+          {
+            "properties": {
+              "auth": {
+                "const": "basic",
+                "type": "string"
+              },
+              "host": {
+                "description": "The registry host.",
+                "examples": [
+                  "ghcr.io"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "registry",
+                "type": "string"
+              },
+              "token": {
+                "description": "The registry token.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "username": {
+                "description": "The registry username.",
+                "examples": [
+                  "octo"
+                ],
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "host",
+              "auth",
+              "username",
+              "token"
             ],
-            "type": "string"
+            "type": "object"
+          },
+          {
+            "properties": {
+              "auth": {
+                "const": "ecr",
+                "type": "string"
+              },
+              "host": {
+                "description": "The ECR registry host.",
+                "examples": [
+                  "123456789012.dkr.ecr.eu-west-1.amazonaws.com"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "registry",
+                "type": "string"
+              },
+              "role_arn": {
+                "description": "The AWS role that the platform assumes with the organization id as ExternalId.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "host",
+              "auth",
+              "role_arn"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "auth": {
+                "const": "gcp",
+                "type": "string"
+              },
+              "host": {
+                "description": "The GCP registry host.",
+                "examples": [
+                  "europe-docker.pkg.dev"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "key": {
+                "description": "The service-account JSON key.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "registry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "host",
+              "auth",
+              "key"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "provider": {
+                "description": "The provider id of the registry, such as `github`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.",
+                "examples": [
+                  "github"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "provider"
         ],
-        "type": "object"
+        "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
       },
       "ConnectionDetail": {
         "description": "One connection with the rules that attach it to an SVM: the preset expansion of its provider.",
@@ -1546,369 +1669,6 @@
         ],
         "type": "object"
       },
-      "Database": {
-        "description": "One Postgres database of the project and its branches.",
-        "properties": {
-          "branches": {
-            "description": "The branches of the database, `main` first; each is a machine of its own.",
-            "examples": [
-              [
-                "main",
-                "dev"
-              ]
-            ],
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "connection": {
-            "$ref": "#/components/schemas/DatabaseConnection",
-            "description": "How a client reaches the database; its password is never part of it after the create answer."
-          },
-          "id": {
-            "description": "The machine id of the main branch: ten symbols of the SVM id alphabet.",
-            "examples": [
-              "6f1c0f0e8a"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "description": "The name of the database, unique in its project.",
-            "examples": [
-              "app"
-            ],
-            "type": "string"
-          },
-          "project": {
-            "description": "The id of the project of the database.",
-            "examples": [
-              "proj_6f1c0f0e8a"
-            ],
-            "type": "string"
-          },
-          "rpo": {
-            "description": "The recovery point objective: the last checkpoint of the disk, at most 60 s or 512 MiB of writes behind; dev and preview only.",
-            "examples": [
-              "last checkpoint (≤ 60 s or 512 MiB of writes); dev/preview only"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "project",
-          "branches",
-          "connection",
-          "rpo"
-        ],
-        "type": "object"
-      },
-      "DatabaseBackupCreate": {
-        "description": "The schedule of the automatic backups of the main branch.",
-        "properties": {
-          "cron": {
-            "description": "A five-field cron whose next two fires are at least the plan minimum apart.",
-            "examples": [
-              "0 3 * * *"
-            ],
-            "type": "string"
-          },
-          "keep": {
-            "description": "How many `backup` snapshots of the schedule to keep, from 1 to 100.",
-            "examples": [
-              7
-            ],
-            "type": "integer"
-          }
-        },
-        "required": [
-          "cron",
-          "keep"
-        ],
-        "type": "object"
-      },
-      "DatabaseBranch": {
-        "description": "A new branch of a database, with its own connection and the copied password that is answered once.",
-        "properties": {
-          "branches": {
-            "description": "Every branch of the database, `main` first.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "connection": {
-            "$ref": "#/components/schemas/DatabaseCreatedConnection",
-            "description": "The connection of a new database or branch, with the password that it answers once."
-          },
-          "database": {
-            "description": "The name of the database that the branch belongs to.",
-            "examples": [
-              "app"
-            ],
-            "type": "string"
-          },
-          "id": {
-            "description": "The machine id of the new branch.",
-            "examples": [
-              "6f1c0f0e8b"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "description": "The name of the branch.",
-            "examples": [
-              "dev"
-            ],
-            "type": "string"
-          },
-          "project": {
-            "description": "The id of the project of the database.",
-            "examples": [
-              "proj_6f1c0f0e8a"
-            ],
-            "type": "string"
-          },
-          "rpo": {
-            "description": "The recovery point objective of a database; dev and preview only.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "database",
-          "project",
-          "branches",
-          "connection",
-          "rpo"
-        ],
-        "type": "object"
-      },
-      "DatabaseBranchCreate": {
-        "description": "The name of the branch and where its disk comes from.",
-        "properties": {
-          "from": {
-            "description": "The branch to fork, by its name; `main` when absent, and an unknown branch answers 404.",
-            "examples": [
-              "main"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "description": "The name of the branch: the machine name `db-<database>-<name>` must fit the SVM name rules, and `main` is the database itself.",
-            "examples": [
-              "dev"
-            ],
-            "type": "string"
-          },
-          "snapshot": {
-            "description": "A `backup` snapshot of this database to start the branch from, by id or name; it wins over `from`, and a snapshot of another database answers 404.",
-            "examples": [
-              "nightly-20261122T100500Z"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "DatabaseConnection": {
-        "description": "How a client reaches the database; its password is never part of it after the create answer.",
-        "properties": {
-          "forward": {
-            "description": "The `si svm port forward` command that opens a local TCP port to the database, for a client that speaks Postgres directly.",
-            "examples": [
-              "si svm port forward 6f1c0f0e8a 5432"
-            ],
-            "type": "string"
-          },
-          "user": {
-            "description": "The Postgres role of the database, in every branch.",
-            "examples": [
-              "user"
-            ],
-            "type": "string"
-          },
-          "wss": {
-            "description": "The WebSocket endpoint of the database through its node: `wss://<WSPROXY_PORT>-<id>.<machine domain>/v1?address=127.0.0.1:5432`, public because Postgres SCRAM authenticates.",
-            "examples": [
-              "wss://6543-6f1c0f0e8a.slashinfra.dev/v1?address=127.0.0.1:5432"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "wss",
-          "forward",
-          "user"
-        ],
-        "type": "object"
-      },
-      "DatabaseCreate": {
-        "description": "The name and optional size of the new database.",
-        "properties": {
-          "name": {
-            "description": "The name of the database, unique in its project: `db-<name>` must fit the SVM name rules (`^[a-z][a-z0-9-]{0,31}$`).",
-            "examples": [
-              "app"
-            ],
-            "type": "string"
-          },
-          "project": {
-            "description": "The project id or name that the database belongs to; `default` when omitted.",
-            "examples": [
-              "staging"
-            ],
-            "type": "string"
-          },
-          "size": {
-            "description": "The base memory of every branch in MiB, a whole number from 512 to 16384 in steps of 512; 512 (the `xs` size) when absent.",
-            "enum": [
-              512,
-              1024,
-              1536,
-              2048,
-              2560,
-              3072,
-              3584,
-              4096,
-              4608,
-              5120,
-              5632,
-              6144,
-              6656,
-              7168,
-              7680,
-              8192,
-              8704,
-              9216,
-              9728,
-              10240,
-              10752,
-              11264,
-              11776,
-              12288,
-              12800,
-              13312,
-              13824,
-              14336,
-              14848,
-              15360,
-              15872,
-              16384
-            ],
-            "examples": [
-              512
-            ],
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "DatabaseCreated": {
-        "description": "A new database, with its connection and the password that is answered once.",
-        "properties": {
-          "branches": {
-            "description": "The branches of the new database: `main`.",
-            "examples": [
-              [
-                "main"
-              ]
-            ],
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "connection": {
-            "$ref": "#/components/schemas/DatabaseCreatedConnection",
-            "description": "The connection of a new database or branch, with the password that it answers once."
-          },
-          "id": {
-            "description": "The machine id of the main branch.",
-            "examples": [
-              "6f1c0f0e8a"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "description": "The name of the database.",
-            "examples": [
-              "app"
-            ],
-            "type": "string"
-          },
-          "project": {
-            "description": "The id of the project of the database.",
-            "examples": [
-              "proj_6f1c0f0e8a"
-            ],
-            "type": "string"
-          },
-          "rpo": {
-            "description": "The recovery point objective of a database; dev and preview only.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "project",
-          "branches",
-          "connection",
-          "rpo"
-        ],
-        "type": "object"
-      },
-      "DatabaseCreatedConnection": {
-        "description": "The connection of a new database or branch, with the password that it answers once.",
-        "properties": {
-          "forward": {
-            "description": "The `si svm port forward` command that opens a local TCP port to the database.",
-            "type": "string"
-          },
-          "password": {
-            "description": "The generated password of the role: 32 random bytes, base64url; it is never part of a later answer.",
-            "type": "string"
-          },
-          "user": {
-            "description": "The Postgres role of the database, in every branch.",
-            "type": "string"
-          },
-          "wss": {
-            "description": "The WebSocket endpoint of the database through its node.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "wss",
-          "forward",
-          "user",
-          "password"
-        ],
-        "type": "object"
-      },
-      "DatabasePassword": {
-        "description": "The connection of the branch with its new password and URL, answered once.",
-        "properties": {
-          "connection": {
-            "$ref": "#/components/schemas/DatabaseCreatedConnection",
-            "description": "The connection of a new database or branch, with the password that it answers once."
-          }
-        },
-        "required": [
-          "connection"
-        ],
-        "type": "object"
-      },
       "Error": {
         "properties": {
           "check": {
@@ -1952,20 +1712,15 @@
           "bad_preview",
           "bad_proxy_request",
           "bad_request",
-          "branch_not_found",
           "cli_outdated",
           "conflict",
           "connect_failed",
+          "connection_exists",
           "connection_failed",
           "connection_in_use",
           "connection_not_found",
           "connection_refused",
           "cpu_busy",
-          "database_create_failed",
-          "database_init_failed",
-          "database_not_found",
-          "database_unavailable",
-          "databases_not_allowed",
           "dedicated_capacity",
           "default_project",
           "disk_full",
@@ -1980,6 +1735,10 @@
           "generation_moved",
           "github_conflict",
           "host_blocked",
+          "image_not_found",
+          "image_platform",
+          "image_too_large",
+          "image_unsupported",
           "inbox_disabled",
           "inbox_not_allowed",
           "installation_unavailable",
@@ -2002,7 +1761,6 @@
           "invalid_expires_in_days",
           "invalid_get_or_create",
           "invalid_if_match",
-          "invalid_image",
           "invalid_injection",
           "invalid_keep",
           "invalid_labels",
@@ -2034,7 +1792,6 @@
           "key_exists",
           "key_not_found",
           "mailbox_full",
-          "main_branch",
           "mcp_connection_not_found",
           "message_not_found",
           "method_not_allowed",
@@ -2043,12 +1800,10 @@
           "no_capacity",
           "no_listener",
           "no_webhook",
-          "not_a_backup",
           "not_connected",
           "not_found",
           "not_ready",
           "not_supported_by_image",
-          "password_missing",
           "payload_too_large",
           "port_closed",
           "port_limit",
@@ -2063,6 +1818,8 @@
           "public_ports_not_allowed",
           "push_failed",
           "range_not_satisfiable",
+          "registry_auth",
+          "registry_unreachable",
           "reply_unsupported",
           "reserved_label",
           "rsa_key_too_short",
@@ -2106,7 +1863,11 @@
           "unknown_provider",
           "unknown_region",
           "unknown_secret",
+          "unknown_user",
           "unsupported_key_type",
+          "upload_incomplete",
+          "upload_mismatch",
+          "upload_not_found",
           "wait_timeout",
           "wake_queue_full",
           "wake_timeout",
@@ -4637,6 +4398,13 @@
               "null"
             ]
           },
+          "error_detail": {
+            "description": "The last 40 lines of the import log when it failed, else `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "expires_ms": {
             "description": "When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.",
             "examples": [
@@ -4654,12 +4422,17 @@
             ],
             "type": "string"
           },
+          "image": {
+            "$ref": "#/components/schemas/SnapshotImage",
+            "description": "The image reference, digest and config of an image snapshot."
+          },
           "kind": {
-            "description": "Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, or `backup` for a schedule run; only `user` snapshots count against the plan quota.",
+            "description": "Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.",
             "enum": [
               "user",
               "fork",
-              "backup"
+              "backup",
+              "image"
             ],
             "examples": [
               "user"
@@ -4679,6 +4452,51 @@
               "build-1-20261110-031900"
             ],
             "type": "string"
+          },
+          "phase": {
+            "description": "The pipeline phase while `creating`.",
+            "enum": [
+              "queued",
+              "importing",
+              "committing"
+            ],
+            "examples": [
+              "importing"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "description": "The bytes done and total of the current phase, or null when unknown.",
+            "properties": {
+              "done_bytes": {
+                "description": "The bytes done in the current phase.",
+                "examples": [
+                  117440512
+                ],
+                "type": "integer"
+              },
+              "total_bytes": {
+                "description": "The bytes of the current phase, or null while unknown.",
+                "examples": [
+                  167772160
+                ],
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "done_bytes",
+              "total_bytes"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
           },
           "project": {
             "description": "The id of the project of the snapshot.",
@@ -4731,7 +4549,11 @@
           "state",
           "kind",
           "error",
+          "error_detail",
           "source",
+          "image",
+          "phase",
+          "progress",
           "created_ms",
           "expires_ms",
           "logical_bytes",
@@ -4758,6 +4580,392 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "SnapshotCreateFromSource": {
+        "description": "The source and optional name and life of a new snapshot.",
+        "properties": {
+          "name": {
+            "description": "The name of the snapshot, unique in the project and using the SVM name rules `^[a-z][a-z0-9-]{0,31}$`; by default a registry image gets `<last path segment>-<tag>-<4 hex>` and an archive `image-YYYYMMDD-HHMMSS`.",
+            "examples": [
+              "pg17"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SnapshotSource",
+            "description": "The source of a new snapshot."
+          },
+          "ttl_s": {
+            "description": "The life of the snapshot in seconds, a whole number from 1 to 2592000 (30 days); without it a named snapshot lives until deleted and an unnamed image snapshot lives 7 days after its last create or reuse.",
+            "examples": [
+              604800
+            ],
+            "type": "number"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "SnapshotCreated": {
+        "description": "One snapshot and whether its create reused an existing snapshot.",
+        "properties": {
+          "created_ms": {
+            "description": "The creation time in milliseconds since the Unix epoch.",
+            "examples": [
+              1762747200000
+            ],
+            "type": "integer"
+          },
+          "error": {
+            "description": "The catalog code of a failed capture.",
+            "examples": [
+              "timeout"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_detail": {
+            "description": "The last 40 lines of the import log when it failed, else `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_ms": {
+            "description": "When the minute cron may delete the snapshot, in milliseconds since the Unix epoch.",
+            "examples": [
+              1765339200000
+            ],
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The snapshot id: ten symbols of the same alphabet as an SVM id.",
+            "examples": [
+              "0zs0pshr3x"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "$ref": "#/components/schemas/SnapshotImage",
+            "description": "The image reference, digest and config of an image snapshot."
+          },
+          "kind": {
+            "description": "Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.",
+            "enum": [
+              "user",
+              "fork",
+              "backup",
+              "image"
+            ],
+            "examples": [
+              "user"
+            ],
+            "type": "string"
+          },
+          "logical_bytes": {
+            "description": "The used bytes of the disk inside the snapshot. `0` while it is creating.",
+            "examples": [
+              2147483648
+            ],
+            "type": "integer"
+          },
+          "name": {
+            "description": "The name of the snapshot, unique in its project.",
+            "examples": [
+              "build-1-20261110-031900"
+            ],
+            "type": "string"
+          },
+          "phase": {
+            "description": "The pipeline phase while `creating`.",
+            "enum": [
+              "queued",
+              "importing",
+              "committing"
+            ],
+            "examples": [
+              "importing"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "description": "The bytes done and total of the current phase, or null when unknown.",
+            "properties": {
+              "done_bytes": {
+                "description": "The bytes done in the current phase.",
+                "examples": [
+                  117440512
+                ],
+                "type": "integer"
+              },
+              "total_bytes": {
+                "description": "The bytes of the current phase, or null while unknown.",
+                "examples": [
+                  167772160
+                ],
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "done_bytes",
+              "total_bytes"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "project": {
+            "description": "The id of the project of the snapshot.",
+            "examples": [
+              "proj_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "reused": {
+            "description": "True when a ready or creating snapshot of the same digest and platform was returned instead of a new import.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "source": {
+            "description": "The SVM that was snapshotted.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`creating` while the node captures the disk, then `ready` with its sizes, or `failed`.",
+            "enum": [
+              "creating",
+              "ready",
+              "failed"
+            ],
+            "examples": [
+              "ready"
+            ],
+            "type": "string"
+          },
+          "stored_bytes": {
+            "description": "The compressed bytes that the snapshot uploaded when created; a chunk the shared store already held counts `0`, so this is not the current storage cost. `0` while it is creating.",
+            "examples": [
+              536870912
+            ],
+            "type": "integer"
+          },
+          "used_by": {
+            "description": "The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "project",
+          "name",
+          "state",
+          "kind",
+          "error",
+          "error_detail",
+          "source",
+          "image",
+          "phase",
+          "progress",
+          "created_ms",
+          "expires_ms",
+          "logical_bytes",
+          "stored_bytes",
+          "used_by",
+          "reused"
+        ],
+        "type": "object"
+      },
+      "SnapshotImage": {
+        "description": "The image reference, digest and config of an image snapshot.",
+        "properties": {
+          "cmd": {
+            "description": "The image command: ENTRYPOINT and CMD joined.",
+            "examples": [
+              [
+                "postgres"
+              ]
+            ],
+            "items": {
+              "description": "One word of the command of the image config.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "digest": {
+            "description": "The image digest that the snapshot holds.",
+            "examples": [
+              "sha256:4f2a1c9e0b7d"
+            ],
+            "type": "string"
+          },
+          "platform": {
+            "description": "The platform of the image.",
+            "examples": [
+              "linux/amd64"
+            ],
+            "type": "string"
+          },
+          "ports": {
+            "description": "The exposed ports of the image config.",
+            "examples": [
+              [
+                5432
+              ]
+            ],
+            "items": {
+              "description": "One exposed port of the image config, from 1 to 65535.",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "description": "The resolved reference of a registry image, or the tag an archive recorded.",
+            "examples": [
+              "docker.io/library/postgres:17"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "description": "The user of the image config.",
+            "examples": [
+              "postgres"
+            ],
+            "type": "string"
+          },
+          "workdir": {
+            "description": "The working directory of the image config.",
+            "examples": [
+              "/"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "digest",
+          "platform",
+          "user",
+          "workdir",
+          "cmd",
+          "ports"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "SnapshotSource": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SnapshotSourceSvm"
+          },
+          {
+            "$ref": "#/components/schemas/SnapshotSourceRegistry"
+          },
+          {
+            "$ref": "#/components/schemas/SnapshotSourceArchive"
+          }
+        ],
+        "description": "The source of a new snapshot."
+      },
+      "SnapshotSourceArchive": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "archive",
+            "type": "string"
+          },
+          "upload": {
+            "description": "The upload id of a `docker save` or OCI layout tar.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "upload"
+        ],
+        "type": "object"
+      },
+      "SnapshotSourceRegistry": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "description": "The registry connection id; without it the connection whose host matches the reference is used.",
+            "type": "string"
+          },
+          "kind": {
+            "const": "registry",
+            "type": "string"
+          },
+          "platform": {
+            "description": "The platform of the image; only `linux/amd64` is supported.",
+            "examples": [
+              "linux/amd64"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "A Docker image reference, such as `postgres:17`; a bare name is a Docker Hub library image at `latest`.",
+            "examples": [
+              "postgres:17"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
+        ],
+        "type": "object"
+      },
+      "SnapshotSourceSvm": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "svm",
+            "type": "string"
+          },
+          "svm": {
+            "description": "The SVM to capture, by id or name in the project.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "svm"
+        ],
         "type": "object"
       },
       "SnapshotUpdate": {
@@ -5002,11 +5210,7 @@
             "type": "string"
           },
           "image": {
-            "description": "The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
-            "enum": [
-              "default",
-              "postgres"
-            ],
+            "description": "The guest image of the SVM, fixed at creation: `default`.",
             "examples": [
               "default"
             ],
@@ -5266,7 +5470,7 @@
             ]
           },
           "toolsets": {
-            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks.",
             "examples": [
               [
                 "node",
@@ -5921,7 +6125,7 @@
             ]
           },
           "toolsets": {
-            "description": "The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one, and `[]` for a Postgres machine.",
+            "description": "The toolsets of the new SVM, in catalog order: its own list, its profile's list, or a fork source's list; every toolset when none of them names one.",
             "examples": [
               [
                 "node",
@@ -6100,11 +6304,7 @@
             "type": "string"
           },
           "image": {
-            "description": "The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
-            "enum": [
-              "default",
-              "postgres"
-            ],
+            "description": "The guest image of the SVM, fixed at creation: `default`.",
             "examples": [
               "default"
             ],
@@ -6492,6 +6692,10 @@
             "$ref": "#/components/schemas/Sleep",
             "description": "The sleep policy of an SVM: `auto` follows the workload; `timer` ignores background signals; `off` never sleeps. An open terminal, or a preview that moves data, keeps the SVM awake in `auto` and `timer` modes."
           },
+          "source_image": {
+            "$ref": "#/components/schemas/SvmSourceImage",
+            "description": "The image root of an SVM created from an image snapshot."
+          },
           "state": {
             "description": "The reported runtime state: running, paused, stopped, or unknown when unavailable.",
             "enum": [
@@ -6516,7 +6720,7 @@
             ]
           },
           "toolsets": {
-            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks.",
             "examples": [
               [
                 "node",
@@ -6577,6 +6781,7 @@
           "sleep",
           "readiness",
           "concurrency",
+          "source_image",
           "ports",
           "permissions"
         ],
@@ -6614,6 +6819,44 @@
         "description": "An SVM reference: its id, its name in the project, its label or its host.",
         "minLength": 1,
         "type": "string"
+      },
+      "SvmSourceImage": {
+        "description": "The image root of an SVM created from an image snapshot.",
+        "properties": {
+          "digest": {
+            "description": "The image digest.",
+            "examples": [
+              "sha256:4f2a1c9e0b7d"
+            ],
+            "type": "string"
+          },
+          "platform": {
+            "description": "The platform of the image.",
+            "examples": [
+              "linux/amd64"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "The image reference, or the tag an archive recorded.",
+            "examples": [
+              "docker.io/library/postgres:17"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ref",
+          "digest",
+          "platform"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "SvmUpdate": {
         "description": "The settings to change: an omitted field keeps its stored value, a given block replaces the stored block whole, and an empty object answers 400 `invalid_patch`.",
@@ -6988,11 +7231,7 @@
             "type": "string"
           },
           "image": {
-            "description": "The guest image of the SVM, fixed at creation: `default` or the standalone Postgres image.",
-            "enum": [
-              "default",
-              "postgres"
-            ],
+            "description": "The guest image of the SVM, fixed at creation: `default`.",
             "examples": [
               "default"
             ],
@@ -7252,7 +7491,7 @@
             ]
           },
           "toolsets": {
-            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks. A machine of the Postgres image holds none.",
+            "description": "The toolsets of the SVM, in catalog order: the layers that its next boot stacks.",
             "examples": [
               [
                 "node",
@@ -7558,6 +7797,103 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "UploadCreate": {
+        "additionalProperties": false,
+        "description": "The declared size, hash and optional region of an archive upload.",
+        "properties": {
+          "region": {
+            "description": "The region of the bucket; the project default region when omitted.",
+            "examples": [
+              "eu"
+            ],
+            "type": "string"
+          },
+          "sha256": {
+            "description": "The SHA-256 of the archive as 64 lower-case hex characters.",
+            "examples": [
+              "9f2c000000000000000000000000000000000000000000000000000000000000"
+            ],
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "The size of the archive in bytes, from 1 to 5368709120 (5 GiB, the S3 single-PUT ceiling).",
+            "examples": [
+              2400000
+            ],
+            "maximum": 5368709120,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size_bytes",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "UploadCreated": {
+        "description": "One archive upload and its presigned PUT.",
+        "properties": {
+          "expires_ms": {
+            "description": "When the presigned URL stops working, in milliseconds since the Unix epoch.",
+            "examples": [
+              1767225600000
+            ],
+            "type": "integer"
+          },
+          "headers": {
+            "description": "The headers the PUT sends.",
+            "properties": {
+              "content-length": {
+                "description": "The size to send in the Content-Length header of the PUT.",
+                "examples": [
+                  "2400000"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "content-length"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "description": "The upload id, `upl_` and ten id symbols.",
+            "examples": [
+              "upl_4k2m9x0zq"
+            ],
+            "type": "string"
+          },
+          "method": {
+            "const": "PUT",
+            "type": "string"
+          },
+          "region": {
+            "description": "The region of the bucket that holds the object.",
+            "examples": [
+              "eu"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The SigV4 presigned PUT of the object, valid for one hour.",
+            "examples": [
+              "https://s3.example.com/bucket/key?X-Amz-Algorithm=AWS4-HMAC-SHA256"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "method",
+          "headers",
+          "region",
+          "expires_ms"
         ],
         "type": "object"
       },
@@ -8597,23 +8933,23 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionCreate",
-                "description": "The provider to connect."
+                "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
               }
             },
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionCreate",
-                "description": "The provider to connect."
+                "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
               }
             },
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionCreate",
-                "description": "The provider to connect."
+                "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
               }
             }
           },
-          "description": "The provider to connect.",
+          "description": "An OAuth provider to connect, or a registry connection with its host and credentials.",
           "required": true
         },
         "responses": {
@@ -8627,6 +8963,17 @@
               }
             },
             "description": "The authorize URL of the provider; the connection exists only after its callback."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection",
+                  "description": "One connection of the organization, which holds no token."
+                }
+              }
+            },
+            "description": "One connection of the organization, which holds no token."
           },
           "400": {
             "content": {
@@ -8655,11 +9002,33 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                  "description": "`registry_auth`: The registry refused the credentials.\n`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
                 }
               }
             },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+            "description": "`registry_auth`: The registry refused the credentials.\n`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_exists`: The organization already has a connection for this host."
+                }
+              }
+            },
+            "description": "`connection_exists`: The organization already has a connection for this host."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`registry_unreachable`: The registry did not answer."
+                }
+              }
+            },
+            "description": "`registry_unreachable`: The registry did not answer."
           }
         },
         "security": [
@@ -8858,1070 +9227,6 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
-          }
-        ]
-      }
-    },
-    "/databases": {
-      "get": {
-        "description": "Returns every database of one project with its branches, its connection without the password and the RPO. A branch is a machine of its own: the branch names come from its `si.branch` label, of the machines with `si.db=<name>`.",
-        "operationId": "databases.list",
-        "parameters": [
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "description": "Every database of the project, newest first; a project with none gets `[]`.",
-                  "items": {
-                    "$ref": "#/components/schemas/Database",
-                    "description": "One Postgres database of the project and its branches."
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Every database of the project, newest first; a project with none gets `[]`."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "List databases",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS \"https://api.slashinfra.com/databases?project=staging\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
-          }
-        ]
-      },
-      "post": {
-        "description": "Creates a Postgres 19 database `db-<name>` with a public wsproxy port on 6543; its password is in the secret `db:<name>:main` and is answered once, with the URL. Dev and preview only; see [Postgres](/docs/platform/postgres).",
-        "operationId": "databases.create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseCreate",
-                "description": "The name and optional size of the new database."
-              }
-            },
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseCreate",
-                "description": "The name and optional size of the new database."
-              }
-            },
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseCreate",
-                "description": "The name and optional size of the new database."
-              }
-            }
-          },
-          "description": "The name and optional size of the new database.",
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DatabaseCreated",
-                  "description": "A new database, with its connection and the password that is answered once."
-                }
-              }
-            },
-            "description": "A new database, with its connection and the password that is answered once."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid."
-                }
-              }
-            },
-            "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`name_taken`: This name is already used."
-                }
-              }
-            },
-            "description": "`name_taken`: This name is already used."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`size_unavailable`: This size is not available."
-                }
-              }
-            },
-            "description": "`size_unavailable`: This size is not available."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`database_create_failed`: The database could not be created.\n`database_init_failed`: The database did not start.\n`no_capacity`: There is no free capacity right now."
-                }
-              }
-            },
-            "description": "`database_create_failed`: The database could not be created.\n`database_init_failed`: The database did not start.\n`no_capacity`: There is no free capacity right now."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Create a database",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS -X POST \"https://api.slashinfra.com/databases\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"app\",\"size\":512}'"
-          }
-        ]
-      }
-    },
-    "/databases/{name}": {
-      "delete": {
-        "description": "Deletes every branch machine of the database, its `backup` snapshots and its `db:<name>:*` secrets, and writes the `database.delete` audit row. The delete of a machine is confirmed by its node, as for any SVM.",
-        "operationId": "databases.delete",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "description": "Every branch machine and its backup snapshots and password secrets are gone; no body.",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Every branch machine and its backup snapshots and password secrets are gone; no body."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Delete a database",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS -X DELETE \"https://api.slashinfra.com/databases/app\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
-          }
-        ]
-      },
-      "get": {
-        "description": "Returns one database of the project with its branches, its connection without the password and the RPO. The password is never part of this answer.",
-        "operationId": "databases.get",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Database",
-                  "description": "One Postgres database of the project and its branches."
-                }
-              }
-            },
-            "description": "One Postgres database of the project and its branches."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Get a database",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS \"https://api.slashinfra.com/databases/app\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
-          }
-        ]
-      }
-    },
-    "/databases/{name}/backups": {
-      "get": {
-        "description": "Returns the `backup` snapshots of every branch of the database, newest first, with their state and sizes. A database without a backup gets `[]`.",
-        "operationId": "databases.backups.list",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "description": "The `backup` snapshots of the database, newest first; a database without a backup gets `[]`.",
-                  "items": {
-                    "$ref": "#/components/schemas/Snapshot",
-                    "description": "One disk-only snapshot."
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "The `backup` snapshots of the database, newest first; a database without a backup gets `[]`."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "List database backups",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS \"https://api.slashinfra.com/databases/app/backups\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
-          }
-        ]
-      },
-      "post": {
-        "description": "Creates the one `snapshot` schedule of the main branch: every fire runs `CHECKPOINT` over exec, captures the disk as a `backup` snapshot named `<schedule>-YYYYMMDDTHHMMSSZ`, and keeps the newest `keep` backups. `GET /databases/:name/backups` lists them. The RPO of a restore is the last checkpoint, at most 60 s or 512 MiB of writes behind.",
-        "operationId": "databases.backups.create",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseBackupCreate",
-                "description": "The schedule of the automatic backups of the main branch."
-              }
-            },
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseBackupCreate",
-                "description": "The schedule of the automatic backups of the main branch."
-              }
-            },
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseBackupCreate",
-                "description": "The schedule of the automatic backups of the main branch."
-              }
-            }
-          },
-          "description": "The schedule of the automatic backups of the main branch.",
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Schedule",
-                  "description": "One schedule of an SVM."
-                }
-              }
-            },
-            "description": "One schedule of an SVM."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_cron`: The cron is not valid.\n`schedule_too_frequent`: The schedule runs too often.\n`invalid_keep`: The number to keep is not valid."
-                }
-              }
-            },
-            "description": "`invalid_cron`: The cron is not valid.\n`schedule_too_frequent`: The schedule runs too often.\n`invalid_keep`: The number to keep is not valid."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`name_taken`: This name is already used."
-                }
-              }
-            },
-            "description": "`name_taken`: This name is already used."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Schedule database backups",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS -X POST \"https://api.slashinfra.com/databases/app/backups\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"cron\":\"0 3 * * *\",\"keep\":7}'"
-          }
-        ]
-      }
-    },
-    "/databases/{name}/branches": {
-      "post": {
-        "description": "Creates a branch machine `db-<database>-<branch>` forked from the `from` branch (`main` by default), or started from a `backup` snapshot. The answer carries the branch URL and password once; see [Postgres](/docs/platform/postgres).",
-        "operationId": "databases.branches.create",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseBranchCreate",
-                "description": "The name of the branch and where its disk comes from."
-              }
-            },
-            "application/x-www-form-urlencoded": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseBranchCreate",
-                "description": "The name of the branch and where its disk comes from."
-              }
-            },
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/DatabaseBranchCreate",
-                "description": "The name of the branch and where its disk comes from."
-              }
-            }
-          },
-          "description": "The name of the branch and where its disk comes from.",
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DatabaseBranch",
-                  "description": "A new branch of a database, with its own connection and the copied password that is answered once."
-                }
-              }
-            },
-            "description": "A new branch of a database, with its own connection and the copied password that is answered once."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid."
-                }
-              }
-            },
-            "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`databases_not_allowed`: Your plan does not include databases."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist.\n`branch_not_found`: This branch does not exist.\n`snapshot_not_found`: This snapshot does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist.\n`branch_not_found`: This branch does not exist.\n`snapshot_not_found`: This snapshot does not exist."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`name_taken`: This name is already used.\n`not_a_backup`: This snapshot is not a backup.\n`password_missing`: This branch has no stored password."
-                }
-              }
-            },
-            "description": "`name_taken`: This name is already used.\n`not_a_backup`: This snapshot is not a backup.\n`password_missing`: This branch has no stored password."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`database_create_failed`: The database could not be created.\n`database_unavailable`: The database is not answering."
-                }
-              }
-            },
-            "description": "`database_create_failed`: The database could not be created.\n`database_unavailable`: The database is not answering."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Create a branch",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS -X POST \"https://api.slashinfra.com/databases/app/branches\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"dev\"}'"
-          }
-        ]
-      }
-    },
-    "/databases/{name}/branches/{branch}": {
-      "delete": {
-        "description": "Deletes one branch machine and its password secret. `main` is the database: it answers 409 `main_branch`, and `DELETE /databases/:name` deletes the database.",
-        "operationId": "databases.branches.delete",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The branch name: `si.branch` of its machine, `main` for the database itself.",
-            "in": "path",
-            "name": "branch",
-            "required": true,
-            "schema": {
-              "description": "The branch name: `si.branch` of its machine, `main` for the database itself.",
-              "examples": [
-                "dev"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "description": "The branch machine and its password secret are gone; no body.",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The branch machine and its password secret are gone; no body."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist.\n`branch_not_found`: This branch does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist.\n`branch_not_found`: This branch does not exist."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`main_branch`: The main branch cannot be deleted."
-                }
-              }
-            },
-            "description": "`main_branch`: The main branch cannot be deleted."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Delete a branch",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS -X DELETE \"https://api.slashinfra.com/databases/app/branches/dev\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
-          }
-        ]
-      }
-    },
-    "/databases/{name}/branches/{branch}/password": {
-      "post": {
-        "description": "Generates a new 32-byte password, changes the Postgres role with `ALTER ROLE` over exec, then replaces the project secret `db:<database>:<branch>`. The answer carries the branch connection with the new URL and password once; an old connection stops working at the next authentication.",
-        "operationId": "databases.branches.rotatePassword",
-        "parameters": [
-          {
-            "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "description": "The name of the database: the `si.db` label of its machines, unique in the project.",
-              "examples": [
-                "app"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The branch name: `si.branch` of its machine, `main` for the database itself.",
-            "in": "path",
-            "name": "branch",
-            "required": true,
-            "schema": {
-              "description": "The branch name: `si.branch` of its machine, `main` for the database itself.",
-              "examples": [
-                "dev"
-              ],
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-            "in": "query",
-            "name": "project",
-            "required": false,
-            "schema": {
-              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
-              "examples": [
-                "default"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DatabasePassword",
-                  "description": "The connection of the branch with its new password and URL, answered once."
-                }
-              }
-            },
-            "description": "The connection of the branch with its new password and URL, answered once."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`unauthorized`: Sign in or send a valid API key."
-                }
-              }
-            },
-            "description": "`unauthorized`: Sign in or send a valid API key."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-                }
-              }
-            },
-            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist.\n`branch_not_found`: This branch does not exist."
-                }
-              }
-            },
-            "description": "`project_not_found`: This project does not exist.\n`database_not_found`: This database does not exist.\n`branch_not_found`: This branch does not exist."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`password_missing`: This branch has no stored password."
-                }
-              }
-            },
-            "description": "`password_missing`: This branch has no stored password."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`database_unavailable`: The database is not answering."
-                }
-              }
-            },
-            "description": "`database_unavailable`: The database is not answering."
-          }
-        },
-        "security": [
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Rotate a branch password",
-        "tags": [
-          "Databases"
-        ],
-        "x-codeSamples": [
-          {
-            "label": "curl",
-            "lang": "bash",
-            "source": "curl -sS -X POST \"https://api.slashinfra.com/databases/app/branches/dev/password\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
       }
@@ -13037,6 +12342,177 @@
             "source": "curl -sS \"https://api.slashinfra.com/snapshots?project=staging\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
+      },
+      "post": {
+        "description": "Starts a disk-only capture of an SVM or an image import from a registry reference or an uploaded archive and answers at once. A registry digest that the project already has ready or creating is returned with `reused: true` and status 200; a new snapshot answers 202 with `state` `creating`, `phase` `queued` and `reused: false`.",
+        "operationId": "snapshots.create",
+        "parameters": [
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotCreateFromSource",
+                "description": "The source and optional name and life of a new snapshot."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotCreateFromSource",
+                "description": "The source and optional name and life of a new snapshot."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotCreateFromSource",
+                "description": "The source and optional name and life of a new snapshot."
+              }
+            }
+          },
+          "description": "The source and optional name and life of a new snapshot.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotCreated",
+                  "description": "One snapshot and whether its create reused an existing snapshot."
+                }
+              }
+            },
+            "description": "One snapshot and whether its create reused an existing snapshot."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotCreated",
+                  "description": "One snapshot and whether its create reused an existing snapshot."
+                }
+              }
+            },
+            "description": "One snapshot and whether its create reused an existing snapshot."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`bad_request`: The request is not valid.\n`invalid_name`: The name is not valid.\n`invalid_ttl`: The lifetime is not valid.\n`unknown_region`: This region does not exist."
+                }
+              }
+            },
+            "description": "`bad_request`: The request is not valid.\n`invalid_name`: The name is not valid.\n`invalid_ttl`: The lifetime is not valid.\n`unknown_region`: This region does not exist."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`registry_auth`: The registry refused the credentials."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`registry_auth`: The registry refused the credentials."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist.\n`image_not_found`: This image was not found in its registry.\n`connection_not_found`: This connection does not exist.\n`upload_not_found`: This upload does not exist or has expired."
+                }
+              }
+            },
+            "description": "`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist.\n`image_not_found`: This image was not found in its registry.\n`connection_not_found`: This connection does not exist.\n`upload_not_found`: This upload does not exist or has expired."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`snapshot_limit`: You have reached the limit of snapshots.\n`name_taken`: This name is already used.\n`snapshot_failed`: This snapshot failed.\n`upload_incomplete`: This upload has not been written completely."
+                }
+              }
+            },
+            "description": "`snapshot_limit`: You have reached the limit of snapshots.\n`name_taken`: This name is already used.\n`snapshot_failed`: This snapshot failed.\n`upload_incomplete`: This upload has not been written completely."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`image_platform`: This image has no linux/amd64 variant."
+                }
+              }
+            },
+            "description": "`image_platform`: This image has no linux/amd64 variant."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`internal`: Something went wrong on our side."
+                }
+              }
+            },
+            "description": "`internal`: Something went wrong on our side."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`registry_unreachable`: The registry did not answer."
+                }
+              }
+            },
+            "description": "`registry_unreachable`: The registry did not answer."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Create a snapshot from an SVM, a registry image or an archive",
+        "tags": [
+          "Snapshots"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/snapshots?project=staging\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"pg17\",\"source\":{\"kind\":\"registry\",\"ref\":\"postgres:17\",\"platform\":\"linux/amd64\"}}'"
+          }
+        ]
       }
     },
     "/snapshots/{ref}": {
@@ -13844,11 +13320,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
+                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
                 }
               }
             },
-            "description": "`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
+            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
           },
           "422": {
             "content": {
@@ -14807,11 +14283,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`name_taken`: This name is already used."
+                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`name_taken`: This name is already used."
                 }
               }
             },
-            "description": "`name_taken`: This name is already used."
+            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`name_taken`: This name is already used."
           },
           "412": {
             "content": {
@@ -19087,6 +18563,135 @@
         ]
       }
     },
+    "/uploads": {
+      "post": {
+        "description": "Creates one upload for a `docker save` or OCI layout tar and answers the SigV4 presigned PUT of its object, valid for one hour; the snapshot consumes it once and deletes it when the snapshot ends or after 24 hours.",
+        "operationId": "uploads.create",
+        "parameters": [
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreate",
+                "description": "The declared size, hash and optional region of an archive upload."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreate",
+                "description": "The declared size, hash and optional region of an archive upload."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreate",
+                "description": "The declared size, hash and optional region of an archive upload."
+              }
+            }
+          },
+          "description": "The declared size, hash and optional region of an archive upload.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCreated",
+                  "description": "One archive upload and its presigned PUT."
+                }
+              }
+            },
+            "description": "One archive upload and its presigned PUT."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unknown_region`: This region does not exist."
+                }
+              }
+            },
+            "description": "`unknown_region`: This region does not exist."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`internal`: Something went wrong on our side."
+                }
+              }
+            },
+            "description": "`internal`: Something went wrong on our side."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Create an archive upload",
+        "tags": [
+          "Snapshots"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/uploads\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"size_bytes\":2400000,\"sha256\":\"9f2c…\",\"region\":\"eu\"}'"
+          }
+        ]
+      }
+    },
     "/usage": {
       "get": {
         "description": "Returns the node usage totals of one project, for all its SVMs together and for each SVM, between two times. The default range is the start of this UTC month to now; each running interval is billed in whole seconds rounded up. A `label.<key>=<value>` pair (repeatable, all must match, as on `GET /svms`) narrows the totals and the per-SVM entries to the usage rows whose SVM held those labels at the end of their hour, deleted SVMs included; retained object storage (`storage_byte_s`) stays organization-wide.",
@@ -19315,10 +18920,6 @@
     {
       "description": "Write-only secrets, the HTTPS secret injections that reference them, and the preset catalog",
       "name": "Secrets"
-    },
-    {
-      "description": "Branchable Postgres databases: create, branch, rotate a password and schedule backups",
-      "name": "Databases"
     },
     {
       "description": "OAuth connections that the vault mints, and the injection rules that use them",

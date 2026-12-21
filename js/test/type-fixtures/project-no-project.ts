@@ -10,10 +10,6 @@ export async function projectHasNoProjectOption(view: ProjectClient): Promise<vo
   // @ts-expect-error the view fixes the project
   await view.secrets.create({ name: "openai", value: "sk-test", project: "other" });
   // @ts-expect-error the view fixes the project
-  await view.databases.create({ name: "app", project: "other" });
-  // @ts-expect-error the view fixes the project
-  await view.databases.list({ project: "other" });
-  // @ts-expect-error the view fixes the project
   await view.usage.get({ project: "other" });
   // @ts-expect-error the view fixes the project
   await view.agentSessions.list({ project: "other" });

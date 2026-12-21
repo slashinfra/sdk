@@ -39,20 +39,23 @@ class Connections:
         """
         return _parse_connection_list(self._client._send(_list_spec(self._client._config)))
 
-    def create(self, **fields: Unpack[_fields.ConnectionCreate]) -> _models.ConnectionAuthorization:
-        """Start connecting an account of a provider.
+    def create(
+        self,
+        **fields: Unpack[_fields.ConnectionCreate],  # ty: ignore[invalid-type-form]
+    ) -> _models.ConnectionAuthorization | _models.Connection:
+        """Start connecting an account of a provider, or add a registry connection.
 
         Args:
-            **fields: The create fields, such as `provider`.
+            **fields: The create fields, such as `provider`, or a registry's `host` and credentials.
 
         Returns:
-            The connection id and the URL that authorizes it.
+            The connection id and authorization URL for an OAuth provider, or the created registry connection.
 
         Example:
             >>> si.connections.create(provider="github").authorize_url
             'https://github.com/login/oauth/authorize?...'
         """
-        return _parse_authorization(self._client._send(_create_spec(self._client._config, fields)))
+        return _parse_connection_create(self._client._send(_create_spec(self._client._config, fields)), fields)
 
     def get(self, id: str) -> _models.ConnectionDetail:
         """Return one connection with the rules that attach it to an SVM.
@@ -105,20 +108,23 @@ class AsyncConnections:
         """
         return _parse_connection_list(await self._client._send(_list_spec(self._client._config)))
 
-    async def create(self, **fields: Unpack[_fields.ConnectionCreate]) -> _models.ConnectionAuthorization:
-        """Start connecting an account of a provider.
+    async def create(
+        self,
+        **fields: Unpack[_fields.ConnectionCreate],  # ty: ignore[invalid-type-form]
+    ) -> _models.ConnectionAuthorization | _models.Connection:
+        """Start connecting an account of a provider, or add a registry connection.
 
         Args:
-            **fields: The create fields, such as `provider`.
+            **fields: The create fields, such as `provider`, or a registry's `host` and credentials.
 
         Returns:
-            The connection id and the URL that authorizes it.
+            The connection id and authorization URL for an OAuth provider, or the created registry connection.
 
         Example:
             >>> (await si.connections.create(provider="github")).authorize_url
             'https://github.com/login/oauth/authorize?...'
         """
-        return _parse_authorization(await self._client._send(_create_spec(self._client._config, fields)))
+        return _parse_connection_create(await self._client._send(_create_spec(self._client._config, fields)), fields)
 
     async def get(self, id: str) -> _models.ConnectionDetail:
         """Return one connection with the rules that attach it to an SVM.
@@ -168,7 +174,11 @@ def _parse_connection_list(response: httpx.Response) -> builtins.list[_models.Co
     return _core.api_model_list(response, _models.Connection)
 
 
-def _parse_authorization(response: httpx.Response) -> _models.ConnectionAuthorization:
+def _parse_connection_create(
+    response: httpx.Response, fields: Mapping[str, object]
+) -> _models.ConnectionAuthorization | _models.Connection:
+    if fields.get("provider") == "registry":
+        return _core.api_model(response, _models.Connection)
     return _core.api_model(response, _models.ConnectionAuthorization)
 
 

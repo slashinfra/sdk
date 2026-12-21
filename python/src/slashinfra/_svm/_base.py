@@ -63,7 +63,7 @@ class _SvmBase:
     def _stream(self, spec: _core.RequestSpec, *, retry: bool = True) -> AbstractContextManager[httpx.Response]:
         raise NotImplementedError
 
-    def exec(
+    def exec(  # noqa: PLR0913 - one argument per exec option
         self,
         command: str | Sequence[str],
         *,
@@ -71,6 +71,7 @@ class _SvmBase:
         env: Mapping[str, str] | None = None,
         stdin: str | bytes | None = None,
         timeout: float | None = None,
+        user: str | None = None,
     ) -> ExecResult:
         """Run a program and collect its output.
 
@@ -80,6 +81,7 @@ class _SvmBase:
             env: Variables for this process only.
             stdin: The standard input.
             timeout: The time limit in seconds, 1 to 30; rounded up to whole seconds.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Returns:
             The exit code and the collected output; a non-zero exit does not raise.
@@ -92,9 +94,9 @@ class _SvmBase:
             >>> vm.exec("echo hi").stdout
             'hi\\n'
         """
-        return _collect_exec(self.exec_stream(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout))
+        return _collect_exec(self.exec_stream(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout, user=user))
 
-    def exec_stream(
+    def exec_stream(  # noqa: PLR0913 - one argument per exec option
         self,
         command: str | Sequence[str],
         *,
@@ -102,6 +104,7 @@ class _SvmBase:
         env: Mapping[str, str] | None = None,
         stdin: str | bytes | None = None,
         timeout: float | None = None,
+        user: str | None = None,
     ) -> Iterator[ExecEvent]:
         """Stream a program's output as server-sent events.
 
@@ -111,6 +114,7 @@ class _SvmBase:
             env: Variables for this process only.
             stdin: The standard input.
             timeout: The time limit in seconds, 1 to 30; rounded up to whole seconds.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Yields:
             Output chunks, then exactly one exit event.
@@ -123,7 +127,7 @@ class _SvmBase:
             >>> for event in vm.exec_stream("echo hi"):
             ...     print(event.type, getattr(event, "data", ""))
         """
-        request = _core.build_exec_request(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout)
+        request = _core.build_exec_request(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout, user=user)
         spec = _exec_spec(self, request)
         with self._stream(spec) as response:
             _core.svm_checked(response)
@@ -177,7 +181,7 @@ class _AsyncSvmBase:
     def _stream(self, spec: _core.RequestSpec, *, retry: bool = True) -> AbstractAsyncContextManager[httpx.Response]:
         raise NotImplementedError
 
-    async def exec(
+    async def exec(  # noqa: PLR0913 - one argument per exec option
         self,
         command: str | Sequence[str],
         *,
@@ -185,6 +189,7 @@ class _AsyncSvmBase:
         env: Mapping[str, str] | None = None,
         stdin: str | bytes | None = None,
         timeout: float | None = None,
+        user: str | None = None,
     ) -> ExecResult:
         """Run a program and collect its output.
 
@@ -194,6 +199,7 @@ class _AsyncSvmBase:
             env: Variables for this process only.
             stdin: The standard input.
             timeout: The time limit in seconds, 1 to 30; rounded up to whole seconds.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Returns:
             The exit code and the collected output; a non-zero exit does not raise.
@@ -206,9 +212,11 @@ class _AsyncSvmBase:
             >>> (await vm.exec("echo hi")).stdout
             'hi\\n'
         """
-        return await _acollect_exec(self.exec_stream(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout))
+        return await _acollect_exec(
+            self.exec_stream(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout, user=user)
+        )
 
-    async def exec_stream(
+    async def exec_stream(  # noqa: PLR0913 - one argument per exec option
         self,
         command: str | Sequence[str],
         *,
@@ -216,6 +224,7 @@ class _AsyncSvmBase:
         env: Mapping[str, str] | None = None,
         stdin: str | bytes | None = None,
         timeout: float | None = None,
+        user: str | None = None,
     ) -> AsyncIterator[ExecEvent]:
         """Stream a program's output as server-sent events.
 
@@ -225,6 +234,7 @@ class _AsyncSvmBase:
             env: Variables for this process only.
             stdin: The standard input.
             timeout: The time limit in seconds, 1 to 30; rounded up to whole seconds.
+            user: Run as this user, a name or uid in the SVM; the image's user or the default user otherwise.
 
         Yields:
             Output chunks, then exactly one exit event.
@@ -237,7 +247,7 @@ class _AsyncSvmBase:
             >>> async for event in vm.exec_stream("echo hi"):
             ...     print(event.type)
         """
-        request = _core.build_exec_request(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout)
+        request = _core.build_exec_request(command, cwd=cwd, env=env, stdin=stdin, timeout=timeout, user=user)
         spec = _exec_spec(self, request)
         async with self._stream(spec) as response:
             _core.svm_checked(response)

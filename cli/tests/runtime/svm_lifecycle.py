@@ -169,6 +169,8 @@ Other commands take the name (or the id); host is the address, url opens the bro
 
 Examples:
   si svm create --name web
+  si svm create --name db --image postgres:17
+  si svm create --name web --dockerfile .
   si svm exec web -- uname -a
   NAME=$(si svm create --json | jq -r .name)
   si svm default web            # later commands may omit the SVM

@@ -2,7 +2,7 @@
 
 use crate::{
     Result,
-    client::{Connection, exit_code, query},
+    client::{Connection, exit_code, query_with_user},
     commands::Execution,
     guest, usage,
 };
@@ -39,7 +39,13 @@ pub(super) fn run(execution: &Execution, project: Option<&str>) -> Result<u8> {
             Method::POST,
             &format!(
                 "{path}?{}",
-                query(&words, cwd.as_deref(), execution.timeout, &execution.env)
+                query_with_user(
+                    &words,
+                    cwd.as_deref(),
+                    execution.timeout,
+                    &execution.env,
+                    execution.user.as_deref(),
+                )
             ),
             input,
         )

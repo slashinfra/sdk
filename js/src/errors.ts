@@ -1,3 +1,5 @@
+import type { Snapshot } from "./svm/snapshots.js";
+
 const STATUS_CODES: Record<number, string> = {
   400: "bad_request",
   401: "unauthorized",
@@ -411,5 +413,59 @@ function tryJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The wait for a snapshot ran past its timeout; the snapshot keeps running.
+ *
+ * @example
+ * try {
+ *   await si.snapshots.create({ image: "postgres:17", timeout: 1 });
+ * } catch (error) {
+ *   if (error instanceof TimeoutError) console.log(error.message);
+ * }
+ */
+export class TimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * A snapshot import or capture failed.
+ *
+ * @example
+ * try {
+ *   await si.snapshots.create({ image: "postgres:17" });
+ * } catch (error) {
+ *   if (error instanceof SnapshotFailedError) {
+ *     console.log(error.code, error.detail, error.snapshot.state);
+ *   }
+ * }
+ */
+export class SnapshotFailedError extends SlashinfraError {
+  /** The last lines of the import log, from the snapshot's `error_detail`. */
+  readonly detail: string | null;
+
+  /** The failed snapshot record. */
+  readonly snapshot: Snapshot;
+
+  /**
+   * Create a failed snapshot error.
+   *
+   * @example
+   * const error = new SnapshotFailedError({ snapshot });
+   */
+  constructor(options: { snapshot: Snapshot; summary?: string }) {
+    const code = options.snapshot.error ?? "snapshot_failed";
+    super({
+      status: 0,
+      code,
+      summary: options.summary ?? "The snapshot failed.",
+    });
+    this.detail = options.snapshot.error_detail;
+    this.snapshot = options.snapshot;
   }
 }

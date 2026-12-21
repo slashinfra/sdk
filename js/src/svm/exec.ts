@@ -123,6 +123,9 @@ function buildRequest(
   if (options?.timeout !== undefined) {
     query.timeout = serverTimeout(options.timeout);
   }
+  if (options?.user !== undefined) {
+    query.user = options.user;
+  }
   if (options?.env !== undefined) {
     const env = Object.entries(options.env).map(([key, value]) => `${key}=${value}`);
     if (env.length > 0) {

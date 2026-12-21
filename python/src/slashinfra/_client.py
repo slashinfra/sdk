@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
 from collections.abc import AsyncGenerator, Generator, Mapping
@@ -12,6 +13,7 @@ from contextlib import (
     asynccontextmanager,
     contextmanager,
 )
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -25,7 +27,6 @@ from ._resources import (
     AsyncAudit,
     AsyncCommands,
     AsyncConnections,
-    AsyncDatabases,
     AsyncKeys,
     AsyncMcpConnections,
     AsyncProfiles,
@@ -37,11 +38,11 @@ from ._resources import (
     AsyncSshKeys,
     AsyncSvms,
     AsyncToolsets,
+    AsyncUploads,
     AsyncUsageResource,
     Audit,
     Commands,
     Connections,
-    Databases,
     Keys,
     McpConnections,
     Profiles,
@@ -53,6 +54,7 @@ from ._resources import (
     SshKeys,
     Svms,
     Toolsets,
+    Uploads,
     UsageResource,
 )
 
@@ -101,6 +103,7 @@ class Slashinfra:
         self.projects = Projects(self)
         self.profiles = Profiles(self)
         self.snapshots = Snapshots(self)
+        self.uploads = Uploads(self)
         self.secrets = Secrets(self)
         self.ssh_keys = SshKeys(self)
         self.usage = UsageResource(self)
@@ -108,7 +111,6 @@ class Slashinfra:
         self.audit = Audit(self)
         self.commands = Commands(self)
         self.connections = Connections(self)
-        self.databases = Databases(self)
         self.keys = Keys(self)
         self.mcp_connections = McpConnections(self)
         self.sessions = Sessions(self)
@@ -270,6 +272,7 @@ class AsyncSlashinfra:
         self.projects = AsyncProjects(self)
         self.profiles = AsyncProfiles(self)
         self.snapshots = AsyncSnapshots(self)
+        self.uploads = AsyncUploads(self)
         self.secrets = AsyncSecrets(self)
         self.ssh_keys = AsyncSshKeys(self)
         self.usage = AsyncUsageResource(self)
@@ -277,7 +280,6 @@ class AsyncSlashinfra:
         self.audit = AsyncAudit(self)
         self.commands = AsyncCommands(self)
         self.connections = AsyncConnections(self)
-        self.databases = AsyncDatabases(self)
         self.keys = AsyncKeys(self)
         self.mcp_connections = AsyncMcpConnections(self)
         self.sessions = AsyncSessions(self)
@@ -621,7 +623,11 @@ def _resolve_config(
 ) -> Config:
     key = api_key if api_key is not None else os.environ.get("SI_API_KEY")
     chosen_project = project if project is not None else os.environ.get("SI_PROJECT")
-    chosen_url = base_url if base_url is not None else os.environ.get("SI_BASE_URL")
+    chosen_url = (
+        base_url
+        if base_url is not None
+        else os.environ.get("SI_BASE_URL") or os.environ.get("SI_API_URL") or _config_api_url()
+    )
     seconds = 60.0 if timeout is None else float(timeout)
     retries = 2 if max_retries is None else int(max_retries)
     if seconds <= 0:
@@ -629,6 +635,26 @@ def _resolve_config(
     if retries < 0:
         raise ValueError("max_retries must not be negative")  # noqa: TRY003 - public error copy
     return Config(key or None, chosen_project, (chosen_url or _core.DEFAULT_BASE_URL).rstrip("/"), seconds, retries)
+
+
+def _config_api_url() -> str | None:
+    directory = os.environ.get("SI_CONFIG_DIR")
+    if directory:
+        path = Path(directory) / "config.json"
+    else:
+        home = os.environ.get("HOME")
+        if not home:
+            return None
+        path = Path(home) / ".config" / "si" / "config.json"
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict):
+        api_url = data.get("api_url")
+        if isinstance(api_url, str) and api_url:
+            return api_url
+    return None
 
 
 def _whoami_spec(config: Config) -> RequestSpec:

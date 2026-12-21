@@ -89,6 +89,62 @@ export class Files {
   }
 
   /**
+   * Upload a directory tree to an SVM, keeping modes and owners.
+   *
+   * @example
+   * await vm.files.uploadDir("./site", "/home/user/site");
+   */
+  async uploadDir(
+    local: string,
+    remote: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    const directories = this.#client.local;
+    if (directories === undefined) {
+      throw new RangeError("uploadDir needs Node.js or Bun.");
+    }
+    if (!remote.startsWith("/")) {
+      throw new RangeError("A file path must start with /.");
+    }
+    const archive = await directories.tar(local);
+    await this.#client.send(
+      this.#client.url(remote),
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/x-tar" },
+        body: toBody(archive),
+      },
+      { retry: false, signal: options?.signal },
+    );
+  }
+
+  /**
+   * Download a directory tree from an SVM, keeping modes and owners.
+   *
+   * @example
+   * await vm.files.downloadDir("/home/user/out", "./out");
+   */
+  async downloadDir(
+    remote: string,
+    local: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    const directories = this.#client.local;
+    if (directories === undefined) {
+      throw new RangeError("downloadDir needs Node.js or Bun.");
+    }
+    if (!remote.startsWith("/")) {
+      throw new RangeError("A file path must start with /.");
+    }
+    const response = await this.#client.send(
+      this.#client.url(remote),
+      { method: "GET", headers: { Accept: "application/x-tar" } },
+      { retry: true, signal: options?.signal },
+    );
+    await directories.extract(local, new Uint8Array(await response.arrayBuffer()));
+  }
+
+  /**
    * List a directory.
    *
    * @example
@@ -194,4 +250,10 @@ function isWatchEvent(value: unknown): value is WatchEvent {
       value.kind === "deleted" ||
       value.kind === "moved")
   );
+}
+
+function toBody(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }

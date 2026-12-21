@@ -1,5 +1,6 @@
 import { createExec } from "./exec.js";
 import type { components } from "../generated/api.js";
+import type { ArchiveInput } from "../api/snapshots.js";
 import type { Exec } from "./types.js";
 import { Agents } from "./agents.js";
 import { ConnectionFailedError, NotFoundError, SlashinfraError } from "../errors.js";
@@ -585,6 +586,10 @@ export interface SvmCreateOptions extends Omit<SvmCreate, "ttl_s" | "get_or_crea
   profile?: string;
   /** The lifetime of the SVM in seconds, rounded up to whole seconds; it lives until deleted without one. */
   ttl?: number;
+  /** Create from this registry image; creates the snapshot first. */
+  image?: string;
+  /** Create from this archive path or binary file object; creates the snapshot first. */
+  archive?: ArchiveInput;
 }
 
 /**

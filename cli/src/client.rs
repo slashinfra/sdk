@@ -775,12 +775,25 @@ pub(super) fn query(
     timeout: Option<u64>,
     env: &[String],
 ) -> String {
+    query_with_user(words, cwd, timeout, env, None)
+}
+
+pub(super) fn query_with_user(
+    words: &[String],
+    cwd: Option<&str>,
+    timeout: Option<u64>,
+    env: &[String],
+    user: Option<&str>,
+) -> String {
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     for word in words {
         query.append_pair("arg", word);
     }
     if let Some(cwd) = cwd {
         query.append_pair("cwd", cwd);
+    }
+    if let Some(user) = user {
+        query.append_pair("user", user);
     }
     if let Some(timeout) = timeout {
         query.append_pair("timeout", &timeout.to_string());

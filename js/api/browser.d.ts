@@ -8,6 +8,10 @@ interface SendOptions {
   reauthorize?: (() => Promise<RequestInit>) | undefined;
   invalidateAuth?: (() => void) | undefined;
 }
+interface LocalDirectories {
+  tar(path: string): Promise<Uint8Array>;
+  extract(path: string, data: Uint8Array): Promise<void>;
+}
 interface SvmTransport {
   origin: string;
   headers: Record<string, string>;
@@ -15,6 +19,7 @@ interface SvmTransport {
   invalidate?: (() => void) | undefined;
   fetch: typeof fetch;
   maxRetries: number;
+  local?: LocalDirectories | undefined;
 }
 declare class SvmClient {
   readonly origin: string;
@@ -23,6 +28,7 @@ declare class SvmClient {
   readonly transport: typeof fetch;
   readonly authorize: (() => Promise<Record<string, string>>) | undefined;
   readonly invalidate: (() => void) | undefined;
+  readonly local: LocalDirectories | undefined;
   constructor(options: SvmTransport);
   url(path: string, query?: Query): string;
   send(url: string, init: RequestInit, options: SendOptions): Promise<Response>;
@@ -84,6 +90,8 @@ interface ExecOptions {
   stdin?: ExecStdin;
   /** The timeout in seconds, from 1 to 30, rounded up to whole seconds; longer work belongs in a job. */
   timeout?: number;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the request and the stream. */
   signal?: AbortSignal;
 }
@@ -234,6 +242,12 @@ interface JobWaitResult {
 interface JobStartOptions {
   /** A key that returns the existing job instead of starting a second one. */
   key?: string;
+  /** The absolute working directory; `/home/user` when omitted. */
+  cwd?: string;
+  /** Environment variables for the job only. */
+  env?: Record<string, string>;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the start request. */
   signal?: AbortSignal;
 }
@@ -258,6 +272,12 @@ interface JobWaitOptions {
 interface JobRunOptions {
   /** The longest time to wait in seconds; without it the run waits until the job ends. */
   timeout?: number;
+  /** The absolute working directory; `/home/user` when omitted. */
+  cwd?: string;
+  /** Environment variables for the job only. */
+  env?: Record<string, string>;
+  /** Run as this user, a name or uid in the SVM; the image's user or the default user otherwise. */
+  user?: string;
   /** Cancels the run's requests. */
   signal?: AbortSignal;
 }
@@ -324,6 +344,24 @@ declare class Files {
    * if (file.etag !== null) await vm.files.write("/home/user/notes.txt", "world", { ifMatch: file.etag });
    */
   write(path: string, data: BodyInit, options?: FileWriteOptions): Promise<void>;
+  /**
+   * Upload a directory tree to an SVM, keeping modes and owners.
+   *
+   * @example
+   * await vm.files.uploadDir("./site", "/home/user/site");
+   */
+  uploadDir(local: string, remote: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
+  /**
+   * Download a directory tree from an SVM, keeping modes and owners.
+   *
+   * @example
+   * await vm.files.downloadDir("/home/user/out", "./out");
+   */
+  downloadDir(remote: string, local: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
   /**
    * List a directory.
    *
@@ -563,6 +601,19 @@ export declare class RateLimitError extends SlashinfraError {}
  * }
  */
 export declare class ConnectionFailedError extends SlashinfraError {}
+/**
+ * The wait for a snapshot ran past its timeout; the snapshot keeps running.
+ *
+ * @example
+ * try {
+ *   await si.snapshots.create({ image: "postgres:17", timeout: 1 });
+ * } catch (error) {
+ *   if (error instanceof TimeoutError) console.log(error.message);
+ * }
+ */
+export declare class TimeoutError extends Error {
+  constructor(message: string);
+}
 /**
  * The options of {@link Svm.fromGrant}.
  *
