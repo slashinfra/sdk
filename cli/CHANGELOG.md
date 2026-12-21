@@ -1,5 +1,17 @@
 # CLI changelog
 
+## [0.11.0](https://github.com/slashinfra/sdk/compare/cli-v0.10.1...cli-v0.11.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* create SVMs from OCI images, local images and Dockerfiles; remove databases
+
+### Features
+
+* **cli:** si svm agent setup, si skill install, and si login with a GitHub or email link ([05a8c16](https://github.com/slashinfra/sdk/commit/05a8c16b078a9942d1c5ecf27911c3b312408eb5))
+* create SVMs from OCI images, local images and Dockerfiles; remove databases ([d3d5ae7](https://github.com/slashinfra/sdk/commit/d3d5ae718b417d36f1de02864bab6ede946aadf5))
+
 ## [0.10.1](https://github.com/slashinfra/sdk/compare/cli-v0.10.0...cli-v0.10.1) (2026-12-18)
 
 
