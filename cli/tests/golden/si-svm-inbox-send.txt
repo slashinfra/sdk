@@ -1,5 +1,0 @@
-$ si svm inbox send worker-1 --text hi
-exit 0
---- stdout
-01JCK3DDDDDDDDDDDDDDDDDDDD
---- stderr

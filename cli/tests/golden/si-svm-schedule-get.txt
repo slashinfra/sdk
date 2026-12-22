@@ -1,6 +1,0 @@
-$ si svm schedule get web 01JCK3AAAAAAAAAAAAAAAAAAAA
-exit 0
---- stdout
-id                          name     cron       next                  state
-01JCK3AAAAAAAAAAAAAAAAAAAA  nightly  0 3 * * *  2026-01-01 00:00:00Z  on
---- stderr

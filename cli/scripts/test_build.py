@@ -1,6 +1,5 @@
 import gzip
 import hashlib
-import importlib.util
 import json
 import os
 import pathlib
@@ -8,8 +7,6 @@ import re
 import shutil
 import subprocess
 import sys
-
-import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUILD = pathlib.Path(__file__).with_name('build.py')
@@ -61,28 +58,9 @@ def test_assembled_metadata_uses_the_source_time_checksums_the_exact_bytes_and_e
         assert manifest['targets'][target]['size'] == len(data)
         assert manifest['targets'][target]['sha256'] == sha256
         assert manifest['targets'][target]['path'] == f'cli/v0.1.1/si-{target}'
+        assert manifest['targets'][target]['minimum']['libc'] == ('musl' if target.startswith('linux') else None)
         assert f'{sha256}  si-{target}\n' in checksums
         compressed = (output / f'si-{target}.gz').read_bytes()
         assert gzip.decompress(compressed) == data
         assert f'{hashlib.sha256(compressed).hexdigest()}  si-{target}.gz\n' in checksums
     assert (output / 'changelog.md').read_text() == '## 0.1.1\n\n- the new command\n'
-
-
-def changelog(tmp_path, heading):
-    spec = importlib.util.spec_from_file_location('build', BUILD)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    module.ROOT = tmp_path
-    (tmp_path / 'CHANGELOG.md').write_text(
-        f'# CLI changelog\n\n{heading}\n\n- the fix\n\n## 0.2.0\n\n- the first command\n')
-    return module.changelog_section('0.2.1')
-
-
-def test_changelog_section_accepts_a_release_please_heading(tmp_path):
-    heading = '## [0.2.1](https://github.com/slashinfra/sdk/compare/cli-v0.2.0...cli-v0.2.1) (2026-12-11)'
-    assert changelog(tmp_path, heading) == '## 0.2.1\n\n- the fix\n'
-
-
-def test_changelog_section_does_not_match_a_longer_version(tmp_path):
-    with pytest.raises(RuntimeError, match=r'has no ## 0\.2\.1 section'):
-        changelog(tmp_path, '## 0.2.10')

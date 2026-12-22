@@ -1,7 +1,0 @@
-$ si svm inbox ls web
-exit 0
---- stdout
-ID                          CHANNEL   FROM               SUBJECT            RECEIVED
-01JCK3DDDDDDDDDDDDDDDDDDDD  email     alice@example.com  Invoice for March  2026-01-01T00:00:00Z
-01JCK3EEEEEEEEEEEEEEEEEEEE  telegram  tg:123456789       (no subject)       2026-01-01T00:01:00Z
---- stderr

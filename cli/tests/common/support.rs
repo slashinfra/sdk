@@ -332,7 +332,9 @@ pub(crate) fn credentials_with_login(
             "api_token": {
                 "access_token": access_token,
                 "expires_at": rfc3339(access_expires_at),
-            }
+            },
+            "svm_tokens": {},
+            "names": {},
         }),
     );
     write_cache(directory, &json!({"entries": entries}));

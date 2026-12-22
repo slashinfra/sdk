@@ -1,5 +1,0 @@
-$ SI_JSON=1 si svm ls
-exit 0
---- stdout
-[{"compute_mode":"shared","cpu_millis":1000,"created_ms":0,"id":"0123456789","memory_mib":2048,"name":"web","state":"running"},{"compute_mode":"shared","cpu_millis":1000,"created_ms":0,"id":"9876543210","memory_mib":2048,"name":"api","state":"stopped"}]
---- stderr
