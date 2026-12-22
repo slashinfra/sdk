@@ -27,7 +27,7 @@ it("runs the commands scenarios", async () => {
         });
       }
       if (path === "/jobs") {
-        return json({ results: [{ svm: "build-1", id: "6f1c0f0e8a", job: 7 }] });
+        return json({ results: [{ svm: "build-1", id: "6f1c0f0e8a", state: "started", job: 7 }] });
       }
       if (path === "/jobs/wait") {
         return json({
@@ -97,7 +97,7 @@ it("runs the commands scenarios", async () => {
     });
 
     expect(executed.results[0]).toMatchObject({ exit_code: 0, stdout: "hi\n" });
-    expect(started.results[0]).toMatchObject({ job: 7 });
+    expect(started.results[0]).toMatchObject({ state: "started", job: 7 });
     expect(waited.results[0]).toMatchObject({ state: "exited", log: "done\n" });
     expect(stopped.results[0]).toMatchObject({ stopped: true });
     expect(read).toMatchObject({ content: "hello", encoding: "utf8", size: 5 });

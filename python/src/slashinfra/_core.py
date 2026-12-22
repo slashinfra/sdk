@@ -634,13 +634,15 @@ def parse_job_wait(text: str) -> JobResult:
 
 
 def parse_job_id(body: str, location: str | None) -> int:
-    match = re.search(r"\d+", body)
-    if match is not None:
-        return int(match.group(0))
-    if location is not None:
+    text = body.strip()
+    if text.isascii() and text.isdigit():
+        return int(text)
+    if not text and location is not None:
         match = re.search(rf"{re.escape(JOB_LOG_DIR)}/(\d+)\.log", location)
         if match is not None:
             return int(match.group(1))
+    if text:
+        raise SlashinfraError(0, "invalid_response", text)
     raise SlashinfraError(0, "invalid_response", "The job start did not report a job number.")
 
 

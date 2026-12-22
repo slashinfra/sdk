@@ -800,6 +800,52 @@
         ],
         "type": "object"
       },
+      "CommandStartJobNotStarted": {
+        "description": "The job did not start in one SVM.",
+        "properties": {
+          "exit_code": {
+            "description": "The exit code of the job tool.",
+            "examples": [
+              1
+            ],
+            "type": "integer"
+          },
+          "id": {
+            "description": "The id of the SVM.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "const": "not_started",
+            "description": "`started`, or `not_started` when the job tool in the SVM ended before it ran the script.",
+            "type": "string"
+          },
+          "stderr": {
+            "description": "Why the job did not start, as the tool printed it.",
+            "examples": [
+              "job: cannot start"
+            ],
+            "type": "string"
+          },
+          "svm": {
+            "description": "The SVM reference as it was sent.",
+            "examples": [
+              "build-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "svm",
+          "id",
+          "state",
+          "exit_code",
+          "stderr"
+        ],
+        "type": "object"
+      },
       "CommandStartJobResult": {
         "description": "The job started in one SVM.",
         "properties": {
@@ -817,6 +863,11 @@
             ],
             "type": "integer"
           },
+          "state": {
+            "const": "started",
+            "description": "`started`, or `not_started` when the job tool in the SVM ended before it ran the script.",
+            "type": "string"
+          },
           "svm": {
             "description": "The SVM reference as it was sent.",
             "examples": [
@@ -828,6 +879,7 @@
         "required": [
           "svm",
           "id",
+          "state",
           "job"
         ],
         "type": "object"
@@ -907,7 +959,7 @@
         "type": "object"
       },
       "CommandStartJobsResults": {
-        "description": "The job numbers of `POST /jobs`, one per SVM.",
+        "description": "The job number of each SVM, or why its job did not start.",
         "properties": {
           "results": {
             "description": "One entry per SVM, in the order of the request.",
@@ -916,6 +968,10 @@
                 {
                   "$ref": "#/components/schemas/CommandStartJobResult",
                   "description": "The job started in one SVM."
+                },
+                {
+                  "$ref": "#/components/schemas/CommandStartJobNotStarted",
+                  "description": "The job did not start in one SVM."
                 },
                 {
                   "$ref": "#/components/schemas/CommandFailure",
@@ -1722,6 +1778,7 @@
           "connection_not_found",
           "connection_refused",
           "cpu_busy",
+          "cwd_not_found",
           "dedicated_capacity",
           "default_project",
           "disk_full",
@@ -1812,6 +1869,7 @@
           "precondition_failed",
           "private_key",
           "profile_not_found",
+          "program_not_found",
           "project_limit",
           "project_not_empty",
           "project_not_found",
@@ -9664,11 +9722,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandStartJobsResults",
-                  "description": "The job numbers of `POST /jobs`, one per SVM."
+                  "description": "The job number of each SVM, or why its job did not start."
                 }
               }
             },
-            "description": "The job numbers of `POST /jobs`, one per SVM."
+            "description": "The job number of each SVM, or why its job did not start."
           },
           "400": {
             "content": {

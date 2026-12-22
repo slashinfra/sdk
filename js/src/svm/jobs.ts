@@ -67,7 +67,16 @@ export class Jobs {
       }
     }
     const response = await this.#post(query, script, options?.signal);
-    const id = Number((await response.text()).trim());
+    const text = (await response.text()).trim();
+    const exit = response.headers.get("x-exit-code");
+    if (exit !== null && exit !== "0") {
+      throw new SlashinfraError({
+        status: 0,
+        code: "invalid_response",
+        summary: text || "The job did not start.",
+      });
+    }
+    const id = Number(text);
     if (!Number.isInteger(id) || id <= 0) {
       throw new SlashinfraError({
         status: 0,

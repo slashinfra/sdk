@@ -29,7 +29,9 @@ def case_commands_resource(mode: str) -> None:
                 },
             )
         if path == "/jobs":
-            return httpx.Response(200, json={"results": [{"svm": "build-1", "id": "6f1c0f0e8a", "job": 7}]})
+            return httpx.Response(
+                200, json={"results": [{"svm": "build-1", "id": "6f1c0f0e8a", "state": "started", "job": 7}]}
+            )
         if path == "/jobs/wait":
             return httpx.Response(
                 200,
@@ -118,7 +120,7 @@ def case_commands_resource(mode: str) -> None:
     ).run(run)
 
     assert (executed.results[0].exit_code, executed.results[0].stdout) == (0, "hi\n")
-    assert started.results[0].job == 7
+    assert (started.results[0].state, started.results[0].job) == ("started", 7)
     assert (waited.results[0].state, waited.results[0].log) == ("exited", "done\n")
     assert stopped.results[0].stopped is True
     assert (read.content, read.encoding, read.size) == ("hello", "utf8", 5)

@@ -296,6 +296,37 @@ def case_services_add_with_the_same_definition_keeps_the_running_service(mode: s
     assert (service.name, service.state, service.command) == ("web", "running", ["npm", "start"])
     assert [_args(request) for request in requests] == [["ls", "--json"]]
 
+    waiting: list[httpx.Request] = []
+
+    def backoff_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.test":
+            return httpx.Response(200, json=svm_payload())
+        waiting.append(request)
+        if _args(request)[0] == "ls":
+            return _exec(json.dumps([{**SERVICE, "state": "backoff"}]))
+        return _exec(json.dumps(SERVICE))
+
+    def run_backoff(si: Any) -> object:
+        if mode == "sync":
+            return si.svms.get("user-ada").services.add(
+                "web", ["npm", "start"], port=3000, dir="/home/user", env={"DEBUG": "1"}, needs=["db"]
+            )
+
+        async def go() -> object:
+            vm = await si.svms.get("user-ada")
+            return await vm.services.add(
+                "web", ["npm", "start"], port=3000, dir="/home/user", env={"DEBUG": "1"}, needs=["db"]
+            )
+
+        return go()
+
+    backed_off = Harness(mode, backoff_handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        run_backoff
+    )
+
+    assert (backed_off.name, backed_off.state) == ("web", "running")
+    assert [_args(request) for request in waiting] == [["ls", "--json"], ["get", "web", "--json"]]
+
 
 def case_services_add_with_other_arguments_replaces_the_service(mode: str) -> None:
     requests: list[httpx.Request] = []

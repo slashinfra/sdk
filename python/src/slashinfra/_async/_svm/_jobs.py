@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import httpx
 
 from slashinfra import _core, _program
-from slashinfra._errors import NotFoundError
+from slashinfra._errors import NotFoundError, SlashinfraError
 from slashinfra._svm_types import JobRunResult
 
 if TYPE_CHECKING:
@@ -227,7 +227,11 @@ def _logs_spec(svm: _AsyncSvmBase, job_id: int) -> _core.RequestSpec:
 
 def _parse_started_id(response: httpx.Response) -> int:
     _core.svm_checked(response)
-    return _core.parse_job_id(response.text, response.headers.get("location"))
+    exit_code = response.headers.get("x-exit-code")
+    text = response.text
+    if exit_code is not None and exit_code != "0":
+        raise SlashinfraError(0, "invalid_response", text.strip() or "The job did not start.")
+    return _core.parse_job_id(text, response.headers.get("location"))
 
 
 def _parse_job_list(response: httpx.Response) -> builtins.list[_core.JobInfo]:

@@ -1897,6 +1897,34 @@ export interface components {
        */
       truncated: boolean;
     };
+    /** @description The job did not start in one SVM. */
+    CommandStartJobNotStarted: {
+      /**
+       * @description The exit code of the job tool.
+       * @example 1
+       */
+      exit_code: number;
+      /**
+       * @description The id of the SVM.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description `started`, or `not_started` when the job tool in the SVM ended before it ran the script.
+       * @constant
+       */
+      state: "not_started";
+      /**
+       * @description Why the job did not start, as the tool printed it.
+       * @example job: cannot start
+       */
+      stderr: string;
+      /**
+       * @description The SVM reference as it was sent.
+       * @example build-1
+       */
+      svm: string;
+    };
     /** @description The job started in one SVM. */
     CommandStartJobResult: {
       /**
@@ -1909,6 +1937,11 @@ export interface components {
        * @example 1
        */
       job: number;
+      /**
+       * @description `started`, or `not_started` when the job tool in the SVM ended before it ran the script.
+       * @constant
+       */
+      state: "started";
       /**
        * @description The SVM reference as it was sent.
        * @example build-1
@@ -1955,11 +1988,12 @@ export interface components {
        */
       user?: string;
     };
-    /** @description The job numbers of `POST /jobs`, one per SVM. */
+    /** @description The job number of each SVM, or why its job did not start. */
     CommandStartJobsResults: {
       /** @description One entry per SVM, in the order of the request. */
       results: (
         | components["schemas"]["CommandStartJobResult"]
+        | components["schemas"]["CommandStartJobNotStarted"]
         | components["schemas"]["CommandFailure"]
       )[];
     };
@@ -2362,6 +2396,7 @@ export interface components {
       | "connection_not_found"
       | "connection_refused"
       | "cpu_busy"
+      | "cwd_not_found"
       | "dedicated_capacity"
       | "default_project"
       | "disk_full"
@@ -2452,6 +2487,7 @@ export interface components {
       | "precondition_failed"
       | "private_key"
       | "profile_not_found"
+      | "program_not_found"
       | "project_limit"
       | "project_not_empty"
       | "project_not_found"
@@ -6698,7 +6734,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The job numbers of `POST /jobs`, one per SVM. */
+      /** @description The job number of each SVM, or why its job did not start. */
       200: {
         headers: {
           [name: string]: unknown;

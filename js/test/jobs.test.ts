@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { NotFoundError } from "../src/index.js";
+import { NotFoundError, SlashinfraError } from "../src/index.js";
 import { text, step } from "./helpers.js";
 import { createVm } from "./helpers.js";
 
@@ -17,6 +17,35 @@ it("runs the jobs scenarios", async () => {
     expect(url.pathname).toBe("/usr/bin/job");
     expect(url.searchParams.getAll("arg")).toEqual(["-q", "--key", "build"]);
     expect(await requests[0]?.text()).toBe("echo hi");
+  });
+  await step("reports a job tool that did not start with its stderr", async () => {
+    const { vm } = await createVm(() =>
+      text("job: /bin/bash: No such file or directory\n", 200, { "x-exit-code": "127" }),
+    );
+
+    let caught: unknown;
+    try {
+      await vm.jobs.start("echo hi");
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(SlashinfraError);
+    expect(caught).toMatchObject({
+      status: 0,
+      code: "invalid_response",
+      summary: "job: /bin/bash: No such file or directory",
+    });
+
+    const missingCwd = await createVm(() =>
+      text("svm: cd: /missing: No such file or directory\n", 422, {
+        "x-si-error": "cwd_not_found",
+      }),
+    );
+    await expect(missingCwd.vm.jobs.start("echo hi", { cwd: "/missing" })).rejects.toMatchObject({
+      status: 422,
+      code: "cwd_not_found",
+    });
   });
   await step("starts a job from an argv list without a script body", async () => {
     const { vm, requests } = await createVm(() => text("8\n"));

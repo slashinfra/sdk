@@ -304,15 +304,32 @@ class CommandReadFileResult(BaseModel):
     truncated: Annotated[bool, Field(description="True when the file is larger than 512 KiB.", examples=[False])]
 
 
+class CommandStartJobNotStarted(BaseModel):
+    exit_code: Annotated[int, Field(description="The exit code of the job tool.", examples=[1])]
+    id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
+    state: Annotated[
+        Literal["not_started"],
+        Field(description="`started`, or `not_started` when the job tool in the SVM ended before it ran the script."),
+    ]
+    stderr: Annotated[
+        str, Field(description="Why the job did not start, as the tool printed it.", examples=["job: cannot start"])
+    ]
+    svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
+
+
 class CommandStartJobResult(BaseModel):
     id: Annotated[str, Field(description="The id of the SVM.", examples=["6f1c0f0e8a"])]
     job: Annotated[int, Field(description="The job number of the SVM.", examples=[1])]
+    state: Annotated[
+        Literal["started"],
+        Field(description="`started`, or `not_started` when the job tool in the SVM ended before it ran the script."),
+    ]
     svm: Annotated[str, Field(description="The SVM reference as it was sent.", examples=["build-1"])]
 
 
 class CommandStartJobsResults(BaseModel):
     results: Annotated[
-        list[CommandStartJobResult | CommandFailure],
+        list[CommandStartJobResult | CommandStartJobNotStarted | CommandFailure],
         Field(description="One entry per SVM, in the order of the request."),
     ]
 
@@ -619,6 +636,7 @@ class ErrorCode(StrEnum):
     connection_not_found = "connection_not_found"
     connection_refused = "connection_refused"
     cpu_busy = "cpu_busy"
+    cwd_not_found = "cwd_not_found"
     dedicated_capacity = "dedicated_capacity"
     default_project = "default_project"
     disk_full = "disk_full"
@@ -709,6 +727,7 @@ class ErrorCode(StrEnum):
     precondition_failed = "precondition_failed"
     private_key = "private_key"
     profile_not_found = "profile_not_found"
+    program_not_found = "program_not_found"
     project_limit = "project_limit"
     project_not_empty = "project_not_empty"
     project_not_found = "project_not_found"

@@ -1,3 +1,4 @@
+import json
 import pathlib
 
 from .fixture import ID
@@ -23,3 +24,56 @@ class ExecFilesMixin:
         destination = pathlib.Path(self.home.name)/'destination'
         self.run_cli('svm', 'cp','-r',ID+':tree',str(destination))
         self.assertEqual((destination/'test.txt').read_bytes(),b'tree bytes')
+
+    def test_job_start_reports_a_tool_that_did_not_start(self):
+        def route(method, path, body):
+            if path.startswith('/svms/'):
+                return 200, {}, {'id': ID, 'name': 'web', 'state': 'running'}
+            if path.startswith('/usr/bin/job'):
+                return 200, {'X-Exit-Code': '1'}, (
+                    b'job: first error\njob: /bin/bash: No such file or directory\n'
+                )
+            return 200, {}, b''
+        self.server.route = route
+
+        failed = self.run_cli('svm', 'job', 'start', ID, '-c', 'echo hi', code=1)
+        self.assertEqual(
+            failed.stderr,
+            b'The job did not start: job: /bin/bash: No such file or directory\n',
+        )
+        self.assertEqual(failed.stdout, b'')
+
+        failed_json = self.run_cli(
+            'svm', 'job', 'start', ID, '-c', 'echo hi', '--json', code=1, piped=True
+        )
+        self.assertEqual(
+            json.loads(failed_json.stdout),
+            {
+                'svm': ID,
+                'id': ID,
+                'state': 'not_started',
+                'exit_code': 1,
+                'stderr': 'job: first error\njob: /bin/bash: No such file or directory\n',
+            },
+        )
+        self.assertEqual(failed_json.stderr, b'')
+
+        for status, code in [(422, 'cwd_not_found'), (404, 'not_found')]:
+            def missing_cwd_route(method, path, body, status=status, code=code):
+                if path.startswith('/svms/'):
+                    return 200, {}, {'id': ID, 'name': 'web', 'state': 'running'}
+                return status, {'X-Si-Error': code}, b'svm: cd: /missing: No such file or directory\n'
+            self.server.route = missing_cwd_route
+            missing = self.run_cli(
+                'svm', 'exec', ID, '--cwd', '/missing', '--json', '--', 'true', code=4, piped=True
+            )
+            self.assertEqual(
+                json.loads(missing.stderr),
+                {
+                    'error': 'no directory /missing in the SVM; its home is /home/user',
+                    'code': 'cwd_not_found',
+                    'fix': 'Create the folder or change `cwd`.',
+                    'docs': 'https://slashinfra.com/docs/reference/errors.md#cwd_not_found',
+                },
+            )
+            self.assertEqual(missing.stdout, b'')

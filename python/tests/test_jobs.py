@@ -4,7 +4,7 @@ import httpx
 import pytest
 from conftest import Clock, Harness, patch_attr, run_modes, svm_payload, with_svm
 
-from slashinfra import NotFoundError
+from slashinfra import NotFoundError, SlashinfraError
 
 JOB_LIST = (
     "JOB\tSTATE\tCODE\tPID\tCPU_S\tMEM_MIB\tSTARTED\tCOMMAND\n"
@@ -31,6 +31,50 @@ def case_start_script_sends_body_and_parses_the_number(mode: str) -> None:
     assert requests[0].url.path == "/usr/bin/job"
     assert requests[0].url.params.get_list("arg") == ["-q"]
     assert requests[0].content == b"npm run build"
+
+
+def case_start_reports_a_job_tool_that_did_not_start(mode: str) -> None:
+    replies: list[httpx.Response] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.test":
+            return httpx.Response(200, json=svm_payload())
+        return replies.pop(0)
+
+    def run(si: Any) -> object:
+        return with_svm(mode, si, lambda vm: vm.jobs.start("echo hi"))
+
+    replies[:] = [
+        httpx.Response(
+            200,
+            text="job: /bin/bash: No such file or directory\n",
+            headers={"x-exit-code": "127"},
+        )
+    ]
+    with pytest.raises(SlashinfraError) as raised:
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert (raised.value.status, raised.value.code) == (0, "invalid_response")
+    assert raised.value.summary == "job: /bin/bash: No such file or directory"
+
+    replies[:] = [httpx.Response(200, text="/usr/bin/job: line 129: sudo: command not found\n")]
+    with pytest.raises(SlashinfraError) as not_number:
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert (not_number.value.status, not_number.value.code) == (0, "invalid_response")
+    assert not_number.value.summary == "/usr/bin/job: line 129: sudo: command not found"
+
+    replies[:] = [
+        httpx.Response(
+            422,
+            text="svm: cd: /missing: No such file or directory\n",
+            headers={"x-si-error": "cwd_not_found"},
+        )
+    ]
+    with pytest.raises(SlashinfraError) as missing_cwd:
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert (missing_cwd.value.status, missing_cwd.value.code) == (422, "cwd_not_found")
 
 
 def case_start_with_a_key_and_argv(mode: str) -> None:
@@ -255,6 +299,7 @@ def case_logs_and_kill(mode: str) -> None:
 
 def test_jobs(monkeypatch) -> None:
     run_modes(monkeypatch, case_start_script_sends_body_and_parses_the_number)
+    run_modes(monkeypatch, case_start_reports_a_job_tool_that_did_not_start)
     run_modes(monkeypatch, case_start_with_a_key_and_argv)
     run_modes(monkeypatch, case_start_falls_back_to_the_location_header)
     run_modes(monkeypatch, case_list_parses_the_tab_separated_rows)

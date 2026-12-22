@@ -69,7 +69,10 @@ export class Services {
       if (existing.state === "running") {
         return existing;
       }
-      if (existing.state === "starting" && options?.port !== undefined) {
+      if (
+        (existing.state === "starting" || existing.state === "backoff") &&
+        options?.port !== undefined
+      ) {
         return this.#waitRunning(name, options);
       }
     }

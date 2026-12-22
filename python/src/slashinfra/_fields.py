@@ -130,14 +130,23 @@ class CommandReadFileResult(TypedDict):
     truncated: bool
 
 
+class CommandStartJobNotStarted(TypedDict):
+    exit_code: int
+    id: str
+    state: Literal["not_started"]
+    stderr: str
+    svm: str
+
+
 class CommandStartJobResult(TypedDict):
     id: str
     job: int
+    state: Literal["started"]
     svm: str
 
 
 class CommandStartJobsResults(TypedDict):
-    results: list[CommandStartJobResult | CommandFailure]
+    results: list[CommandStartJobResult | CommandStartJobNotStarted | CommandFailure]
 
 
 class CommandStopJobResult(TypedDict):
@@ -269,6 +278,7 @@ ErrorCode: TypeAlias = Literal[
     "connection_not_found",
     "connection_refused",
     "cpu_busy",
+    "cwd_not_found",
     "dedicated_capacity",
     "default_project",
     "disk_full",
@@ -359,6 +369,7 @@ ErrorCode: TypeAlias = Literal[
     "precondition_failed",
     "private_key",
     "profile_not_found",
+    "program_not_found",
     "project_limit",
     "project_not_empty",
     "project_not_found",

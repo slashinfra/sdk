@@ -178,6 +178,24 @@ it("runs the services scenarios", async () => {
 
     expect(service).toEqual(SERVICE);
     expect(requests.map(argsOf)).toEqual([["ls", "--json"]]);
+
+    const backoff = await createVm((request) =>
+      argsOf(request)[0] === "ls"
+        ? execText(JSON.stringify([{ ...SERVICE, state: "backoff" }]))
+        : execText(JSON.stringify(SERVICE)),
+    );
+    const waited = await backoff.vm.services.add("web", ["npm", "start"], {
+      port: 3000,
+      dir: "/home/user",
+      env: { DEBUG: "1" },
+      needs: ["db"],
+    });
+
+    expect(waited).toEqual(SERVICE);
+    expect(backoff.requests.map(argsOf)).toEqual([
+      ["ls", "--json"],
+      ["get", "web", "--json"],
+    ]);
   });
   await step("replaces a service whose definition changed", async () => {
     const { vm, requests } = await createVm((request) => {

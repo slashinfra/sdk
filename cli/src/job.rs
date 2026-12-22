@@ -21,13 +21,13 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
     match command {
         Job::Start(execution) => {
             execution_words(execution.command.as_ref(), &execution.program)?;
-            let connection = Connection::svm(execution.svm.as_deref(), project)?;
+            let (connection, id) = Connection::svm_target(execution.svm.as_deref(), project)?;
             let cwd = execution
                 .cwd
                 .as_deref()
                 .map(|cwd| guest::resolve_path(cwd, false));
-            let number = if let Some(script) = &execution.command {
-                start_job_with_user(
+            let outcome = if let Some(script) = &execution.command {
+                start_job_outcome(
                     &connection,
                     script,
                     cwd.as_deref(),
@@ -36,37 +36,53 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
                 )?
             } else {
                 let words = [&["-q".into()][..], &execution.program].concat();
-                parse_number(
-                    &connection
-                        .checked(
-                            Method::POST,
-                            &format!(
-                                "/usr/bin/job?{}",
-                                query_with_user(
-                                    &words,
-                                    cwd.as_deref(),
-                                    None,
-                                    &execution.env,
-                                    execution.user.as_deref(),
-                                )
-                            ),
-                            vec![],
-                        )
-                        .map_err(|error| guest::cwd_error(error, cwd.as_deref()))?
-                        .text()?,
-                )?
+                let response = connection
+                    .checked(
+                        Method::POST,
+                        &format!(
+                            "/usr/bin/job?{}",
+                            query_with_user(
+                                &words,
+                                cwd.as_deref(),
+                                None,
+                                &execution.env,
+                                execution.user.as_deref(),
+                            )
+                        ),
+                        vec![],
+                    )
+                    .map_err(|error| guest::cwd_error(error, cwd.as_deref()))?;
+                job_start_response(response)?
             };
-            if json {
-                write_json(&json!({"svm": connection.svm, "job": number}))?;
-            } else {
-                println!("{number}");
-                if io::stderr().is_terminal() {
-                    eprintln!(
-                        "job {number} started; si svm job logs {number} -f follows it, si svm job wait {number} waits for it"
-                    );
+            match outcome {
+                StartOutcome::Started(number) => {
+                    if json {
+                        write_json(&json!({"svm": connection.svm, "job": number}))?;
+                    } else {
+                        println!("{number}");
+                        if io::stderr().is_terminal() {
+                            eprintln!(
+                                "job {number} started; si svm job logs {number} -f follows it, si svm job wait {number} waits for it"
+                            );
+                        }
+                    }
+                    Ok(0)
+                }
+                StartOutcome::NotStarted { exit_code, stderr } => {
+                    if json {
+                        write_json(&json!({
+                            "svm": connection.svm,
+                            "id": id,
+                            "state": "not_started",
+                            "exit_code": exit_code,
+                            "stderr": keep_end(&stderr, 1024),
+                        }))?;
+                    } else {
+                        eprintln!("The job did not start: {}", last_line(&stderr));
+                    }
+                    Ok(1)
                 }
             }
-            Ok(0)
         }
         Job::Ls { svm } => job_result(&Connection::svm(svm.as_deref(), project)?, &["ls".into()]),
         Job::Kill { svm, number } => {
@@ -141,22 +157,32 @@ pub(super) fn parse_number(value: &str) -> Result<u64> {
     Ok(value.parse()?)
 }
 
+enum StartOutcome {
+    Started(u64),
+    NotStarted { exit_code: u8, stderr: String },
+}
+
 pub(super) fn start_job(
     connection: &Connection,
     script: &str,
     cwd: Option<&str>,
     env: &[String],
 ) -> Result<u64> {
-    start_job_with_user(connection, script, cwd, env, None)
+    match start_job_outcome(connection, script, cwd, env, None)? {
+        StartOutcome::Started(number) => Ok(number),
+        StartOutcome::NotStarted { stderr, .. } => {
+            Err(format!("The job did not start: {}", last_line(&stderr)).into())
+        }
+    }
 }
 
-fn start_job_with_user(
+fn start_job_outcome(
     connection: &Connection,
     script: &str,
     cwd: Option<&str>,
     env: &[String],
     user: Option<&str>,
-) -> Result<u64> {
+) -> Result<StartOutcome> {
     if script.trim().is_empty() || script.len() > 1024 * 1024 {
         return Err(usage("the script must contain 1 byte to 1 MiB"));
     }
@@ -170,8 +196,37 @@ fn start_job_with_user(
             script.as_bytes().to_vec(),
         )
         .map_err(|error| guest::cwd_error(error, cwd))?;
-    parse_number(&response.text()?)
+    job_start_response(response)
+}
+
+fn job_start_response(response: crate::timing::Response) -> Result<StartOutcome> {
+    let exit_code = exit_code(&response, false)?;
+    let body = response.text()?;
+    if exit_code != 0 {
+        return Ok(StartOutcome::NotStarted {
+            exit_code,
+            stderr: body,
+        });
+    }
+    parse_number(&body)
+        .map(StartOutcome::Started)
         .map_err(|error| format!("the SVM did not print a job number: {error}").into())
+}
+
+fn last_line(text: &str) -> &str {
+    text.trim_end().rsplit('\n').next().unwrap_or("").trim()
+}
+
+/// The end of a failed job start's output within `max_bytes`, cut at a character boundary.
+fn keep_end(text: &str, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text.to_owned();
+    }
+    let mut start = text.len() - max_bytes;
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    text.get(start..).unwrap_or("").to_owned()
 }
 
 fn job_result(connection: &Connection, words: &[String]) -> Result<u8> {

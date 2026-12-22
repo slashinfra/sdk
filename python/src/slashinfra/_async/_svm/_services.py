@@ -189,7 +189,7 @@ class AsyncSvmServices:
         if existing is not None and _same_definition(existing, program, port, dir, env, needs, stop_signal):
             if existing.state == "running":
                 return existing
-            if existing.state == "starting" and port is not None:
+            if existing.state in ("starting", "backoff") and port is not None:
                 return await self._wait_running(name, timeout)
         if existing is not None:
             _program.require_ok(await self._svm.exec(_remove_argv(name)), "svc")

@@ -26,7 +26,8 @@ pub(super) fn resolve_path(path: &str, home_trailing_slash: bool) -> String {
         format!("{HOME}/{}", path.strip_prefix("~/").unwrap_or(path))
     }
 }
-/// Maps the guest's missing working directory refusal to a usage error that names the guest home.
+/// Maps the guest's missing working directory refusal to `cwd_not_found` with a message that names the folder and the guest home. The
+/// node answers `cwd_not_found`; an older node answers `not_found`.
 pub(super) fn cwd_error(
     error: Box<dyn std::error::Error>,
     cwd: Option<&str>,
@@ -35,9 +36,18 @@ pub(super) fn cwd_error(
         && error
             .downcast_ref::<crate::auth::ApiError>()
             .and_then(crate::auth::ApiError::code)
-            == Some("not_found")
+            .is_some_and(|code| matches!(code, "cwd_not_found" | "not_found"))
     {
-        return crate::usage(format!("no directory {cwd} in the SVM; its home is {HOME}"));
+        let message = format!("no directory {cwd} in the SVM; its home is {HOME}");
+        return crate::auth::error_of(
+            &serde_json::json!({
+                "error": message,
+                "code": "cwd_not_found",
+                "fix": "Create the folder or change `cwd`.",
+            })
+            .to_string(),
+            "",
+        );
     }
     error
 }
