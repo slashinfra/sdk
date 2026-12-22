@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.6.0](https://github.com/slashinfra/sdk/compare/js-v0.5.0...js-v0.6.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* create SVMs from OCI images, local images and Dockerfiles; remove databases
+
+### Features
+
+* **cli:** si svm agent setup, si skill install, and si login with a GitHub or email link ([05a8c16](https://github.com/slashinfra/sdk/commit/05a8c16b078a9942d1c5ecf27911c3b312408eb5))
+* component descriptions in the API spec and generated clients ([a4c9d4d](https://github.com/slashinfra/sdk/commit/a4c9d4d6fec0fae960436f4961746b442d141143))
+* create SVMs from OCI images, local images and Dockerfiles; remove databases ([d3d5ae7](https://github.com/slashinfra/sdk/commit/d3d5ae718b417d36f1de02864bab6ede946aadf5))
+* **js:** SVM mailbox methods and si.self.get ([df76bda](https://github.com/slashinfra/sdk/commit/df76bdaa389b4740bff85b51155a8a3db0d06a7a))
+* SvmDetail, mailbox routes by reference and message permissions in the generated clients ([04b45e2](https://github.com/slashinfra/sdk/commit/04b45e2b6139cfd624c649a5307daca3111855f8))
+
 ## [0.5.0](https://github.com/slashinfra/sdk/compare/js-v0.4.0...js-v0.5.0) (2026-12-18)
 
 
