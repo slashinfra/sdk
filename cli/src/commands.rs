@@ -60,14 +60,14 @@ pub(crate) fn delete_json(id: &str, name: Option<&str>) -> serde_json::Value {
 }
 
 pub(crate) fn reference_name<'a>(prefix: &str, reference: &'a str) -> Option<&'a str> {
-    let Some(suffix) = reference.strip_prefix(prefix) else {
-        return Some(reference);
-    };
-    let is_id = suffix.len() == 10
-        && suffix
-            .bytes()
-            .all(|byte| b"0123456789abcdefghjkmnpqrstvwxyz".contains(&byte));
-    (!is_id).then_some(reference)
+    match reference.strip_prefix(prefix) {
+        Some(suffix) if client::is_svm_id(suffix) => None,
+        _ => Some(reference),
+    }
+}
+
+pub(crate) fn quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 pub(crate) fn confirm_delete(yes: bool, prompt: &str) -> crate::Result<bool> {

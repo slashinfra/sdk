@@ -83,6 +83,6 @@ Examples:
   si svm default web            # later commands may omit the SVM
 
 Output: the name. With --json: a CreatedSvm record
-  default, exec, expires_at, generation, host, id, labels, name, project, region, toolsets, url
+  exec, expires_at, generation, host, id, labels, name, project, region, toolsets, url, default
   schema: si schema created-svm
 --- stderr

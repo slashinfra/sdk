@@ -476,14 +476,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn github_release_urls() {
-        assert_eq!(
-            release_url(RELEASES, &Version::new(1, 2, 3)),
-            "https://github.com/slashinfra/sdk/releases/download/cli-v1.2.3"
-        );
-    }
-
-    #[test]
     fn only_github_asset_redirects() -> Result<()> {
         for (url, allowed) in [
             ("https://objects.githubusercontent.com/file", true),

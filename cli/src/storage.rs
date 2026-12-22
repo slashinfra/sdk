@@ -8,7 +8,6 @@ use crate::{
 };
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::io::{self, IsTerminal};
 
 /// Runs one `si org storage` command and returns the process exit code.
 pub(super) fn run(command: &Storage, json_output: bool) -> Result<u8> {
@@ -128,16 +127,8 @@ fn read_secret_key(stdin_flag: bool) -> Result<String> {
             "give --secret-key-stdin and pipe the secret access key into standard input; it is never a command-line argument:\n  printf '%s' \"$SECRET\" | si org storage connect --secret-key-stdin ...",
         ));
     }
-    if io::stdin().is_terminal() {
-        return Err(usage(
-            "standard input is a terminal; pipe the secret access key with --secret-key-stdin",
-        ));
-    }
-    let secret = crate::read_stdin()?
-        .trim_end_matches(&['\r', '\n'][..])
-        .to_string();
-    if secret.is_empty() {
-        return Err(usage("the secret access key from standard input is empty"));
-    }
-    Ok(secret)
+    crate::read_stdin_secret(
+        "standard input is a terminal; pipe the secret access key with --secret-key-stdin",
+        "the secret access key from standard input is empty",
+    )
 }

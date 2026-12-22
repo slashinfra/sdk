@@ -6,6 +6,7 @@
 //! therefore answers a `~/x` with the absolute home path, and zsh's registration inserts that answer with
 //! `compadd -U`, which has no prefix to match and does not quote a `~` it does not see.
 
+use crate::commands::quote;
 use clap::{Command, CommandFactory};
 use clap_complete::env::{Bash, Elvish, EnvCompleter, Fish, Powershell, Shells, Zsh};
 use std::{
@@ -100,8 +101,3 @@ const WRAPPER: &str = r#"function FUNCTION() {
     FUNCTION_stock "$@"
 }
 "#;
-
-/// `value` as one zsh word: a single-quoted string, with an embedded `'` closed, escaped and reopened.
-fn quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}

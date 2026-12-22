@@ -1,4 +1,9 @@
-use crate::{Result, client::Connection, json::write_json, usage};
+use crate::{
+    Result,
+    client::{Connection, websocket_base},
+    json::write_json,
+    usage,
+};
 use serde_json::json;
 use std::{
     io::{self, Read, Write},
@@ -214,12 +219,6 @@ fn bind(target: Target) -> Result<TcpListener> {
     Ok(listener)
 }
 
-/// An SVM host may answer plain HTTP on a local origin; the forward route is the same host over a WebSocket.
-fn websocket_base(base: &str) -> String {
-    base.replacen("https://", "wss://", 1)
-        .replacen("http://", "ws://", 1)
-}
-
 fn listen(
     target: Target,
     listener: &TcpListener,
@@ -281,47 +280,40 @@ fn pipe(
     stopped: &AtomicBool,
 ) -> Result<()> {
     let started = crate::timing::started();
-    let mut refreshed = false;
-    let mut socket = loop {
-        let headers = crate::oauth::auth_headers(
-            &connection.client,
-            connection.request_resource().as_deref(),
-        )?;
-        let mut request = url.into_client_request()?;
-        request
-            .headers_mut()
-            .insert("user-agent", crate::client::user_agent().parse()?);
-        let authorization: tungstenite::http::HeaderValue = headers.authorization.parse()?;
-        // The SVM host reads `authorization`; `x-si-authorization` is the forward route's own key header.
-        request
-            .headers_mut()
-            .insert("authorization", authorization.clone());
-        request
-            .headers_mut()
-            .insert("x-si-authorization", authorization);
-        if let Some(value) = crate::timing::diag()? {
-            request.headers_mut().insert("x-si-diag", value.parse()?);
-        }
-        match tungstenite::connect(request) {
-            Ok((socket, _)) => break socket,
-            Err(error) => {
-                if !refreshed
-                    && let tungstenite::Error::Http(response) = &error
-                    && crate::oauth::is_invalid_token(response.status(), response.headers())
-                    && headers.invalidate()?
-                {
-                    refreshed = true;
-                    continue;
-                }
-                if headers.login
-                    && let tungstenite::Error::Http(response) = &error
-                    && response.status().as_u16() == 401
-                    && crate::oauth::is_invalid_token(response.status(), response.headers())
-                {
-                    return Err(crate::oauth::expired_login_error());
-                }
-                return Err(refused(error));
+    let diag = crate::timing::diag()?;
+    let (headers, result) = crate::auth::connect_with_auth(
+        &connection.client,
+        connection.request_resource().as_deref(),
+        |headers| {
+            let mut request = url.into_client_request()?;
+            request
+                .headers_mut()
+                .insert("user-agent", crate::client::user_agent().parse()?);
+            let authorization: tungstenite::http::HeaderValue = headers.authorization.parse()?;
+            // The SVM host reads `authorization`; `x-si-authorization` is the forward route's own key header.
+            request
+                .headers_mut()
+                .insert("authorization", authorization.clone());
+            request
+                .headers_mut()
+                .insert("x-si-authorization", authorization);
+            if let Some(value) = &diag {
+                request.headers_mut().insert("x-si-diag", value.parse()?);
             }
+            tungstenite::connect(request).map(|(socket, _)| socket)
+        },
+    )?;
+    let mut socket = match result {
+        Ok(socket) => socket,
+        Err(error) => {
+            if headers.login
+                && let tungstenite::Error::Http(response) = &error
+                && response.status().as_u16() == 401
+                && crate::oauth::is_invalid_token(response.status(), response.headers())
+            {
+                return Err(crate::oauth::expired_login_error());
+            }
+            return Err(refused(error));
         }
     };
     if let Some(started) = started {

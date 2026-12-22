@@ -7,10 +7,8 @@ use crate::{
     usage,
 };
 use reqwest::Method;
-use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
-use serde_json::Value;
-use std::fmt;
+use serde::Deserialize;
+use serde_json::{Map, Value};
 
 pub(super) fn run(
     from: Option<&str>,
@@ -49,7 +47,6 @@ pub(super) fn run(
     let to_ms = record.get("to_ms").and_then(Value::as_i64).unwrap_or(0);
     let width = ordered
         .totals
-        .0
         .iter()
         .map(|(metric, _)| metric.chars().count())
         .chain(std::iter::once("period".len()))
@@ -61,7 +58,7 @@ pub(super) fn run(
         rfc3339_ms(from_ms),
         rfc3339_ms(to_ms)
     );
-    for (metric, value) in ordered.totals.0 {
+    for (metric, value) in ordered.totals {
         let number = value.as_i64().map_or_else(
             || {
                 value
@@ -91,35 +88,5 @@ fn parse_time(value: &str, flag: &str) -> Result<i64> {
 
 #[derive(Deserialize)]
 struct OrderedUsage {
-    totals: OrderedMap,
-}
-
-struct OrderedMap(Vec<(String, Value)>);
-
-impl<'de> Deserialize<'de> for OrderedMap {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        deserializer.deserialize_map(OrderedMapVisitor)
-    }
-}
-
-struct OrderedMapVisitor;
-
-impl<'de> Visitor<'de> for OrderedMapVisitor {
-    type Value = OrderedMap;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("an object")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(
-        self,
-        mut access: A,
-    ) -> std::result::Result<Self::Value, A::Error> {
-        let mut fields = Vec::new();
-        while let Some(key) = access.next_key::<String>()? {
-            let value = access.next_value::<Value>()?;
-            fields.push((key, value));
-        }
-        Ok(OrderedMap(fields))
-    }
+    totals: Map<String, Value>,
 }

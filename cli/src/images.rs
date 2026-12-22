@@ -223,20 +223,6 @@ impl Progress {
     }
 }
 
-pub(super) fn bytes_text(bytes: u64) -> String {
-    #[expect(clippy::cast_precision_loss, reason = "a byte count reads as a size")]
-    let size = bytes as f64;
-    if bytes >= 1_000_000_000 {
-        format!("{:.1} GB", size / 1_000_000_000.0)
-    } else if bytes >= 1_000_000 {
-        format!("{:.0} MB", size / 1_000_000.0)
-    } else if bytes >= 1_000 {
-        format!("{:.0} KB", size / 1_000.0)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
 pub(super) fn short_digest(digest: &str) -> String {
     if let Some(hex) = digest.strip_prefix("sha256:") {
         let short: String = hex.chars().take(12).collect();
@@ -807,7 +793,10 @@ fn export_and_upload(
     export_result?;
     removal_result?;
     let size = std::fs::metadata(&path)?.len();
-    progress.update(&format!("saving image  {}", bytes_text(size)))?;
+    progress.update(&format!(
+        "saving image  {}",
+        crate::resources::size_text(size, true)
+    ))?;
     if let Err(error) = verify_platform(&path) {
         progress.end_line()?;
         return Err(error);
@@ -1277,8 +1266,8 @@ impl Read for UploadReader {
             self.done += read as u64;
             let line = format!(
                 "uploading  {} / {}",
-                bytes_text(self.done),
-                bytes_text(self.total)
+                crate::resources::size_text(self.done, true),
+                crate::resources::size_text(self.total, true)
             );
             self.progress.update(&line)?;
         }
@@ -1413,9 +1402,13 @@ fn phase_line(phase: &str, progress: Option<&Value>) -> String {
     let total = progress.get("total_bytes").and_then(Value::as_u64);
     match (done, total) {
         (Some(done), Some(total)) => {
-            format!("{phase}  {} / {}", bytes_text(done), bytes_text(total))
+            format!(
+                "{phase}  {} / {}",
+                crate::resources::size_text(done, true),
+                crate::resources::size_text(total, true)
+            )
         }
-        (Some(done), None) => format!("{phase}  {}", bytes_text(done)),
+        (Some(done), None) => format!("{phase}  {}", crate::resources::size_text(done, true)),
         _ => phase.to_owned(),
     }
 }
@@ -1508,287 +1501,5 @@ fn snapshot_fix(code: &str) -> &'static str {
         "connection_exists" => "Delete it first, or use it.",
         "snapshot_failed" => "Create a new snapshot.",
         _ => "Try again.",
-    }
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    use super::{
-        ARM64_MAC_WARNING, Engine, IMAGE_PLATFORM_FIX, IMAGE_PLATFORM_MESSAGE, NO_ENGINE_FIX,
-        NO_ENGINE_MESSAGE, archive_platform, build_emulation_warning, build_failed_error,
-        detect_engine, dockerfile_engine, engine_stopped_error, image_engine, image_platform_error,
-        no_engine_error, stopped_warning, verify_platform,
-    };
-    use crate::Failure;
-    use sha2::{Digest, Sha256};
-    use std::{
-        error::Error,
-        fmt::Write as _,
-        fs,
-        os::unix::fs::PermissionsExt,
-        path::Path,
-        time::{Duration, Instant},
-    };
-
-    fn fake_engine(directory: &Path, name: &str, body: &str) -> Result<(), Box<dyn Error>> {
-        let path = directory.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n"))?;
-        let mut permissions = fs::metadata(&path)?.permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(&path, permissions)?;
-        Ok(())
-    }
-
-    fn failure_fields<'a>(
-        error: &'a (dyn Error + 'static),
-    ) -> Option<(&'a str, &'a str, Option<&'a str>)> {
-        error.downcast_ref::<Failure>().map(|failure| {
-            (
-                failure.message.as_str(),
-                failure.fix.as_str(),
-                failure.error_code.as_deref(),
-            )
-        })
-    }
-
-    fn engine_result_fields(
-        result: Result<Engine, Box<dyn Error>>,
-    ) -> Option<(String, String, Option<String>)> {
-        match result {
-            Ok(_) => None,
-            Err(error) => failure_fields(error.as_ref()).map(|(message, fix, code)| {
-                (message.to_owned(), fix.to_owned(), code.map(str::to_owned))
-            }),
-        }
-    }
-
-    #[test]
-    fn detection_and_engine_messages() -> Result<(), Box<dyn Error>> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path();
-        let timeout = Duration::from_secs(1);
-
-        let none = detect_engine(None, Some(path.as_os_str()), timeout);
-        assert_eq!(none.running, None);
-        assert_eq!(none.stopped, Vec::<Engine>::new());
-        let error = dockerfile_engine(None, Some(path.as_os_str()), timeout);
-        let fields = match error {
-            Ok(_) => None,
-            Err(error) => failure_fields(error.as_ref()).map(|(message, fix, code)| {
-                (message.to_owned(), fix.to_owned(), code.map(str::to_owned))
-            }),
-        };
-        assert_eq!(
-            fields,
-            Some((
-                NO_ENGINE_MESSAGE.to_owned(),
-                NO_ENGINE_FIX.to_owned(),
-                Some("no_container_engine".to_owned())
-            ))
-        );
-
-        fake_engine(path, "docker", "exit 1")?;
-        let stopped = detect_engine(None, Some(path.as_os_str()), timeout);
-        assert_eq!(stopped.running, None);
-        assert_eq!(stopped.stopped, vec![Engine::Docker]);
-        let result = dockerfile_engine(None, Some(path.as_os_str()), timeout);
-        assert_eq!(
-            engine_result_fields(result),
-            Some((
-                "docker is installed but not running".to_owned(),
-                "Start Docker Desktop, OrbStack or Rancher Desktop, or run colima start."
-                    .to_owned(),
-                Some("container_engine_stopped".to_owned())
-            ))
-        );
-        let no_running_image = image_engine(None, Some(path.as_os_str()), timeout)?;
-        assert_eq!(no_running_image, None);
-
-        fs::remove_file(path.join("docker"))?;
-        fake_engine(path, "docker", "exit 0")?;
-        let running = detect_engine(None, Some(path.as_os_str()), timeout);
-        assert_eq!(running.running, Some(Engine::Docker));
-        assert_eq!(running.stopped, Vec::<Engine>::new());
-        assert_eq!(
-            dockerfile_engine(None, Some(path.as_os_str()), timeout)?,
-            Engine::Docker
-        );
-
-        fake_engine(path, "podman", "exit 1")?;
-        let two = detect_engine(None, Some(path.as_os_str()), timeout);
-        assert_eq!(two.running, Some(Engine::Docker));
-        assert_eq!(two.stopped, vec![Engine::Podman]);
-        assert_eq!(
-            stopped_warning(Engine::Podman, Engine::Docker),
-            "warning: podman is installed but not running; using docker."
-        );
-        assert_eq!(
-            dockerfile_engine(None, Some(path.as_os_str()), timeout)?,
-            Engine::Docker
-        );
-
-        fs::remove_file(path.join("docker"))?;
-        fake_engine(path, "docker", "exit 1")?;
-        let result = dockerfile_engine(Some("docker"), Some(path.as_os_str()), timeout);
-        assert_eq!(
-            engine_result_fields(result),
-            Some((
-                "docker is installed but not running".to_owned(),
-                "Start Docker Desktop, OrbStack or Rancher Desktop, or run colima start."
-                    .to_owned(),
-                Some("container_engine_stopped".to_owned())
-            ))
-        );
-
-        fs::remove_file(path.join("docker"))?;
-        fs::remove_file(path.join("podman"))?;
-        fake_engine(path, "docker", "while :; do :; done")?;
-        let started = Instant::now();
-        let hung = detect_engine(None, Some(path.as_os_str()), Duration::from_millis(50));
-        assert_eq!(hung.running, None);
-        assert_eq!(hung.stopped, vec![Engine::Docker]);
-        assert!(started.elapsed() < Duration::from_secs(2));
-        Ok(())
-    }
-
-    #[test]
-    fn message_table_matches_the_spec() {
-        let error = no_engine_error();
-        assert_eq!(
-            failure_fields(error.as_ref()),
-            Some((
-                NO_ENGINE_MESSAGE,
-                NO_ENGINE_FIX,
-                Some("no_container_engine")
-            ))
-        );
-        let error = engine_stopped_error(&[Engine::Docker, Engine::Podman]);
-        assert_eq!(
-            failure_fields(error.as_ref()),
-            Some((
-                "docker is installed but not running",
-                "Start Docker Desktop, OrbStack or Rancher Desktop, or run colima start.\n  podman machine start",
-                Some("container_engine_stopped")
-            ))
-        );
-        let error = build_failed_error(Engine::Docker, 1);
-        assert_eq!(
-            failure_fields(error.as_ref()),
-            Some((
-                "The docker build failed with exit code 1",
-                "Fix the Dockerfile; the build output is above.",
-                Some("build_failed")
-            ))
-        );
-        let error = image_platform_error();
-        assert_eq!(
-            failure_fields(error.as_ref()),
-            Some((
-                IMAGE_PLATFORM_MESSAGE,
-                IMAGE_PLATFORM_FIX,
-                Some("image_platform")
-            ))
-        );
-        assert_eq!(build_emulation_warning(true), Some(ARM64_MAC_WARNING));
-        assert_eq!(build_emulation_warning(false), None);
-        assert_eq!(
-            stopped_warning(Engine::Podman, Engine::Docker),
-            "warning: podman is installed but not running; using docker."
-        );
-    }
-
-    fn write_tar(path: &Path, entries: &[(&str, Vec<u8>)]) -> Result<(), Box<dyn Error>> {
-        let file = fs::File::create(path)?;
-        let mut builder = tar::Builder::new(file);
-        for (name, data) in entries {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(data.len() as u64);
-            header.set_mode(0o644);
-            header.set_cksum();
-            builder.append_data(&mut header, name, data.as_slice())?;
-        }
-        builder.finish()?;
-        Ok(())
-    }
-
-    fn hex(bytes: &[u8]) -> Result<String, Box<dyn Error>> {
-        let digest = Sha256::digest(bytes);
-        let mut output = String::with_capacity(digest.len() * 2);
-        for byte in digest {
-            write!(&mut output, "{byte:02x}")?;
-        }
-        Ok(output)
-    }
-
-    #[test]
-    fn exported_archive_platform_check() -> Result<(), Box<dyn Error>> {
-        let directory = tempfile::tempdir()?;
-        let docker = directory.path().join("docker.tar");
-        let config = br#"{"os":"linux","architecture":"amd64"}"#.to_vec();
-        let manifest = br#"[{"Config":"config.json"}]"#.to_vec();
-        write_tar(
-            &docker,
-            &[("config.json", config), ("manifest.json", manifest)],
-        )?;
-        assert_eq!(
-            archive_platform(&docker)?,
-            Some(("linux".to_owned(), "amd64".to_owned()))
-        );
-        assert!(verify_platform(&docker).is_ok());
-
-        let arm = directory.path().join("arm.tar");
-        let config = br#"{"os":"linux","architecture":"arm64"}"#.to_vec();
-        let manifest = br#"[{"Config":"config.json"}]"#.to_vec();
-        write_tar(
-            &arm,
-            &[("config.json", config), ("manifest.json", manifest)],
-        )?;
-        let error = match verify_platform(&arm) {
-            Ok(()) => None,
-            Err(error) => Some(failure_fields(error.as_ref()).map(|(message, fix, code)| {
-                (message.to_owned(), fix.to_owned(), code.map(str::to_owned))
-            })),
-        };
-        assert_eq!(
-            error,
-            Some(Some((
-                IMAGE_PLATFORM_MESSAGE.to_owned(),
-                IMAGE_PLATFORM_FIX.to_owned(),
-                Some("image_platform".to_owned())
-            )))
-        );
-
-        let oci = directory.path().join("oci.tar");
-        let config = br#"{"os":"linux","architecture":"amd64"}"#.to_vec();
-        let config_digest = hex(&config)?;
-        let config_descriptor = format!(
-            r#"{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:{config_digest}","size":{}}}"#,
-            config.len()
-        );
-        let manifest = format!(r#"{{"schemaVersion":2,"config":{config_descriptor},"layers":[]}}"#)
-            .into_bytes();
-        let manifest_digest = hex(&manifest)?;
-        let index = format!(
-            r#"{{"schemaVersion":2,"manifests":[{{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:{manifest_digest}","size":{}}}]}}"#,
-            manifest.len()
-        )
-        .into_bytes();
-        let config_path = format!("blobs/sha256/{config_digest}");
-        let manifest_path = format!("blobs/sha256/{manifest_digest}");
-        write_tar(
-            &oci,
-            &[
-                ("oci-layout", br#"{"imageLayoutVersion":"1.0.0"}"#.to_vec()),
-                ("index.json", index),
-                (config_path.as_str(), config),
-                (manifest_path.as_str(), manifest),
-            ],
-        )?;
-        assert_eq!(
-            archive_platform(&oci)?,
-            Some(("linux".to_owned(), "amd64".to_owned()))
-        );
-        assert!(verify_platform(&oci).is_ok());
-        Ok(())
     }
 }

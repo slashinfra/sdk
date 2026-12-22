@@ -142,23 +142,24 @@ fn svm_and_port(
 ) -> Result<(String, u16)> {
     let (svm, port) = match (svm, port) {
         (Some(svm), Some(port)) => (Some(svm), port),
-        (Some(svm), None) => match svm.parse::<u64>() {
-            Ok(port) => match u16::try_from(port) {
-                Ok(port) if port > 0 => (None, port),
-                _ => {
-                    return Err(usage_with_fix(
-                        "the port must be 1 to 65535; run si svm port --help",
-                        "use a port number from 1 to 65535.",
-                    ));
-                }
-            },
-            Err(_) => {
-                return Err(usage_with_fix(
+        (Some(svm), None) => {
+            let port = svm.parse::<u64>().map_err(|_| {
+                usage_with_fix(
                     "give a port; run si svm port --help",
                     "give the port number, such as si svm port open web 3000.",
-                ));
-            }
-        },
+                )
+            })?;
+            let port = u16::try_from(port)
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or_else(|| {
+                    usage_with_fix(
+                        "the port must be 1 to 65535; run si svm port --help",
+                        "use a port number from 1 to 65535.",
+                    )
+                })?;
+            (None, port)
+        }
         (None, Some(port)) => (None, port),
         (None, None) => {
             return Err(usage_with_fix(

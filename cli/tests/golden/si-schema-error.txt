@@ -3,31 +3,33 @@ exit 0
 --- stdout
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Error",
   "description": "An error of the CLI: the message, its code, the fix, the next command and the docs page.",
+  "type": "object",
   "properties": {
-    "code": {
-      "description": "The code of the error.",
-      "type": "string"
-    },
-    "docs": {
-      "description": "The docs page of the error.",
-      "type": "string"
-    },
     "error": {
-      "description": "The message of the error.",
-      "type": "string"
+      "type": "string",
+      "description": "The message of the error."
     },
-    "field": {
-      "description": "The request field the error names.",
-      "type": "string"
+    "code": {
+      "type": "string",
+      "description": "The code of the error."
     },
     "fix": {
-      "description": "What to do about the error.",
-      "type": "string"
+      "type": "string",
+      "description": "What to do about the error."
     },
     "next": {
-      "description": "The next command to run, when known.",
-      "type": "string"
+      "type": "string",
+      "description": "The next command to run, when known."
+    },
+    "docs": {
+      "type": "string",
+      "description": "The docs page of the error."
+    },
+    "field": {
+      "type": "string",
+      "description": "The request field the error names."
     }
   },
   "required": [
@@ -35,8 +37,6 @@ exit 0
     "code",
     "fix",
     "docs"
-  ],
-  "title": "Error",
-  "type": "object"
+  ]
 }
 --- stderr

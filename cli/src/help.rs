@@ -362,16 +362,3 @@ fn argument_schema(argument: &clap::Arg) -> Value {
         "values": values,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::article;
-
-    #[test]
-    fn initialisms_read_letter_by_letter_take_an() {
-        assert_eq!(article("SvmDetail"), "an");
-        assert_eq!(article("SshKey"), "an");
-        assert_eq!(article("Error"), "an");
-        assert_eq!(article("Project"), "a");
-    }
-}

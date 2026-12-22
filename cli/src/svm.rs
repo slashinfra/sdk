@@ -575,12 +575,12 @@ fn print_svms(rows: &[Value], json_output: bool) -> Result<u8> {
 
 /// The SVM and the id of a nested resource: one value names the resource of the default SVM, two name both.
 pub(super) fn svm_and_value<'a>(
-    svm: Option<&'a String>,
-    value: Option<&'a String>,
+    svm: Option<&'a str>,
+    value: Option<&'a str>,
     missing: &str,
     hint: &str,
 ) -> Result<(Option<&'a str>, &'a str)> {
-    match (svm.map(String::as_str), value.map(String::as_str)) {
+    match (svm, value) {
         (Some(svm), Some(value)) => Ok((Some(svm), value)),
         (Some(value), None) | (None, Some(value)) => Ok((None, value)),
         (None, None) => Err(usage(format!("{missing}; {hint}"))),
@@ -1000,7 +1000,7 @@ fn print_detail(
         format!(
             "{} (on, senders: {}, {new} new)",
             text(inbox, "address"),
-            detail_senders_text(inbox)
+            crate::inbox::senders_text(inbox)
         )
     } else {
         let enable = if inside && !name_supplied {
@@ -1073,7 +1073,10 @@ fn print_detail(
         ("region", vec![text(record, "region")]),
         ("size", vec![size]),
         ("email", vec![email]),
-        ("telegram", vec![detail_telegram_text(inbox).to_owned()]),
+        (
+            "telegram",
+            vec![crate::inbox::telegram_text(inbox).to_owned()],
+        ),
         ("ports", ports),
         ("permissions", permissions),
         ("sleep", vec![sleep]),
@@ -1233,29 +1236,4 @@ fn detail_github(connection: &Connection, record: &Value, online: bool) -> Resul
     }
     let account = crate::connections::github_account(connection, id)?;
     Ok(format!("github {account} ({id})"))
-}
-
-fn detail_senders_text(inbox: &Value) -> String {
-    match inbox.get("allowed_senders") {
-        Some(Value::Array(senders)) if senders.is_empty() => "none".into(),
-        Some(Value::Array(senders)) => senders
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(", "),
-        _ => "any".into(),
-    }
-}
-
-fn detail_telegram_text(inbox: &Value) -> &'static str {
-    if inbox
-        .get("telegram")
-        .and_then(|telegram| telegram.get("connected"))
-        .and_then(Value::as_bool)
-        == Some(true)
-    {
-        "connected"
-    } else {
-        "not connected"
-    }
 }

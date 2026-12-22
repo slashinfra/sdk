@@ -20,7 +20,6 @@ use std::{
     fs,
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
-    process::Command,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -559,7 +558,7 @@ fn collect(home: &Path, selected: &[Agent]) -> Result<Collected> {
                     &mut entries,
                 )?;
                 if memory.is_none() {
-                    summary.memory_skipped = Some(if git_root(&cwd)?.is_none() {
+                    summary.memory_skipped = Some(if crate::git::root(&cwd)?.is_none() {
                         "not in a repository"
                     } else {
                         "the repository is outside your home folder"
@@ -714,7 +713,7 @@ fn collect_tree(
 }
 
 fn project_memory(home: &Path, cwd: &Path) -> Result<Option<MemoryPaths>> {
-    let Some(root) = git_root(cwd)? else {
+    let Some(root) = crate::git::root(cwd)? else {
         return Ok(None);
     };
     let canonical_home = fs::canonicalize(home)
@@ -739,27 +738,6 @@ fn project_memory(home: &Path, cwd: &Path) -> Result<Option<MemoryPaths>> {
             .join(target_folder)
             .join("memory"),
     }))
-}
-
-fn git_root(cwd: &Path) -> Result<Option<PathBuf>> {
-    let output = match Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .current_dir(cwd)
-        .output()
-    {
-        Ok(output) => output,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
-    };
-    if !output.status.success() {
-        return Ok(None);
-    }
-    let text = String::from_utf8(output.stdout)?;
-    let root = text.trim_end_matches(['\r', '\n']);
-    if root.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(PathBuf::from(root)))
 }
 
 fn claude_folder(path: &str) -> String {
@@ -800,22 +778,6 @@ fn build_archive(entries: &[TarEntry]) -> Result<Vec<u8>> {
     }
     let encoder = builder.into_inner()?;
     Ok(encoder.finish()?)
-}
-
-#[expect(clippy::cast_precision_loss, reason = "a byte count reads as a size")]
-fn size_text(bytes: u64) -> String {
-    let units = ["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut size = bytes as f64;
-    let mut unit = 0usize;
-    while size >= 1024.0 && unit < units.len().saturating_sub(1) {
-        size /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{size:.1} {}", units.get(unit).copied().unwrap_or("B"))
-    }
 }
 
 fn now_nanos() -> u128 {
@@ -1124,7 +1086,7 @@ pub(super) fn run(
                 progress.keep(&format!(
                     "Packing files… done ({} files, {})",
                     packed.total_files,
-                    size_text(packed.archive.len() as u64)
+                    crate::resources::size_text(packed.archive.len() as u64, false)
                 ))?;
                 packed
             }

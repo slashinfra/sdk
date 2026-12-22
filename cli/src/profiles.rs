@@ -42,7 +42,8 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
                                     toolsets_text(row),
                                     count_of(row, "env").to_string(),
                                     inbox_text(row),
-                                    senders_text(row),
+                                    row.get("inbox")
+                                        .map_or_else(|| "any".into(), crate::inbox::senders_text),
                                     filter_text(row),
                                     domains_text(row),
                                     timestamp(row["updated_ms"].as_i64().unwrap_or(0)),
@@ -67,7 +68,11 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
                 println!("toolsets:    {}", toolsets_text(&body));
                 println!("env:         {}", env_text(&body));
                 println!("inbox:       {}", inbox_text(&body));
-                println!("senders:     {}", senders_text(&body));
+                println!(
+                    "senders:     {}",
+                    body.get("inbox")
+                        .map_or_else(|| "any".into(), crate::inbox::senders_text)
+                );
                 println!("filtering:   {}", filter_text(&body));
                 println!("domains:     {}", domains_text(&body));
                 println!(
@@ -327,21 +332,6 @@ fn env_text(body: &Value) -> String {
         "-".into()
     } else {
         pairs.join(", ")
-    }
-}
-
-fn senders_text(body: &Value) -> String {
-    match body
-        .get("inbox")
-        .and_then(|inbox| inbox.get("allowed_senders"))
-    {
-        Some(Value::Array(senders)) if senders.is_empty() => "none".into(),
-        Some(Value::Array(senders)) => senders
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(", "),
-        _ => "any".into(),
     }
 }
 

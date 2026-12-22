@@ -8,7 +8,7 @@ use crate::{
 };
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::io::{self, IsTerminal, Read};
+use std::io::Read;
 use std::path::PathBuf;
 
 /// Runs `si svm inbox`: shows the inbox of an SVM or changes it.
@@ -633,14 +633,10 @@ fn telegram(
 /// The token of `si svm inbox telegram connect`: a file, or standard input. It is never a command-line argument.
 fn read_token(file: Option<&str>) -> Result<String> {
     let token = match file {
-        Some("-") | None => {
-            if io::stdin().is_terminal() {
-                return Err(usage(
-                    "pipe the bot token into standard input, or use --token-file; it is never a command-line argument:\n  si svm inbox telegram connect --token-file ~/.telegram-token",
-                ));
-            }
-            crate::read_stdin()?
-        }
+        Some("-") | None => crate::read_stdin_secret(
+            "pipe the bot token into standard input, or use --token-file; it is never a command-line argument:\n  si svm inbox telegram connect --token-file ~/.telegram-token",
+            "the bot token is empty",
+        )?,
         Some(path) => std::fs::read_to_string(path)
             .map_err(|error| format!("cannot read the token file {path}: {error}"))?,
     };

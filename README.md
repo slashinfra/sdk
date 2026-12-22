@@ -68,7 +68,7 @@ Run from the repository root. `PKG=python`, `PKG=js`, `PKG=cli` or `PKG=examples
 | `make test-live` | Live suites against a deployment: pytest `tests/live`; `vp test test/live/sdk.test.ts`; the browser suite `vp test --config vite.live.config.ts` (Chromium via Playwright). Requires `SI_API_KEY` and `SI_BASE_URL`, and refuses the production API. |
 | `make build` | `uv build`; `vp pack` ESM, CJS and declarations; `cargo build --release --locked` for `si`. |
 | `make generate` | datamodel-code-generator into `python/src/slashinfra/_models.py` and `_fields.py` (TypedDict bodies); openapi-typescript into `js/src/generated/api.ts`. |
-| `make skill` | Regenerate `skills/si/SKILL.md` from the CLI command tree and `cli/skill/use-cases.md`. |
+| `make skill` | Regenerate the Commands section of `skills/si/SKILL.md` from the CLI command tree. |
 | `make help` | List the targets. |
 
 CI runs the same targets for Python 3.11 to 3.14, Node.js 22, 24 and 26 and Bun. It never calls a real API: contract tests inject the transport.

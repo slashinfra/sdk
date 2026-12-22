@@ -192,8 +192,8 @@ fn get(
     json_output: bool,
 ) -> Result<()> {
     let (svm, schedule) = svm_and_value(
-        svm,
-        schedule,
+        svm.map(String::as_str),
+        schedule.map(String::as_str),
         "give a schedule id",
         "run si svm schedule ls",
     )?;
@@ -236,8 +236,8 @@ fn delete(
     json_output: bool,
 ) -> Result<()> {
     let (svm, schedule) = svm_and_value(
-        svm,
-        schedule,
+        svm.map(String::as_str),
+        schedule.map(String::as_str),
         "give a schedule id",
         "run si svm schedule ls",
     )?;
@@ -266,8 +266,8 @@ fn run_now(
     json_output: bool,
 ) -> Result<()> {
     let (svm, schedule) = svm_and_value(
-        svm,
-        schedule,
+        svm.map(String::as_str),
+        schedule.map(String::as_str),
         "give a schedule id",
         "run si svm schedule ls",
     )?;
@@ -297,8 +297,8 @@ fn runs(
     json_output: bool,
 ) -> Result<()> {
     let (svm, schedule) = svm_and_value(
-        svm,
-        schedule,
+        svm.map(String::as_str),
+        schedule.map(String::as_str),
         "give a schedule id",
         "run si svm schedule ls",
     )?;
@@ -349,8 +349,8 @@ fn set_enabled(
     json_output: bool,
 ) -> Result<()> {
     let (svm, schedule) = svm_and_value(
-        svm,
-        schedule,
+        svm.map(String::as_str),
+        schedule.map(String::as_str),
         "give a schedule id",
         "run si svm schedule ls",
     )?;

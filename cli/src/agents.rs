@@ -3,11 +3,11 @@
 use crate::{
     Result,
     client::Connection,
-    commands::Agent,
-    copy::quote,
+    commands::{Agent, quote},
     guest::{self, AGENT_PATH},
     job::{follow_log, start_job},
     json::{age, now_ms, table, write_json},
+    svm::svm_and_value,
     usage,
 };
 use reqwest::Method;
@@ -86,7 +86,12 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
             session,
             message,
         } => {
-            let (svm, session) = svm_and_session(svm.as_deref(), session.as_deref())?;
+            let (svm, session) = svm_and_value(
+                svm.as_deref(),
+                session.as_deref(),
+                "give an agent session",
+                "run si svm agent sessions",
+            )?;
             let prompt = prompt_text(message)?;
             let connection = Connection::svm(svm, project)?;
             let mut arguments = vec![AGENT_PATH.to_owned(), "send".into(), session.into()];
@@ -96,7 +101,12 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
             job(&connection, &arguments, &prompt)
         }
         Agent::Attach { svm, session } => {
-            let (svm, session) = svm_and_session(svm.as_deref(), session.as_deref())?;
+            let (svm, session) = svm_and_value(
+                svm.as_deref(),
+                session.as_deref(),
+                "give an agent session",
+                "run si svm agent sessions",
+            )?;
             let connection = Connection::svm(svm, project)?;
             let row = sessions(&connection)?
                 .into_iter()
@@ -122,18 +132,6 @@ pub(super) fn run(command: &Agent, json: bool, project: Option<&str>) -> Result<
     }
 }
 
-/// With a default SVM, `si svm agent send <session> -- <text>` gives only the session.
-fn svm_and_session<'a>(
-    svm: Option<&'a str>,
-    session: Option<&'a str>,
-) -> Result<(Option<&'a str>, &'a str)> {
-    match (svm, session) {
-        (Some(svm), Some(session)) => Ok((Some(svm), session)),
-        (Some(session), None) | (None, Some(session)) => Ok((None, session)),
-        (None, None) => Err(usage("give an agent session; run si svm agent sessions")),
-    }
-}
-
 /// The prompt of a run or a send: the words after `--`, or standard input when they are a lone `-`.
 fn prompt_text(words: &[String]) -> Result<String> {
     if words.is_empty() {
@@ -142,13 +140,7 @@ fn prompt_text(words: &[String]) -> Result<String> {
         ));
     }
     if words == ["-"] {
-        use std::io::IsTerminal;
-        if std::io::stdin().is_terminal() {
-            return Err(usage(
-                "standard input is a terminal; give text or pipe it with -",
-            ));
-        }
-        return crate::read_stdin();
+        return crate::stdin_text("standard input is a terminal; give text or pipe it with -");
     }
     Ok(words.join(" "))
 }

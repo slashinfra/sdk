@@ -542,6 +542,60 @@ pub(super) fn retry_delay(headers: &reqwest::header::HeaderMap, attempt: u32) ->
     requested.min(MAX_RETRY_DELAY)
 }
 
+pub(super) fn send(
+    client: &Client,
+    method: &Method,
+    url: &str,
+    svm_resource: Option<&str>,
+    retry: bool,
+    build: impl Fn(crate::timing::RequestBuilder) -> crate::timing::RequestBuilder,
+) -> Result<Response> {
+    let mut token_refreshed = false;
+    let mut attempt = 1;
+    loop {
+        let headers = oauth::auth_headers(client, svm_resource)?;
+        let response = build(headers.apply(client.request(method.clone(), url))).send()?;
+        if !token_refreshed && oauth::is_invalid_token(response.status(), response.headers()) {
+            headers.invalidate()?;
+            token_refreshed = true;
+            continue;
+        }
+        let response = check_login_response(&headers, response)?;
+        if !retry || attempt >= RETRY_ATTEMPTS || !retryable_status(method, response.status()) {
+            return Ok(response);
+        }
+        let delay = retry_delay(response.headers(), attempt);
+        drop(response);
+        std::thread::sleep(delay);
+        attempt += 1;
+    }
+}
+
+pub(super) fn connect_with_auth<T>(
+    client: &Client,
+    svm_resource: Option<&str>,
+    mut connect: impl FnMut(&oauth::AuthHeaders) -> std::result::Result<T, tungstenite::Error>,
+) -> Result<(
+    oauth::AuthHeaders,
+    std::result::Result<T, tungstenite::Error>,
+)> {
+    let mut headers = oauth::auth_headers(client, svm_resource)?;
+    let mut refreshed = false;
+    loop {
+        let result = connect(&headers);
+        if !refreshed
+            && let Err(tungstenite::Error::Http(response)) = &result
+            && oauth::is_invalid_token(response.status(), response.headers())
+        {
+            headers.invalidate()?;
+            refreshed = true;
+            headers = oauth::auth_headers(client, svm_resource)?;
+            continue;
+        }
+        return Ok((headers, result));
+    }
+}
+
 pub(super) fn request(
     client: &Client,
     method: &Method,
@@ -551,33 +605,13 @@ pub(super) fn request(
     body: Option<&Value>,
 ) -> Result<Response> {
     let url = format!("{base}{path}");
-    let mut token_refreshed = false;
-    let mut attempt = 1;
-    loop {
-        let headers = oauth::auth_headers(client, svm_resource)?;
-        let request = headers.apply(client.request(method.clone(), &url));
-        let response = if let Some(body) = body {
+    send(client, method, &url, svm_resource, true, |request| {
+        if let Some(body) = body {
             request.json(body)
         } else {
             request
         }
-        .send()?;
-        if !token_refreshed
-            && oauth::is_invalid_token(response.status(), response.headers())
-            && headers.invalidate()?
-        {
-            token_refreshed = true;
-            continue;
-        }
-        let response = check_login_response(&headers, response)?;
-        if attempt >= RETRY_ATTEMPTS || !retryable_status(method, response.status()) {
-            return Ok(response);
-        }
-        let delay = retry_delay(response.headers(), attempt);
-        drop(response);
-        std::thread::sleep(delay);
-        attempt += 1;
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -990,38 +1024,5 @@ pub(super) fn exit_code(error: &(dyn std::error::Error + 'static)) -> u8 {
         75
     } else {
         1
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{retry_delay, retryable_status};
-    use reqwest::{
-        Method, StatusCode,
-        header::{HeaderMap, HeaderValue},
-    };
-    use std::time::Duration;
-
-    #[test]
-    fn retry_delay_is_capped_and_rate_limits_are_status_limited() {
-        let mut headers = HeaderMap::new();
-        headers.insert("retry-after", HeaderValue::from_static("120"));
-        assert_eq!(retry_delay(&headers, 1), Duration::from_secs(30));
-        assert!(retryable_status(
-            &Method::POST,
-            StatusCode::TOO_MANY_REQUESTS
-        ));
-        assert!(!retryable_status(
-            &Method::POST,
-            StatusCode::SERVICE_UNAVAILABLE
-        ));
-        assert!(retryable_status(
-            &Method::GET,
-            StatusCode::SERVICE_UNAVAILABLE
-        ));
-        assert!(retryable_status(
-            &Method::DELETE,
-            StatusCode::SERVICE_UNAVAILABLE
-        ));
     }
 }

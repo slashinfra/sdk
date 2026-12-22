@@ -2,10 +2,12 @@ use crate::auth::JsonBody;
 use crate::{
     Result,
     client::{Connection, completion_values, encode, exit_code, query, svm_candidates, svm_rows},
+    commands::quote,
     guest::{HOME, resolve_path},
     usage,
 };
 use clap_complete::engine::{CompletionCandidate, PathCompleter, ValueCompleter};
+use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use reqwest::Method;
 use serde_json::Value;
 use std::{
@@ -58,7 +60,7 @@ pub(super) fn run(
     };
     let connection = Connection::svm(svm, project)?;
     if recursive {
-        let archive = tempfile::NamedTempFile::new()?;
+        let mut archive = tempfile::NamedTempFile::new()?;
         let remote_archive = format!(
             "/tmp/si-{}.tgz",
             archive
@@ -76,13 +78,7 @@ pub(super) fn run(
                     "source is not a directory; -r copies a directory tree",
                 ));
             }
-            tar(&[
-                "czf",
-                archive.path().to_str().ok_or("invalid temporary path")?,
-                "-C",
-                local,
-                ".",
-            ])?;
+            pack(archive.as_file_mut(), Path::new(local))?;
             upload(&connection, &remote_archive, std::fs::read(archive.path())?)?;
             // Like scp: an existing directory takes the tree under the source's name; a new path holds its contents.
             let nesting = match tree_name(local) {
@@ -123,12 +119,7 @@ pub(super) fn run(
                     download(&connection, &remote_archive, source)?,
                 )?;
                 std::fs::create_dir_all(&target).map_err(local_error(&target))?;
-                tar(&[
-                    "xzf",
-                    archive.path().to_str().ok_or("invalid temporary path")?,
-                    "-C",
-                    target.to_str().ok_or("invalid local path")?,
-                ])
+                unpack(archive.path(), &target)
             })();
             let cleanup = script(&connection, &format!("rm -f {}", quote(&remote_archive)));
             result?;
@@ -348,9 +339,6 @@ fn local_destination(local: &str, remote_path: &str) -> PathBuf {
     }
 }
 
-pub(super) fn quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}
 fn path(value: &str) -> String {
     value.split('/').map(encode).collect::<Vec<_>>().join("/")
 }
@@ -433,17 +421,17 @@ pub(super) fn script(connection: &Connection, command: &str) -> Result<()> {
     }
     Ok(())
 }
-fn tar(arguments: &[&str]) -> Result<()> {
-    let output = std::process::Command::new("tar")
-        .args(arguments)
-        .env("COPYFILE_DISABLE", "1")
-        .output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "tar failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
-    }
+fn pack(destination: &mut std::fs::File, directory: &Path) -> Result<()> {
+    let encoder = GzEncoder::new(destination, Compression::default());
+    let mut builder = tar::Builder::new(encoder);
+    builder.follow_symlinks(false);
+    builder.append_dir_all(".", directory)?;
+    builder.into_inner()?.finish()?;
+    Ok(())
+}
+
+fn unpack(archive: &Path, directory: &Path) -> Result<()> {
+    let decoder = GzDecoder::new(std::fs::File::open(archive)?);
+    tar::Archive::new(decoder).unpack(directory)?;
     Ok(())
 }

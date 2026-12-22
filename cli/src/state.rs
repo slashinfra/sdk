@@ -15,7 +15,7 @@ use std::{
 
 pub(super) const REFRESH_MARGIN_SECONDS: i64 = 60;
 
-/// An absolute time in Unix seconds, written as an RFC 3339 UTC string. Reading also accepts an integer of seconds (or milliseconds).
+/// An absolute time in Unix seconds, written as an RFC 3339 UTC string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Timestamp(pub(super) i64);
 
@@ -54,20 +54,11 @@ impl<'de> Deserialize<'de> for Timestamp {
             Value::String(text) => chrono::DateTime::parse_from_rfc3339(&text)
                 .map(|date| Self(date.timestamp()))
                 .map_err(|_| de::Error::custom(format!("invalid RFC 3339 time: {text}"))),
-            Value::Number(number) => number
-                .as_i64()
-                .or_else(|| number.as_u64().and_then(|value| i64::try_from(value).ok()))
-                .map(|seconds| {
-                    if seconds.abs() > 10_000_000_000 {
-                        Self(seconds / 1000)
-                    } else {
-                        Self(seconds)
-                    }
-                })
-                .ok_or_else(|| de::Error::custom("invalid time number")),
-            Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => {
-                Err(de::Error::custom("a time must be an RFC 3339 string"))
-            }
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::Array(_)
+            | Value::Object(_) => Err(de::Error::custom("a time must be an RFC 3339 string")),
         }
     }
 }
@@ -84,12 +75,9 @@ pub(super) fn now_seconds() -> i64 {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Discovery {
     pub(super) resource: String,
-    #[serde(default)]
     pub(super) issuer: String,
     pub(super) token_endpoint: String,
-    #[serde(default)]
     pub(super) revocation_endpoint: Option<String>,
-    #[serde(default)]
     pub(super) device_authorization_endpoint: String,
 }
 
@@ -98,7 +86,7 @@ pub(super) struct Discovery {
 pub(super) struct CachedToken {
     pub(super) access_token: String,
     pub(super) expires_at: Timestamp,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) resource: Option<String>,
 }
 
@@ -124,12 +112,11 @@ impl CachedToken {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct CachedName {
     pub(super) id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) host: Option<String>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
 pub(super) struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) discovery: Option<Discovery>,
@@ -137,11 +124,9 @@ pub(super) struct Entry {
     pub(super) api_token: Option<CachedToken>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) machines_token: Option<CachedToken>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) svm_tokens: BTreeMap<String, CachedToken>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) host_template: Option<String>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) names: BTreeMap<String, CachedName>,
 }
 
@@ -175,7 +160,6 @@ impl Entry {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
 pub(super) struct Cache {
     pub(super) entries: BTreeMap<String, Entry>,
 }
@@ -307,18 +291,11 @@ pub(super) fn read_entry(api_base: &str, credential: &str) -> Result<Option<Entr
 
 pub(super) fn update_cache<T>(change: impl FnOnce(&mut Cache) -> Result<T>) -> Result<T> {
     let path = cache_path()?;
-    let value = update(&path, read_cache, |cache| {
+    update(&path, read_cache, |cache| {
         let value = change(cache)?;
         cache.prune(now_seconds());
         Ok(value)
-    })?;
-    let legacy = config_directory()?.join("key-tokens.json");
-    match std::fs::remove_file(legacy) {
-        Ok(()) => (),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (),
-        Err(error) => return Err(error.into()),
-    }
-    Ok(value)
+    })
 }
 
 pub(super) fn update_entry<T>(

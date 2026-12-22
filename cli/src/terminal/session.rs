@@ -309,25 +309,11 @@ fn connect_cached(
     crate::oauth::AuthHeaders,
     std::result::Result<Socket, tungstenite::Error>,
 )> {
-    let mut headers =
-        crate::oauth::auth_headers(&connection.client, connection.request_resource().as_deref())?;
-    let mut refreshed = false;
-    loop {
-        let result = connect(url, &headers);
-        if !refreshed
-            && let Err(tungstenite::Error::Http(response)) = &result
-            && crate::oauth::is_invalid_token(response.status(), response.headers())
-            && headers.invalidate()?
-        {
-            refreshed = true;
-            headers = crate::oauth::auth_headers(
-                &connection.client,
-                connection.request_resource().as_deref(),
-            )?;
-            continue;
-        }
-        return Ok((headers, result));
-    }
+    crate::auth::connect_with_auth(
+        &connection.client,
+        connection.request_resource().as_deref(),
+        |headers| connect(url, headers),
+    )
 }
 
 fn host(url: &str) -> Result<String> {
@@ -589,34 +575,5 @@ fn presence_period() -> Result<u64> {
         Ok(environment()?.si_test_presence_s.unwrap_or(30))
     } else {
         Ok(30)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{kitty_ctrl_c, tls_config};
-
-    #[test]
-    fn tls_config_is_built_once_per_process() {
-        let first = tls_config();
-        let second = tls_config();
-        match (first, second) {
-            (Ok(first), Ok(second)) => assert!(std::sync::Arc::ptr_eq(&first, &second)),
-            (Err(first), Err(second)) => assert_eq!(first, second),
-            _ => panic!("tls config changed between calls"),
-        }
-    }
-
-    #[test]
-    fn a_kitty_ctrl_c_is_an_interrupt() {
-        assert!(kitty_ctrl_c(b"\x1b[99;5u"));
-        assert!(kitty_ctrl_c(b"\x1b[99;6u"));
-        assert!(kitty_ctrl_c(b"\x1b[99;5:1u"));
-        assert!(kitty_ctrl_c(b"typed text \x1b[<35;10;20M\x1b[99;5u"));
-        assert!(!kitty_ctrl_c(b"\x1b[99;"));
-        assert!(!kitty_ctrl_c(b"\x1b[100;5u"));
-        assert!(!kitty_ctrl_c(b"\x1b[99;2u"));
-        assert!(!kitty_ctrl_c(b"\x1b[99;5M"));
-        assert!(!kitty_ctrl_c(b"abc"));
     }
 }

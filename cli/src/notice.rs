@@ -1,9 +1,8 @@
-use crate::{Result, client::user_agent, config::config_directory, timing::Client, update};
+use crate::{Result, client::user_agent, state, timing::Client, update};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    io::{self, IsTerminal, Write},
-    os::unix::fs::PermissionsExt,
+    io::{self, IsTerminal},
     path::PathBuf,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -73,25 +72,14 @@ fn fresh(latest: &Latest) -> bool {
 }
 
 fn write(version: &semver::Version) -> Result<()> {
-    let path = cache_path()?;
-    let directory = path.parent().ok_or("latest cache path has no directory")?;
-    std::fs::create_dir_all(directory)?;
-    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
-    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
-    temporary
-        .as_file()
-        .set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    serde_json::to_writer_pretty(
-        &mut temporary,
+    state::write_private_json(
+        &cache_path()?,
         &json!({"checked_at": now()?, "version": version.to_string()}),
-    )?;
-    writeln!(temporary)?;
-    temporary.persist(path)?;
-    Ok(())
+    )
 }
 
 fn cache_path() -> Result<PathBuf> {
-    Ok(config_directory()?.join(CACHE))
+    Ok(state::config_directory()?.join(CACHE))
 }
 
 fn now() -> Result<u64> {

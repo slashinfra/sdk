@@ -8,10 +8,7 @@ use crate::{
 };
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::{
-    io::{self, IsTerminal},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 /// Runs one `si org connection` command and returns the process exit code.
 pub(super) fn run(command: &ConnectionCommand, json_output: bool) -> Result<u8> {
@@ -156,8 +153,9 @@ fn registry_body(
     if let Some(username) =
         username.filter(|_| token_stdin && role_arn.is_none() && key_file.is_none())
     {
-        let token = read_secret(
+        let token = crate::read_stdin_secret(
             "pipe the registry token into standard input; it is never a command-line argument:\n  printf '%s' \"$TOKEN\" | si org connection add registry --host ghcr.io --username octo --token-stdin",
+            "the secret from standard input is empty",
         )?;
         return Ok(json!({
             "provider": "registry",
@@ -181,7 +179,10 @@ fn registry_body(
         key_file.filter(|_| username.is_none() && !token_stdin && role_arn.is_none())
     {
         let key = if key_file == "-" {
-            read_secret("pipe the service-account JSON key into standard input")?
+            crate::read_stdin_secret(
+                "pipe the service-account JSON key into standard input",
+                "the secret from standard input is empty",
+            )?
         } else {
             let text = std::fs::read_to_string(key_file)?;
             let key = text.trim().to_owned();
@@ -200,19 +201,6 @@ fn registry_body(
     Err(usage(
         "give --username with --token-stdin, --role-arn, or --key-file; run si org connection add registry --help",
     ))
-}
-
-fn read_secret(prompt: &str) -> Result<String> {
-    if io::stdin().is_terminal() {
-        return Err(usage(prompt));
-    }
-    let value = crate::read_stdin()?
-        .trim_end_matches(&['\r', '\n'][..])
-        .to_owned();
-    if value.is_empty() {
-        return Err(usage("the secret from standard input is empty"));
-    }
-    Ok(value)
 }
 
 /// How long a started flow can finish: the life of its signed state.

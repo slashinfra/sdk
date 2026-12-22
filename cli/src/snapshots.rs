@@ -151,7 +151,10 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                                     text(row, "id"),
                                     text(row, "name"),
                                     text(row, "state"),
-                                    stored_size(row),
+                                    crate::resources::size_text(
+                                        row["stored_bytes"].as_u64().unwrap_or(0),
+                                        false,
+                                    ),
                                     timestamp(row["created_ms"].as_i64().unwrap_or(0)),
                                     text(row, "source"),
                                     image_column(row),
@@ -245,23 +248,5 @@ fn joined(row: &Value, field: &str) -> String {
         "-".into()
     } else {
         values.join(",")
-    }
-}
-
-/// `stored_bytes` of a snapshot as a short size.
-pub(super) fn stored_size(row: &Value) -> String {
-    let bytes = row["stored_bytes"].as_u64().unwrap_or(0);
-    let units = ["B", "KiB", "MiB", "GiB", "TiB"];
-    #[expect(clippy::cast_precision_loss, reason = "a byte count reads as a size")]
-    let mut size = bytes as f64;
-    let mut unit = 0;
-    while size >= 1024.0 && unit < units.len() - 1 {
-        size /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} B")
-    } else {
-        format!("{size:.1} {}", units.get(unit).copied().unwrap_or("B"))
     }
 }

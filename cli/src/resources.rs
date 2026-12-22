@@ -45,3 +45,33 @@ pub(super) fn cpu_text(millis: u64) -> String {
         format!("{whole}.{} CPU", fraction.trim_end_matches('0'))
     }
 }
+
+/// A byte count as a short size: binary units (`1.5 GiB`) or decimal units (`1.5 GB`) for upload progress.
+#[expect(clippy::cast_precision_loss, reason = "a byte count reads as a size")]
+pub(super) fn size_text(bytes: u64, decimal: bool) -> String {
+    let size = bytes as f64;
+    if decimal {
+        if bytes >= 1_000_000_000 {
+            format!("{:.1} GB", size / 1_000_000_000.0)
+        } else if bytes >= 1_000_000 {
+            format!("{:.0} MB", size / 1_000_000.0)
+        } else if bytes >= 1_000 {
+            format!("{:.0} KB", size / 1_000.0)
+        } else {
+            format!("{bytes} B")
+        }
+    } else {
+        let units = ["B", "KiB", "MiB", "GiB", "TiB"];
+        let mut size = size;
+        let mut unit = 0usize;
+        while size >= 1024.0 && unit < units.len().saturating_sub(1) {
+            size /= 1024.0;
+            unit += 1;
+        }
+        if unit == 0 {
+            format!("{bytes} B")
+        } else {
+            format!("{size:.1} {}", units.get(unit).copied().unwrap_or("B"))
+        }
+    }
+}

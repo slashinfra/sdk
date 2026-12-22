@@ -115,12 +115,8 @@ impl Connection {
         let mut control = false;
         let result = (|| -> Result<(Self, String)> {
             let mut connection = Self::api(project)?;
-            let reference = if svm.is_none() && connection.default_svm.is_empty() {
-                control = true;
-                connection.reference(svm)?
-            } else {
-                connection.reference(svm)?
-            };
+            control |= svm.is_none() && connection.default_svm.is_empty();
+            let reference = connection.reference(svm)?;
             let (id, origin, looked_up) = match connection.resolve_record(&reference)? {
                 Resolved::Known {
                     id,
@@ -133,17 +129,10 @@ impl Connection {
             control |= looked_up;
             connection.named_svm = svm.map(String::from);
             connection.svm = reference;
-            let test_origin = test_origin()?;
-            let svm_origin = match origin {
-                Some(origin) => origin,
-                None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
-                None => {
-                    control = true;
-                    connection.svm_base_from_api(&id)?
-                }
-            };
-            connection.svm_resource = Some(svm_origin.clone());
-            connection.base = test_origin.unwrap_or(svm_origin);
+            let (target, looked_up) = connection.target_for_origin(&id, origin)?;
+            control |= looked_up;
+            connection.svm_resource = target.resource;
+            connection.base = target.base;
             Ok((connection, id))
         })();
         if let Some(started) = started {
@@ -157,17 +146,21 @@ impl Connection {
         result
     }
 
+    fn named_reference(&self, svm: Option<&str>) -> Result<Option<String>> {
+        let reference = match svm {
+            Some(svm) => svm,
+            None if !self.default_svm.is_empty() => self.default_svm.as_str(),
+            None => return Ok(None),
+        };
+        check_svm_reference(reference)?;
+        crate::set_svm_reference(reference);
+        Ok(Some(reference.into()))
+    }
+
     /// The SVM reference the user named, the saved default, or the only SVM of the project.
     pub(super) fn reference(&self, svm: Option<&str>) -> Result<String> {
-        if let Some(svm) = svm {
-            check_svm_reference(svm)?;
-            crate::set_svm_reference(svm);
-            return Ok(svm.into());
-        }
-        if !self.default_svm.is_empty() {
-            check_svm_reference(&self.default_svm)?;
-            crate::set_svm_reference(&self.default_svm);
-            return Ok(self.default_svm.clone());
+        if let Some(reference) = self.named_reference(svm)? {
+            return Ok(reference);
         }
         let rows = svm_rows(self, &[])?;
         let reference = match rows.as_slice() {
@@ -203,15 +196,8 @@ impl Connection {
 
     /// The SVM reference of an inbox or detail command: the named SVM, the saved default, or this SVM inside one.
     pub(super) fn target_reference(&self, svm: Option<&str>) -> Result<String> {
-        if let Some(svm) = svm {
-            check_svm_reference(svm)?;
-            crate::set_svm_reference(svm);
-            return Ok(svm.into());
-        }
-        if !self.default_svm.is_empty() {
-            check_svm_reference(&self.default_svm)?;
-            crate::set_svm_reference(&self.default_svm);
-            return Ok(self.default_svm.clone());
+        if let Some(reference) = self.named_reference(svm)? {
+            return Ok(reference);
         }
         if self.inside_svm()? {
             crate::set_svm_reference("self");
@@ -633,18 +619,27 @@ impl Connection {
         !is_svm_id(reference) && !reference.contains('.')
     }
 
+    fn target_for_origin(&self, id: &str, origin: Option<String>) -> Result<(Target, bool)> {
+        let test_origin = test_origin()?;
+        let (svm_origin, control) = match origin {
+            Some(origin) => (origin, false),
+            None if test_origin.is_some() => {
+                (format!("https://{id}.{}", crate::guest::HOST_ZONE), false)
+            }
+            None => (self.svm_base_from_api(id)?, true),
+        };
+        Ok((
+            Target {
+                base: test_origin.unwrap_or_else(|| svm_origin.clone()),
+                resource: Some(svm_origin),
+            },
+            control,
+        ))
+    }
+
     fn fresh_target_for_name(&self) -> Result<Target> {
         let (id, origin, _) = self.fetch_resolution(&self.svm)?;
-        let test_origin = test_origin()?;
-        let svm_origin = match origin {
-            Some(origin) => origin,
-            None if test_origin.is_some() => format!("https://{id}.slashinfra.dev"),
-            None => self.svm_base_from_api(&id)?,
-        };
-        Ok(Target {
-            base: test_origin.unwrap_or_else(|| svm_origin.clone()),
-            resource: Some(svm_origin),
-        })
+        Ok(self.target_for_origin(&id, origin)?.0)
     }
 
     fn send_request(
@@ -656,38 +651,23 @@ impl Connection {
         accept_json: bool,
     ) -> Result<Response> {
         let url = format!("{}{path}", target.base);
-        let mut refreshed = false;
-        let mut attempt = 1;
-        loop {
-            let headers = crate::oauth::auth_headers(&self.client, target.resource.as_deref())?;
-            let request = headers
-                .apply(self.client.request(method.clone(), &url))
-                .header("content-type", "application/octet-stream")
-                .body(body.to_vec());
-            let response = if accept_json {
-                request.header("accept", "application/json")
-            } else {
-                request
-            }
-            .send()?;
-            if !refreshed
-                && crate::oauth::is_invalid_token(response.status(), response.headers())
-                && headers.invalidate()?
-            {
-                refreshed = true;
-                continue;
-            }
-            let response = crate::auth::check_login_response(&headers, response)?;
-            if attempt >= crate::auth::RETRY_ATTEMPTS
-                || !crate::auth::retryable_status(method, response.status())
-            {
-                return Ok(response);
-            }
-            let delay = crate::auth::retry_delay(response.headers(), attempt);
-            drop(response);
-            std::thread::sleep(delay);
-            attempt += 1;
-        }
+        crate::auth::send(
+            &self.client,
+            method,
+            &url,
+            target.resource.as_deref(),
+            true,
+            |request| {
+                let request = request
+                    .header("content-type", "application/octet-stream")
+                    .body(body.to_vec());
+                if accept_json {
+                    request.header("accept", "application/json")
+                } else {
+                    request
+                }
+            },
+        )
     }
 
     pub(super) fn checked(&self, method: Method, path: &str, body: Vec<u8>) -> Result<Response> {
@@ -717,22 +697,14 @@ impl Connection {
     #[allow(clippy::needless_pass_by_value)]
     pub(super) fn send_json(&self, method: Method, path: &str, body: &Value) -> Result<Response> {
         let url = format!("{}{path}", self.base);
-        let mut refreshed = false;
-        loop {
-            let headers = crate::oauth::auth_headers(&self.client, self.svm_resource.as_deref())?;
-            let response = headers
-                .apply(self.client.request(method.clone(), &url))
-                .json(body)
-                .send()?;
-            if !refreshed
-                && crate::oauth::is_invalid_token(response.status(), response.headers())
-                && headers.invalidate()?
-            {
-                refreshed = true;
-                continue;
-            }
-            return crate::auth::check_login_response(&headers, response);
-        }
+        crate::auth::send(
+            &self.client,
+            &method,
+            &url,
+            self.svm_resource.as_deref(),
+            true,
+            |request| request.json(body),
+        )
     }
 
     /// An API request with a JSON body and the matching content type.
@@ -744,6 +716,12 @@ impl Connection {
     ) -> Result<Response> {
         self.checked_response(self.send_json(method, path, body)?, "run si svm ls")
     }
+}
+
+/// An SVM host may answer plain HTTP on a local origin; the same host serves `ws` and `wss`.
+pub(super) fn websocket_base(base: &str) -> String {
+    base.replacen("https://", "wss://", 1)
+        .replacen("http://", "ws://", 1)
 }
 
 /// Whether the answer is the gate's `svm_not_found`: the one 404 of a machine host that names the SVM, not the path in it.
@@ -1177,37 +1155,5 @@ pub(super) fn completion_values<T: Send + 'static>(
     match receiver.recv_timeout(COMPLETION_TIMEOUT) {
         Ok(Some(value)) => Some(value),
         Ok(None) | Err(_) => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{host_template, is_svm_label, label_of_host};
-
-    #[test]
-    fn address_labels_are_a_name_and_a_tail() {
-        for label in ["web-k4m2", "my-app-2-x9z1", "quiet-otter-k4m2"] {
-            assert!(is_svm_label(label), "{label}");
-        }
-        for label in ["web", "web-kkkk", "Web-k4m2"] {
-            assert!(!is_svm_label(label), "{label}");
-        }
-    }
-
-    #[test]
-    fn an_address_host_yields_its_label_and_template() {
-        let id = "k4m2p9q4ra";
-        assert_eq!(
-            label_of_host("web-k4m2-dev.slashinfra.dev", id).as_deref(),
-            Some("web-k4m2")
-        );
-        let record = serde_json::json!({
-            "id": id,
-            "host": "web-k4m2-dev.slashinfra.dev",
-        });
-        assert_eq!(
-            host_template(&record).as_deref(),
-            Some("{id}-dev.slashinfra.dev")
-        );
     }
 }

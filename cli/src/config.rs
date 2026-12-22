@@ -8,8 +8,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io;
 
-pub(super) use crate::state::config_directory;
-
 #[derive(Serialize, Deserialize, Default)]
 pub(super) struct Config {
     pub(super) api_url: String,

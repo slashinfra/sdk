@@ -3,7 +3,7 @@ mod tty;
 
 use crate::{
     Result,
-    client::{Connection, encode, query},
+    client::{Connection, encode, query, websocket_base},
     commands::TerminalCommand,
     guest::{self, TERMINAL_PATH},
     json::{age, now_ms, table, write_json},
@@ -179,7 +179,7 @@ pub(super) fn command(
             Ok(0)
         }
         TerminalCommand::Read { svm, name, lines } => {
-            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let (svm, name) = named(leading_svm, svm.as_deref(), name.as_deref())?;
             let connection = Connection::svm(svm, project)?;
             let mut arguments = vec!["read".to_owned(), name.to_owned()];
             if let Some(lines) = lines {
@@ -234,12 +234,12 @@ pub(super) fn command(
             passthrough(&connection, &arguments)
         }
         TerminalCommand::Kill { svm, name } => {
-            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let (svm, name) = named(leading_svm, svm.as_deref(), name.as_deref())?;
             let connection = Connection::svm(svm, project)?;
             passthrough(&connection, &["kill".to_owned(), name.to_owned()])
         }
         TerminalCommand::Rm { svm, name } => {
-            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let (svm, name) = named(leading_svm, svm.as_deref(), name.as_deref())?;
             let connection = Connection::svm(svm, project)?;
             passthrough(&connection, &["rm".to_owned(), name.to_owned()])
         }
@@ -248,8 +248,8 @@ pub(super) fn command(
 
 fn named<'a>(
     leading_svm: Option<&'a str>,
-    svm: Option<&'a String>,
-    name: Option<&'a String>,
+    svm: Option<&'a str>,
+    name: Option<&'a str>,
 ) -> Result<(Option<&'a str>, &'a str)> {
     let (inline_svm, name) =
         svm_and_value(svm, name, "give a terminal name", "run si svm terminal ls")?;
@@ -373,23 +373,15 @@ pub(super) fn cleanup_remote(base: &str, resource: Option<&str>, name: &str) -> 
     let script = format!(r#"{TERMINAL_PATH} kill "$1"; {TERMINAL_PATH} rm "$1""#);
     let words = vec!["-lc".to_owned(), script, "si".to_owned(), name.to_owned()];
     let url = format!("{base}/bin/bash?{}", query(&words, None, None, &[]));
-    let mut refreshed = false;
-    loop {
-        let headers = crate::oauth::auth_headers(&client, resource)?;
-        let response = headers
-            .apply(client.post(&url))
-            .header("content-type", "application/octet-stream")
-            .send()?;
-        if !refreshed
-            && crate::oauth::is_invalid_token(response.status(), response.headers())
-            && headers.invalidate()?
-        {
-            refreshed = true;
-            continue;
-        }
-        let _response = crate::auth::check_login_response(&headers, response)?;
-        return Ok(());
-    }
+    crate::auth::send(
+        &client,
+        &reqwest::Method::POST,
+        &url,
+        resource,
+        false,
+        |request| request.header("content-type", "application/octet-stream"),
+    )?;
+    Ok(())
 }
 
 /// The end of a shell whose SVM went to sleep: how to come back, and how to prevent it unless the user already did.
@@ -419,11 +411,6 @@ fn attach_url(base: &str, name: &str) -> String {
         websocket_base(base),
         encode(name)
     )
-}
-
-fn websocket_base(base: &str) -> String {
-    base.replacen("https://", "wss://", 1)
-        .replacen("http://", "ws://", 1)
 }
 
 fn words(values: &[&str]) -> Vec<String> {

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use toml::{Table, Value as TomlValue};
 
 fn main() {
     println!("cargo:rerun-if-env-changed=SI_SOURCE_SHA");
@@ -35,7 +36,8 @@ fn main() {
 
     let outputs_text = fs::read_to_string(&outputs_path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", outputs_path.display()));
-    let entries = parse_outputs(&outputs_text);
+    let entries: Table =
+        toml::from_str(&outputs_text).unwrap_or_else(|error| panic!("outputs.toml: {error}"));
 
     let spec_text = fs::read_to_string(&spec_path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", spec_path.display()));
@@ -79,11 +81,14 @@ fn main() {
     }
 
     for (path, fields) in &entries {
-        let Some(text) = fields.get("text") else {
+        let Some(fields) = fields.as_table() else {
+            panic!("outputs.toml: {path}: not a table");
+        };
+        let Some(text) = fields.get("text").and_then(TomlValue::as_str) else {
             panic!("outputs.toml: {path}: missing text");
         };
-        match fields.get("json") {
-            Some(json) if json == "stream" => {}
+        match fields.get("json").and_then(TomlValue::as_str) {
+            Some("stream") => {}
             Some(json) => {
                 let schema = json
                     .strip_prefix('[')
@@ -107,8 +112,14 @@ fn main() {
     generated.push_str("}\n\n");
     generated.push_str("pub(crate) const OUTPUTS: &[OutputEntry] = &[\n");
     for (path, fields) in &entries {
-        let text = fields.get("text").map_or("", String::as_str);
-        let json = fields.get("json").map_or("", String::as_str);
+        let text = fields
+            .get("text")
+            .and_then(TomlValue::as_str)
+            .unwrap_or_default();
+        let json = fields
+            .get("json")
+            .and_then(TomlValue::as_str)
+            .unwrap_or_default();
         let line =
             format!("    OutputEntry {{ path: {path:?}, text: {text:?}, json: {json:?} }},\n");
         generated.push_str(&line);
@@ -132,63 +143,4 @@ fn main() {
     let output = Path::new(&out_dir).join("outputs.rs");
     fs::write(&output, generated)
         .unwrap_or_else(|error| panic!("cannot write {}: {error}", output.display()));
-}
-
-fn parse_outputs(text: &str) -> Vec<(String, BTreeMap<String, String>)> {
-    let mut entries = Vec::new();
-    let mut current: Option<(String, BTreeMap<String, String>)> = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some(header) = line
-            .strip_prefix('[')
-            .and_then(|value| value.strip_suffix(']'))
-        {
-            if let Some(entry) = current.take() {
-                entries.push(entry);
-            }
-            let path = header.trim().trim_matches('"').to_owned();
-            current = Some((path, BTreeMap::new()));
-        } else if let Some((key, value)) = line.split_once('=') {
-            let Some((_, fields)) = current.as_mut() else {
-                panic!("outputs.toml: {line}: no command section");
-            };
-            fields.insert(key.trim().to_owned(), parse_string(value));
-        } else {
-            panic!("outputs.toml: cannot read {line}");
-        }
-    }
-    if let Some(entry) = current {
-        entries.push(entry);
-    }
-    entries
-}
-
-fn parse_string(value: &str) -> String {
-    let value = value.trim();
-    let inner = value
-        .strip_prefix('"')
-        .and_then(|inner| inner.strip_suffix('"'))
-        .unwrap_or(value);
-    let mut output = String::new();
-    let mut characters = inner.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            output.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('n') => output.push('\n'),
-            Some('t') => output.push('\t'),
-            Some('"') => output.push('"'),
-            Some('\\') | None => output.push('\\'),
-            Some(other) => {
-                output.push('\\');
-                output.push(other);
-            }
-        }
-    }
-    output
 }

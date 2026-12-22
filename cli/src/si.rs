@@ -4,11 +4,11 @@ use clap::{
     CommandFactory, FromArgMatches,
     error::{ContextKind, ContextValue, ErrorKind},
 };
-use commands::{Arguments, Command, OrgCommand};
+use commands::{Arguments, Command, OrgCommand, quote};
 use serde_json::json;
 use std::{
     cell::RefCell,
-    io::{self, Read, Write},
+    io::{self, IsTerminal, Read, Write},
     process::ExitCode,
     time::Instant,
 };
@@ -29,6 +29,7 @@ mod environment;
 mod exec;
 mod feedback;
 mod forward;
+mod git;
 mod grants;
 mod guest;
 mod help;
@@ -221,7 +222,7 @@ fn shell_join(words: &[String]) -> String {
             {
                 word.clone()
             } else {
-                format!("'{}'", word.replace('\'', "'\\''"))
+                quote(word)
             }
         })
         .collect::<Vec<_>>()
@@ -536,51 +537,6 @@ fn help_fix(path: &str) -> String {
     format!("run si{suffix} --help")
 }
 
-// The commands that moved under `si svm` or `si setup` in 0.10.0; this table is removed in 0.11.0.
-const MOVED_SVM_COMMANDS: [(&str, &str); 13] = [
-    ("create", "svm create"),
-    ("ls", "svm ls"),
-    ("list", "svm ls"),
-    ("use", "svm default"),
-    ("shell", "svm shell"),
-    ("exec", "svm exec"),
-    ("cp", "svm cp"),
-    ("job", "svm job"),
-    ("agent", "svm agent"),
-    ("port", "svm port"),
-    ("rm", "svm rm"),
-    ("snapshot", "svm snapshot"),
-    ("toolsets", "svm toolsets"),
-];
-const MOVED_SVM_FIX: &str = "SVM commands live under si svm since 0.10.0.";
-const MOVED_SSH_FIX: &str = "Tools on this computer are set up with si setup since 0.10.0.";
-
-fn first_command_word(values: &[String]) -> Option<usize> {
-    let mut index = 0;
-    while let Some(value) = values.get(index) {
-        match value.as_str() {
-            "--json" => index += 1,
-            "--project" => index += 2,
-            value if value.starts_with("--project=") => index += 1,
-            value if value.starts_with('-') => return None,
-            _ => return Some(index),
-        }
-    }
-    None
-}
-
-fn next_command_word(values: &[String], mut index: usize) -> Option<(usize, String)> {
-    while let Some(value) = values.get(index) {
-        match value.as_str() {
-            "--json" => index += 1,
-            "--project" => index += 2,
-            value if value.starts_with('-') => index += 1,
-            _ => return Some((index, value.clone())),
-        }
-    }
-    None
-}
-
 /// The words of `si svm port forward` for the `port forward --stdio` form that a 0.9 ssh config runs, or `None` for any other command line.
 fn ssh_config_proxy(values: &[String]) -> Option<Vec<String>> {
     match values {
@@ -599,50 +555,6 @@ fn ssh_config_proxy(values: &[String]) -> Option<Vec<String>> {
         }
         _ => None,
     }
-}
-
-fn moved_command(values: &[String]) -> Option<Report> {
-    let index = first_command_word(values)?;
-    let word = values.get(index)?.as_str();
-    let (old, new, fix, removed) =
-        if let Some((_, new)) = MOVED_SVM_COMMANDS.iter().find(|(old, _)| *old == word) {
-            (word.to_owned(), *new, MOVED_SVM_FIX, vec![index])
-        } else if word == "ssh" {
-            match next_command_word(values, index + 1) {
-                Some((second_index, second)) if second == "setup" => (
-                    "ssh setup".to_owned(),
-                    "setup ssh",
-                    MOVED_SSH_FIX,
-                    vec![index, second_index],
-                ),
-                Some(_) => return None,
-                None => (
-                    "ssh setup".to_owned(),
-                    "setup ssh",
-                    MOVED_SSH_FIX,
-                    vec![index],
-                ),
-            }
-        } else {
-            return None;
-        };
-    let mut words = Vec::new();
-    for (word_index, word) in values.iter().enumerate() {
-        if word_index == index {
-            words.extend(new.split_whitespace().map(str::to_owned));
-        } else if !removed.contains(&word_index) {
-            words.push(word.clone());
-        }
-    }
-    Some(Report {
-        error: format!("si {old} moved to si {new}"),
-        code: "invalid_arguments".to_owned(),
-        fix: fix.to_owned(),
-        docs: docs::cli_page(None),
-        next: Some(format!("si {}", shell_join(&words))),
-        field: None,
-        usage: None,
-    })
 }
 
 fn main() -> ExitCode {
@@ -696,14 +608,9 @@ fn run() -> u8 {
         return 0;
     }
     // `si ssh setup` of 0.9 wrote `ProxyCommand "<si>" port forward --stdio %h 22` into ~/.ssh/config, which si does not rewrite: that form runs
-    // as `si svm port forward` for good, unlike the other moved commands, so ssh, scp and editors keep reaching SVMs after an update.
+    // as `si svm port forward` for good, so ssh, scp and editors keep reaching SVMs after an update.
     let proxy = ssh_config_proxy(&values);
     let values = proxy.clone().unwrap_or(values);
-    if let Some(report) = moved_command(&values) {
-        let json_output = values.iter().any(|value| value == "--json");
-        emit_failure(&report, json_output);
-        return 2;
-    }
     let mut root = Arguments::command();
     root.build();
     if let Some((path, command)) = help::index_request(&root, &values) {
@@ -887,34 +794,27 @@ fn read_stdin() -> Result<String> {
     Ok(text)
 }
 
+fn stdin_text(terminal_message: &str) -> Result<String> {
+    if io::stdin().is_terminal() {
+        return Err(usage(terminal_message));
+    }
+    read_stdin()
+}
+
+fn read_stdin_secret(terminal_message: &str, empty_message: &str) -> Result<String> {
+    let value = stdin_text(terminal_message)?
+        .trim_end_matches(&['\r', '\n'][..])
+        .to_owned();
+    if value.is_empty() {
+        return Err(usage(empty_message));
+    }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Arguments, Report, clap_report, invalid_subcommand_report};
-    use clap::{CommandFactory, error::ErrorKind};
-
-    fn text(report: &Report) -> String {
-        let field = report
-            .field
-            .as_deref()
-            .map_or_else(String::new, |field| format!(" [field: {field}]"));
-        let mut text = format!(
-            "error: {} ({}){field}\n  fix: {}\n",
-            report.error, report.code, report.fix
-        );
-        if let Some(next) = &report.next {
-            text.push_str("  next: ");
-            text.push_str(next);
-            text.push('\n');
-        }
-        text.push_str("  docs: ");
-        text.push_str(&report.docs);
-        text.push('\n');
-        if let Some(usage) = &report.usage {
-            text.push_str(usage);
-            text.push('\n');
-        }
-        text
-    }
+    use super::Arguments;
+    use clap::CommandFactory;
 
     fn collect_output_paths(
         command: &clap::Command,
@@ -964,25 +864,5 @@ mod tests {
                 entry.path
             );
         }
-    }
-
-    #[test]
-    fn unknown_svc_gets_the_service_command() {
-        let values = vec!["svm".to_owned(), "svc".to_owned(), "ls".to_owned()];
-        let mut command = super::Arguments::command();
-        command.build();
-        let error = command
-            .try_get_matches_from(["si", "svm", "svc", "ls"])
-            .err()
-            .unwrap_or_else(|| clap::Error::raw(ErrorKind::InvalidSubcommand, "missing"));
-        let report = invalid_subcommand_report(&error, &values)
-            .unwrap_or_else(|| clap_report(&error, &values));
-        let text = text(&report);
-        assert!(
-            text.starts_with("error: unknown command svc (invalid_arguments)\n  fix: si svm has: ")
-        );
-        assert!(text.contains("  next: si svm service ls\n"));
-        assert!(!text.contains("Usage:"));
-        assert!(text.ends_with("  docs: https://slashinfra.com/docs/cli/svm.md\n"));
     }
 }

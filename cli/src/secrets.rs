@@ -8,7 +8,6 @@ use crate::{
 };
 use reqwest::Method;
 use serde_json::{Value, json};
-use std::io::{self, IsTerminal};
 
 /// Runs one `si org secret` command and returns the process exit code.
 pub(super) fn run(command: &Secret, json_output: bool, project: Option<&str>) -> Result<u8> {
@@ -47,7 +46,10 @@ pub(super) fn run(command: &Secret, json_output: bool, project: Option<&str>) ->
             }
         }
         Secret::Create { name, description } => {
-            let value = read_value()?;
+            let value = crate::read_stdin_secret(
+                "pipe the secret value into standard input; it is never a command-line argument:\n  printf '%s' \"$KEY\" | si org secret create openai",
+                "the secret value from standard input is empty",
+            )?;
             let mut body = json!({ "name": name, "value": value });
             if let Some(project) = project {
                 field(&mut body, "project", json!(project));
@@ -83,7 +85,10 @@ pub(super) fn run(command: &Secret, json_output: bool, project: Option<&str>) ->
             }
         }
         Secret::Replace { secret } => {
-            let value = read_value()?;
+            let value = crate::read_stdin_secret(
+                "pipe the secret value into standard input; it is never a command-line argument:\n  printf '%s' \"$KEY\" | si org secret create openai",
+                "the secret value from standard input is empty",
+            )?;
             let body = json!({ "value": value });
             let replaced: Value = auth::checked(
                 connection.send_json(Method::PUT, &connection.scoped(&path(secret)), &body)?,
@@ -112,22 +117,6 @@ pub(super) fn run(command: &Secret, json_output: bool, project: Option<&str>) ->
 
 fn path(secret: &str) -> String {
     format!("/secrets/{}", encode(secret))
-}
-
-/// The value of `si org secret create` and `si org secret replace`: standard input only, never a command-line argument.
-fn read_value() -> Result<String> {
-    if io::stdin().is_terminal() {
-        return Err(usage(
-            "pipe the secret value into standard input; it is never a command-line argument:\n  printf '%s' \"$KEY\" | si org secret create openai",
-        ));
-    }
-    let value = crate::read_stdin()?
-        .trim_end_matches(&['\r', '\n'][..])
-        .to_string();
-    if value.is_empty() {
-        return Err(usage("the secret value from standard input is empty"));
-    }
-    Ok(value)
 }
 
 /// The expanded `--inject` and `--inject-rule` of a create: the explicit rules, and the environment that a preset adds (such as `GH_TOKEN`).

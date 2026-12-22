@@ -26,7 +26,7 @@ rustls = { version = "0.23.48", default-features = false, features = ["std"] }
 rustls-platform-verifier = "0.7.1"
 semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 signal-hook = "0.4.6"
 tar = "=0.4.46"
@@ -37,6 +37,7 @@ url = "2.5.9"
 
 [build-dependencies]
 serde_json = "1.0.157"
+toml = { version = "1.2.3", features = ["preserve_order"] }
 
 [profile.release]
 lto = "fat"

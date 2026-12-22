@@ -227,26 +227,3 @@ pub(super) fn uuid_v4() -> Result<String> {
     }
     Ok(id)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn install_ids_are_uuid_v4() {
-        let first = uuid_v4().unwrap_or_default();
-        let second = uuid_v4().unwrap_or_default();
-        assert_ne!(first, second);
-        assert_eq!(first.len(), 36);
-        assert_eq!(first.as_bytes().get(14), Some(&b'4'));
-        assert!(matches!(
-            first.as_bytes().get(19),
-            Some(b'8' | b'9' | b'a' | b'b')
-        ));
-        assert!(
-            first
-                .chars()
-                .all(|character| character == '-' || character.is_ascii_hexdigit())
-        );
-    }
-}

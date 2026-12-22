@@ -141,8 +141,8 @@ fn resolve<'a>(
             program,
         } => {
             let (inline_svm, name) = svm_and_value(
-                svm.as_ref(),
-                name.as_ref(),
+                svm.as_deref(),
+                name.as_deref(),
                 "give a service name",
                 "run si svm service ls",
             )?;
@@ -172,16 +172,18 @@ fn resolve<'a>(
         }
         Service::Ls { svm } => Ok((place(leading_svm, svm.as_deref(), "service")?, Action::List)),
         Service::Get { svm, name } => {
-            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let (svm, name) = named(leading_svm, svm.as_deref(), name.as_deref())?;
             Ok((svm, Action::Get(name.to_owned())))
         }
-        Service::Start { svm, name } => mutate(leading_svm, svm.as_ref(), name.as_ref(), "start"),
-        Service::Stop { svm, name } => mutate(leading_svm, svm.as_ref(), name.as_ref(), "stop"),
+        Service::Start { svm, name } => {
+            mutate(leading_svm, svm.as_deref(), name.as_deref(), "start")
+        }
+        Service::Stop { svm, name } => mutate(leading_svm, svm.as_deref(), name.as_deref(), "stop"),
         Service::Restart { svm, name } => {
-            mutate(leading_svm, svm.as_ref(), name.as_ref(), "restart")
+            mutate(leading_svm, svm.as_deref(), name.as_deref(), "restart")
         }
         Service::Rm { svm, name } => {
-            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let (svm, name) = named(leading_svm, svm.as_deref(), name.as_deref())?;
             Ok((
                 svm,
                 Action::Remove {
@@ -190,7 +192,7 @@ fn resolve<'a>(
             ))
         }
         Service::Logs { svm, name, follow } => {
-            let (svm, name) = named(leading_svm, svm.as_ref(), name.as_ref())?;
+            let (svm, name) = named(leading_svm, svm.as_deref(), name.as_deref())?;
             let mut command = words(&["logs", name]);
             if *follow {
                 command.push("-f".into());
@@ -202,8 +204,8 @@ fn resolve<'a>(
 
 fn mutate<'a>(
     leading_svm: Option<&'a str>,
-    svm: Option<&'a String>,
-    name: Option<&'a String>,
+    svm: Option<&'a str>,
+    name: Option<&'a str>,
     verb: &str,
 ) -> Result<(Option<&'a str>, Action)> {
     let (svm, name) = named(leading_svm, svm, name)?;
@@ -218,8 +220,8 @@ fn mutate<'a>(
 
 fn named<'a>(
     leading_svm: Option<&'a str>,
-    svm: Option<&'a String>,
-    name: Option<&'a String>,
+    svm: Option<&'a str>,
+    name: Option<&'a str>,
 ) -> Result<(Option<&'a str>, &'a str)> {
     let (inline_svm, name) =
         svm_and_value(svm, name, "give a service name", "run si svm service ls")?;

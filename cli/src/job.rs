@@ -7,6 +7,7 @@ use crate::{
     exec::execution_words,
     guest,
     json::write_json,
+    svm::svm_and_value,
     usage,
 };
 use reqwest::Method;
@@ -69,7 +70,12 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
         }
         Job::Ls { svm } => job_result(&Connection::svm(svm.as_deref(), project)?, &["ls".into()]),
         Job::Kill { svm, number } => {
-            let (svm, number) = svm_and_number(svm.as_ref(), number.as_ref())?;
+            let (svm, number) = svm_and_value(
+                svm.as_deref(),
+                number.as_deref(),
+                "give a job number",
+                "run si svm job ls",
+            )?;
             parse_number(number)?;
             job_result(
                 &Connection::svm(svm, project)?,
@@ -81,7 +87,12 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
             number,
             follow,
         } => {
-            let (svm, number) = svm_and_number(svm.as_ref(), number.as_ref())?;
+            let (svm, number) = svm_and_value(
+                svm.as_deref(),
+                number.as_deref(),
+                "give a job number",
+                "run si svm job ls",
+            )?;
             let number = parse_number(number)?;
             let connection = Connection::svm(svm, project)?;
             if *follow {
@@ -105,7 +116,12 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
             if *timeout == Some(0) {
                 return Err(usage("--timeout needs a positive number of seconds"));
             }
-            let (svm, number) = svm_and_number(svm.as_ref(), number.as_ref())?;
+            let (svm, number) = svm_and_value(
+                svm.as_deref(),
+                number.as_deref(),
+                "give a job number",
+                "run si svm job ls",
+            )?;
             let (code, text) = wait_job(
                 &Connection::svm(svm, project)?,
                 parse_number(number)?,
@@ -115,14 +131,6 @@ pub(super) fn run(command: &Job, json: bool, project: Option<&str>) -> Result<u8
             Ok(code)
         }
     }
-}
-
-/// With a default SVM, `si svm job logs 12` gives only the job number.
-fn svm_and_number<'a>(
-    svm: Option<&'a String>,
-    number: Option<&'a String>,
-) -> Result<(Option<&'a str>, &'a str)> {
-    crate::svm::svm_and_value(svm, number, "give a job number", "run si svm job ls")
 }
 
 pub(super) fn parse_number(value: &str) -> Result<u64> {
@@ -264,31 +272,21 @@ pub(super) fn follow_log(connection: &Connection, number: u64) -> Result<u8> {
 
 fn append_log(connection: &Connection, number: u64, offset: &mut u64) -> Result<()> {
     let url = format!("{}/var/log/jobs/{number}.log", connection.request_base());
-    let mut refreshed = false;
-    loop {
-        let headers = crate::oauth::auth_headers(
-            &connection.client,
-            connection.request_resource().as_deref(),
-        )?;
-        let response = headers
-            .apply(connection.client.get(&url))
-            .header("range", format!("bytes={offset}-"))
-            .send()?;
-        if !refreshed
-            && crate::oauth::is_invalid_token(response.status(), response.headers())
-            && headers.invalidate()?
-        {
-            refreshed = true;
-            continue;
-        }
-        let response = crate::auth::check_login_response(&headers, response)?;
-        if response.status().as_u16() == 416 {
-            return Ok(());
-        }
-        let mut response = connection.checked_response(response, "run si svm job ls")?;
-        let mut output = io::stdout().lock();
-        *offset += io::copy(&mut response, &mut output)?;
-        output.flush()?;
+    let range = format!("bytes={}-", *offset);
+    let response = crate::auth::send(
+        &connection.client,
+        &Method::GET,
+        &url,
+        connection.request_resource().as_deref(),
+        false,
+        |request| request.header("range", &range),
+    )?;
+    if response.status().as_u16() == 416 {
         return Ok(());
     }
+    let mut response = connection.checked_response(response, "run si svm job ls")?;
+    let mut output = io::stdout().lock();
+    *offset += io::copy(&mut response, &mut output)?;
+    output.flush()?;
+    Ok(())
 }

@@ -71,10 +71,6 @@ pub(super) struct Credentials {
     pub(super) pending: Option<Pending>,
 }
 
-pub(super) fn credentials_path() -> Result<PathBuf> {
-    state::credentials_path()
-}
-
 fn read_credentials_at(path: &Path) -> Result<Option<Credentials>> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -92,7 +88,7 @@ fn read_credentials_at(path: &Path) -> Result<Option<Credentials>> {
 
 pub(super) fn read_credentials() -> Result<Option<Credentials>> {
     let started = timing::started();
-    let result = read_credentials_at(&credentials_path()?);
+    let result = read_credentials_at(&state::credentials_path()?);
     if let Some(started) = started {
         timing::emit("config", None, started, json!({}));
     }
@@ -103,11 +99,11 @@ pub(super) fn read_credentials() -> Result<Option<Credentials>> {
 pub(super) fn update_credentials<T>(
     change: impl FnOnce(&mut Option<Credentials>) -> Result<T>,
 ) -> Result<T> {
-    state::update(&credentials_path()?, read_credentials_at, change)
+    state::update(&state::credentials_path()?, read_credentials_at, change)
 }
 
 pub(super) fn delete_credentials() -> Result<()> {
-    state::delete(&credentials_path()?)
+    state::delete(&state::credentials_path()?)
 }
 
 pub(super) fn new_login_id() -> Result<String> {
@@ -290,16 +286,7 @@ fn parse_token_response(
             refresh_token: raw.refresh_token,
         }));
     }
-    let parsed = serde_json::from_str::<OAuthErrorBody>(&body).unwrap_or_else(|_| OAuthErrorBody {
-        error: None,
-        error_description: (!body.trim().is_empty())
-            .then(|| body.trim().chars().take(200).collect()),
-    });
-    Ok(Err(TokenFailure {
-        status,
-        error: parsed.error,
-        description: parsed.error_description,
-    }))
+    Ok(Err(parse_failure(status, &body)))
 }
 
 fn post_form(
@@ -321,6 +308,21 @@ fn post_form(
         request = request.header(name, value.as_str());
     }
     Ok(request.send()?)
+}
+
+fn timed_token_post(
+    client: &Client,
+    url: &str,
+    fields: &[(&str, &str)],
+    headers: &[(&str, String)],
+    grant: &str,
+) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
+    let started = timing::started();
+    let result = post_form(client, url, fields, headers).and_then(parse_token_response);
+    if let Some(started) = started {
+        timing::emit("token", None, started, json!({ "grant": grant }));
+    }
+    result
 }
 
 pub(super) fn request_device_code(
@@ -386,33 +388,27 @@ pub(super) fn poll_device_token(
     token_endpoint: &str,
     device_code: &str,
 ) -> Result<PollResponse> {
-    let started = timing::started();
-    let result = (|| -> Result<PollResponse> {
-        let response = post_form(
-            client,
-            token_endpoint,
-            &[
-                ("grant_type", DEVICE_GRANT_TYPE),
-                ("device_code", device_code),
-                ("client_id", "si"),
-            ],
-            &[],
-        )?;
-        match parse_token_response(response)? {
-            Ok(tokens) => Ok(PollResponse::Approved(tokens)),
-            Err(failure) => Ok(match failure.code() {
-                Some("authorization_pending") => PollResponse::Pending,
-                Some("slow_down") => PollResponse::SlowDown,
-                Some("access_denied") => PollResponse::Denied,
-                Some("expired_token") => PollResponse::Expired,
-                _ => PollResponse::Failed(failure),
-            }),
-        }
-    })();
-    if let Some(started) = started {
-        timing::emit("token", None, started, json!({ "grant": "exchange" }));
-    }
-    result
+    let answer = timed_token_post(
+        client,
+        token_endpoint,
+        &[
+            ("grant_type", DEVICE_GRANT_TYPE),
+            ("device_code", device_code),
+            ("client_id", "si"),
+        ],
+        &[],
+        "exchange",
+    )?;
+    Ok(match answer {
+        Ok(tokens) => PollResponse::Approved(tokens),
+        Err(failure) => match failure.code() {
+            Some("authorization_pending") => PollResponse::Pending,
+            Some("slow_down") => PollResponse::SlowDown,
+            Some("access_denied") => PollResponse::Denied,
+            Some("expired_token") => PollResponse::Expired,
+            _ => PollResponse::Failed(failure),
+        },
+    })
 }
 
 pub(super) fn refresh_login_token(
@@ -420,8 +416,7 @@ pub(super) fn refresh_login_token(
     token_endpoint: &str,
     refresh_token: &str,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
-    let started = timing::started();
-    let result = post_form(
+    timed_token_post(
         client,
         token_endpoint,
         &[
@@ -430,12 +425,8 @@ pub(super) fn refresh_login_token(
             ("client_id", "si"),
         ],
         &[],
+        "refresh",
     )
-    .and_then(parse_token_response);
-    if let Some(started) = started {
-        timing::emit("token", None, started, json!({ "grant": "refresh" }));
-    }
-    result
 }
 
 pub(super) fn exchange_login_token(
@@ -455,12 +446,7 @@ pub(super) fn exchange_login_token(
     if let Some(details) = authorization_details {
         fields.push(("authorization_details", details));
     }
-    let started = timing::started();
-    let result = post_form(client, token_endpoint, &fields, &[]).and_then(parse_token_response);
-    if let Some(started) = started {
-        timing::emit("token", None, started, json!({ "grant": "exchange" }));
-    }
-    result
+    timed_token_post(client, token_endpoint, &fields, &[], "exchange")
 }
 
 fn basic_authorization(client_id: &str, secret: &str) -> String {
@@ -477,23 +463,13 @@ pub(super) fn client_credentials_token(
     secret: &str,
     resource: &str,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
-    let started = timing::started();
-    let result = post_form(
+    timed_token_post(
         client,
         token_endpoint,
         &[("grant_type", "client_credentials"), ("resource", resource)],
         &[("authorization", basic_authorization(client_id, secret))],
+        "client_credentials",
     )
-    .and_then(parse_token_response);
-    if let Some(started) = started {
-        timing::emit(
-            "token",
-            None,
-            started,
-            json!({ "grant": "client_credentials" }),
-        );
-    }
-    result
 }
 
 pub(super) fn exchange_api_key_token(
@@ -514,18 +490,13 @@ pub(super) fn exchange_api_key_token(
     if let Some(details) = authorization_details {
         fields.push(("authorization_details", details));
     }
-    let started = timing::started();
-    let result = post_form(
+    timed_token_post(
         client,
         token_endpoint,
         &fields,
         &[("authorization", basic_authorization(client_id, secret))],
+        "exchange",
     )
-    .and_then(parse_token_response);
-    if let Some(started) = started {
-        timing::emit("token", None, started, json!({ "grant": "exchange" }));
-    }
-    result
 }
 
 pub(super) fn workload_token(
@@ -534,8 +505,7 @@ pub(super) fn workload_token(
     assertion: &str,
     resource: &str,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
-    let started = timing::started();
-    let result = post_form(
+    timed_token_post(
         client,
         token_endpoint,
         &[
@@ -545,12 +515,8 @@ pub(super) fn workload_token(
             ("resource", resource),
         ],
         &[],
+        "exchange",
     )
-    .and_then(parse_token_response);
-    if let Some(started) = started {
-        timing::emit("token", None, started, json!({ "grant": "exchange" }));
-    }
-    result
 }
 
 /// Revokes one refresh token at the RFC 7009 endpoint with `client_id=si`.
@@ -612,13 +578,12 @@ impl AuthHeaders {
         builder.header("authorization", self.authorization.as_str())
     }
 
-    pub(super) fn invalidate(&self) -> Result<bool> {
+    pub(super) fn invalidate(&self) -> Result<()> {
         drop_token(
             &self.cached.api_base,
             &self.cached.credential,
             &self.cached.slot,
-        )?;
-        Ok(true)
+        )
     }
 }
 
@@ -760,12 +725,7 @@ impl Source {
 
 fn machines_token_for_entry<'a>(entry: &'a Entry, resource: &str) -> Option<&'a CachedToken> {
     let token = entry.machines_token.as_ref()?;
-    if let Some(saved) = &token.resource {
-        return (saved == resource).then_some(token);
-    }
-    let template = entry.host_template.as_deref()?;
-    let sample = format!("https://{}", template.replace("{id}", "x"));
-    (machines_resource(&sample).as_deref() == Some(resource)).then_some(token)
+    (token.resource.as_deref() == Some(resource)).then_some(token)
 }
 
 fn token_in_entry<'a>(entry: Option<&'a Entry>, slot: &TokenSlot) -> Option<&'a CachedToken> {
@@ -985,6 +945,44 @@ fn discovery_for(client: &Client, api_base: &str, credential: &str) -> Result<Di
     Ok(discovery)
 }
 
+fn refused_login(failure: &TokenFailure, action: &str) -> Box<dyn std::error::Error> {
+    if failure.code() == Some("invalid_grant") {
+        expired_login_error()
+    } else {
+        crate::failure(
+            format!("{action} ({}); run si login", failure.describe()),
+            3,
+            None,
+        )
+    }
+}
+
+fn api_key_refused(failure: &TokenFailure) -> Box<dyn std::error::Error> {
+    crate::failure(
+        format!(
+            "SI_API_KEY was refused ({}); create a new key in the console",
+            failure.describe()
+        ),
+        3,
+        None,
+    )
+}
+
+fn store_exchanged_token(
+    api_base: &str,
+    credential: &str,
+    resource: Option<&str>,
+    tokens: TokenResponse,
+    slot: &TokenSlot,
+) -> Result<String> {
+    let mut token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
+    if let Some(resource) = resource {
+        token = token.with_resource(resource);
+    }
+    store_token(api_base, credential, slot, token.clone())?;
+    Ok(token.access_token)
+}
+
 impl ApiKeySource {
     fn token(&self, client: &Client, slot: &TokenSlot) -> Result<String> {
         let credential = format!("key:{}", self.cache_key);
@@ -1008,22 +1006,21 @@ impl ApiKeySource {
             &self.secret,
             &discovery.resource,
         )?;
-        let tokens = answer.map_err(|failure| {
-            crate::failure(
-                format!(
-                    "SI_API_KEY was refused ({}); create a new key in the console",
-                    failure.describe()
-                ),
-                3,
-                None,
-            )
-        })?;
+        let tokens = answer.map_err(|failure| api_key_refused(&failure))?;
         let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
         store_token(&self.api_base, credential, &TokenSlot::Api, token.clone())?;
         Ok(token.access_token)
     }
 
-    fn host_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+    fn exchange_token(
+        &self,
+        client: &Client,
+        credential: &str,
+        resource: &str,
+        authorization_details: Option<&str>,
+        message: &str,
+        fix: &str,
+    ) -> Result<TokenResponse> {
         let api = self.api_token(client, credential)?;
         let discovery = discovery_for(client, &self.api_base, credential)?;
         let answer = exchange_api_key_token(
@@ -1033,26 +1030,33 @@ impl ApiKeySource {
             &self.secret,
             &api,
             resource,
-            None,
+            authorization_details,
         )?;
-        let tokens = answer.map_err(|failure| {
+        answer.map_err(|failure| {
             crate::failure(
-                format!(
-                    "the authorization server refused the SVM token exchange ({}); run si login or check the key",
-                    failure.describe()
-                ),
+                format!("{message} ({}); {fix}", failure.describe()),
                 3,
                 None,
             )
-        })?;
-        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
-        store_token(
+        })
+    }
+
+    fn host_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+        let tokens = self.exchange_token(
+            client,
+            credential,
+            resource,
+            None,
+            "the authorization server refused the SVM token exchange",
+            "run si login or check the key",
+        )?;
+        store_exchanged_token(
             &self.api_base,
             credential,
+            None,
+            tokens,
             &TokenSlot::Host(resource.to_owned()),
-            token.clone(),
-        )?;
-        Ok(token.access_token)
+        )
     }
 
     fn machines_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
@@ -1064,25 +1068,14 @@ impl ApiKeySource {
             &self.secret,
             resource,
         )?;
-        let tokens = answer.map_err(|failure| {
-            crate::failure(
-                format!(
-                    "SI_API_KEY was refused ({}); create a new key in the console",
-                    failure.describe()
-                ),
-                3,
-                None,
-            )
-        })?;
-        let token =
-            CachedToken::fresh(tokens.access_token, tokens.expires_in).with_resource(resource);
-        store_token(
+        let tokens = answer.map_err(|failure| api_key_refused(&failure))?;
+        store_exchanged_token(
             &self.api_base,
             credential,
+            Some(resource),
+            tokens,
             &TokenSlot::Machines(resource.to_owned()),
-            token.clone(),
-        )?;
-        Ok(token.access_token)
+        )
     }
 
     fn grant_token(
@@ -1092,33 +1085,30 @@ impl ApiKeySource {
         authorization_details: &str,
     ) -> Result<TokenResponse> {
         let credential = format!("key:{}", self.cache_key);
-        let api = self.api_token(client, &credential)?;
-        let discovery = discovery_for(client, &self.api_base, &credential)?;
-        let answer = exchange_api_key_token(
+        self.exchange_token(
             client,
-            &discovery.token_endpoint,
-            &self.client_id,
-            &self.secret,
-            &api,
+            &credential,
             resource,
             Some(authorization_details),
-        )?;
-        answer.map_err(|failure| {
-            crate::failure(
-                format!(
-                    "the authorization server refused the SVM grant ({}); check the key",
-                    failure.describe()
-                ),
-                3,
-                None,
-            )
-        })
+            "the authorization server refused the SVM grant",
+            "check the key",
+        )
     }
 }
 
 impl LoginSource {
     fn credential(&self) -> String {
         format!("login:{}", self.login_id)
+    }
+
+    fn require_credentials(&self) -> Result<Credentials> {
+        let Some(credentials) = read_credentials()? else {
+            return Err(not_logged_in("Not logged in."));
+        };
+        if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
+            return Err(not_logged_in("Not logged in."));
+        }
+        Ok(credentials)
     }
 
     fn token(&self, client: &Client, slot: &TokenSlot) -> Result<String> {
@@ -1135,12 +1125,7 @@ impl LoginSource {
             timing::cached_token();
             return Ok(token);
         }
-        let Some(credentials) = read_credentials()? else {
-            return Err(not_logged_in("Not logged in."));
-        };
-        if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
-            return Err(not_logged_in("Not logged in."));
-        }
+        let credentials = self.require_credentials()?;
         let Some(refresh_token) = credentials.refresh_token.clone() else {
             return Err(
                 if credentials.email.is_some() || credentials.pending.is_none() {
@@ -1155,23 +1140,12 @@ impl LoginSource {
             .clone()
             .ok_or("the credentials file has no token endpoint; run si login")?;
         let answer = refresh_login_token(client, &token_endpoint, &refresh_token)?;
-        let tokens = match answer {
-            Ok(tokens) => tokens,
-            Err(failure) => {
-                return Err(if failure.code() == Some("invalid_grant") {
-                    expired_login_error()
-                } else {
-                    crate::failure(
-                        format!(
-                            "the authorization server refused to refresh the login ({}); run si login",
-                            failure.describe()
-                        ),
-                        3,
-                        None,
-                    )
-                });
-            }
-        };
+        let tokens = answer.map_err(|failure| {
+            refused_login(
+                &failure,
+                "the authorization server refused to refresh the login",
+            )
+        })?;
         let refresh_token = tokens.refresh_token.clone().unwrap_or(refresh_token);
         let login_id = self.login_id.clone();
         let api_base = self.api_base.clone();
@@ -1195,87 +1169,62 @@ impl LoginSource {
         Ok(token.access_token)
     }
 
-    fn host_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+    fn exchange_token(
+        &self,
+        client: &Client,
+        credential: &str,
+        resource: &str,
+        authorization_details: Option<&str>,
+        message: &str,
+    ) -> Result<TokenResponse> {
         let api = self.api_token(client, credential)?;
-        let Some(credentials) = read_credentials()? else {
-            return Err(not_logged_in("Not logged in."));
-        };
-        if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
-            return Err(not_logged_in("Not logged in."));
-        }
+        let credentials = self.require_credentials()?;
         let token_endpoint = credentials
             .token_endpoint
             .clone()
             .ok_or("the credentials file has no token endpoint; run si login")?;
-        let answer = exchange_login_token(client, &token_endpoint, &api, resource, None)?;
-        let tokens = match answer {
-            Ok(tokens) => tokens,
-            Err(failure) => {
-                return Err(if failure.code() == Some("invalid_grant") {
-                    expired_login_error()
-                } else {
-                    crate::failure(
-                        format!(
-                            "the authorization server refused the SVM token exchange ({}); run si login",
-                            failure.describe()
-                        ),
-                        3,
-                        None,
-                    )
-                });
-            }
-        };
-        let token = CachedToken::fresh(tokens.access_token, tokens.expires_in);
-        store_token(
-            &self.api_base,
-            credential,
-            &TokenSlot::Host(resource.to_owned()),
-            token.clone(),
+        let answer = exchange_login_token(
+            client,
+            &token_endpoint,
+            &api,
+            resource,
+            authorization_details,
         )?;
-        Ok(token.access_token)
+        answer.map_err(|failure| refused_login(&failure, message))
     }
-}
 
-impl LoginSource {
-    fn machines_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
-        let api = self.api_token(client, credential)?;
-        let Some(credentials) = read_credentials()? else {
-            return Err(not_logged_in("Not logged in."));
-        };
-        if login_id_for(&credentials, &self.api_base).as_deref() != Some(self.login_id.as_str()) {
-            return Err(not_logged_in("Not logged in."));
-        }
-        let token_endpoint = credentials
-            .token_endpoint
-            .clone()
-            .ok_or("the credentials file has no token endpoint; run si login")?;
-        let answer = exchange_login_token(client, &token_endpoint, &api, resource, None)?;
-        let tokens = match answer {
-            Ok(tokens) => tokens,
-            Err(failure) => {
-                return Err(if failure.code() == Some("invalid_grant") {
-                    expired_login_error()
-                } else {
-                    crate::failure(
-                        format!(
-                            "the authorization server refused the machines token exchange ({}); run si login",
-                            failure.describe()
-                        ),
-                        3,
-                        None,
-                    )
-                });
-            }
-        };
-        let token =
-            CachedToken::fresh(tokens.access_token, tokens.expires_in).with_resource(resource);
-        store_token(
+    fn host_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+        let tokens = self.exchange_token(
+            client,
+            credential,
+            resource,
+            None,
+            "the authorization server refused the SVM token exchange",
+        )?;
+        store_exchanged_token(
             &self.api_base,
             credential,
-            &TokenSlot::Machines(resource.to_owned()),
-            token.clone(),
+            None,
+            tokens,
+            &TokenSlot::Host(resource.to_owned()),
+        )
+    }
+
+    fn machines_token(&self, client: &Client, credential: &str, resource: &str) -> Result<String> {
+        let tokens = self.exchange_token(
+            client,
+            credential,
+            resource,
+            None,
+            "the authorization server refused the machines token exchange",
         )?;
-        Ok(token.access_token)
+        store_exchanged_token(
+            &self.api_base,
+            credential,
+            Some(resource),
+            tokens,
+            &TokenSlot::Machines(resource.to_owned()),
+        )
     }
 }
 
@@ -1351,35 +1300,13 @@ pub(super) fn grant_token(
     match &source {
         Source::Login(login) => {
             let credential = login.credential();
-            let api = login.api_token(client, &credential)?;
-            let Some(credentials) = read_credentials()? else {
-                return Err(not_logged_in("Not logged in."));
-            };
-            let token_endpoint = credentials
-                .token_endpoint
-                .clone()
-                .ok_or("the credentials file has no token endpoint; run si login")?;
-            let answer = exchange_login_token(
+            login.exchange_token(
                 client,
-                &token_endpoint,
-                &api,
+                &credential,
                 resource,
                 Some(authorization_details),
-            )?;
-            answer.map_err(|failure| {
-                if failure.code() == Some("invalid_grant") {
-                    expired_login_error()
-                } else {
-                    crate::failure(
-                        format!(
-                            "the authorization server refused the SVM grant ({}); run si login",
-                            failure.describe()
-                        ),
-                        3,
-                        None,
-                    )
-                }
-            })
+                "the authorization server refused the SVM grant",
+            )
         }
         Source::ApiKey(key) => key.grant_token(client, resource, authorization_details),
         Source::Workload(_) => Err(crate::failure(

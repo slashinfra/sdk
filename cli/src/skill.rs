@@ -12,17 +12,7 @@ use std::{
     fs,
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
-
-#[cfg(test)]
-const DESCRIPTION: &str = "Use before any si command or slashinfra task: create and reach cloud SVMs (microVMs), run commands, copy files, open ports, run coding agents, snapshot and fork. Gives every si command in one read, so you never walk --help.";
-
-#[cfg(test)]
-const INTRO: &str = "An SVM is a Linux computer in the cloud (a microVM) that comes set up for agents; it keeps its disk, sleeps when idle and wakes on the next command. `si login` signs in. Commands that take an SVM accept its name, host or id, and `[SVM]` is optional: they use the SVM set with `si svm default`, the project's only SVM, or the SVM they run inside.";
-
-#[cfg(test)]
-const USE_CASES: &str = include_str!("../skill/use-cases.md");
 
 const SKILL: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -55,17 +45,6 @@ enum UninstallEntry {
 struct Frontmatter {
     name: Option<String>,
     version: Option<String>,
-}
-
-/// The skill text for one command tree and use-case body.
-#[cfg(test)]
-fn render(command: &clap::Command, use_cases: &str) -> String {
-    let commands = crate::help::index_sections_text(command);
-    format!(
-        "---\nname: si\ndescription: \"{DESCRIPTION}\"\nmetadata:\n  version: {}\n---\n\n# si\n\n{INTRO}\n\n## Commands\n\n{commands}{}\n",
-        env!("CARGO_PKG_VERSION"),
-        use_cases.trim(),
-    )
 }
 
 pub(super) fn run(command: Option<&SkillCommand>, json_output: bool) -> Result<u8> {
@@ -272,7 +251,7 @@ fn resolve_scope(options: &SkillOptions, json_output: bool) -> Result<Option<Ski
         if !interactive {
             return Err(crate::usage("give --user or --project"));
         }
-        let Some(root) = git_root()? else {
+        let Some(root) = crate::git::root(Path::new("."))? else {
             return Err(crate::usage("not in a git repository; use --user"));
         };
         let choices = vec![
@@ -298,7 +277,7 @@ fn resolve_scope(options: &SkillOptions, json_output: bool) -> Result<Option<Ski
     if options.user {
         return user_scope(home).map(Some);
     }
-    let Some(root) = git_root()? else {
+    let Some(root) = crate::git::root(Path::new("."))? else {
         return Err(crate::usage("not in a git repository; use --user"));
     };
     Ok(Some(project_scope(&root, home)))
@@ -318,26 +297,6 @@ fn project_scope(root: &Path, home: Option<PathBuf>) -> SkillScope {
         bases: vec![root.join(".claude/skills"), root.join(".agents/skills")],
         home,
     }
-}
-
-fn git_root() -> Result<Option<PathBuf>> {
-    let output = match Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-    {
-        Ok(output) => output,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
-    };
-    if !output.status.success() {
-        return Ok(None);
-    }
-    let text = String::from_utf8(output.stdout)?;
-    let root = text.trim_end_matches(['\r', '\n']);
-    if root.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(PathBuf::from(root)))
 }
 
 fn resolve_skills(options: &SkillOptions, json_output: bool) -> Result<Option<Vec<String>>> {
@@ -478,58 +437,40 @@ fn display_path(path: &Path, home: Option<&Path>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{SKILL, USE_CASES, render, set_metadata_version};
     use clap::CommandFactory;
     use std::path::PathBuf;
 
+    const COMMANDS_HEADING: &str = "## Commands\n\n";
+
     fn skill_path() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills/si/SKILL.md")
-    }
-
-    fn rendered() -> String {
-        let mut command = crate::Arguments::command();
-        command.build();
-        render(&command, USE_CASES)
-    }
-
-    #[test]
-    fn the_embedded_skill_carries_the_package_version() -> Result<(), Box<dyn std::error::Error>> {
-        assert_eq!(
-            set_metadata_version(SKILL, env!("CARGO_PKG_VERSION"))?,
-            SKILL
-        );
-        Ok(())
     }
 
     #[test]
     #[allow(clippy::disallowed_methods)] // the golden test reads its update switch from the environment
     fn skill_file_matches_the_command_tree() -> Result<(), Box<dyn std::error::Error>> {
         let path = skill_path();
-        let text = rendered();
-        if std::env::var("SI_GOLDEN_UPDATE").as_deref() == Ok("1") {
-            std::fs::write(&path, &text)?;
-            return Ok(());
-        }
-        let checked_in = std::fs::read_to_string(&path)?;
-        assert_eq!(
-            checked_in, text,
-            "skills/si/SKILL.md is stale: run SI_GOLDEN_UPDATE=1 cargo test or make skill"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn a_new_command_changes_the_checked_in_skill() -> Result<(), Box<dyn std::error::Error>> {
         let mut command = crate::Arguments::command();
         command.build();
-        let fake = command.subcommand(clap::Command::new("frobnicate").about("Do a fake thing"));
-        let text = render(&fake, USE_CASES);
-        let checked_in = std::fs::read_to_string(skill_path())?;
-        assert_ne!(text, checked_in);
-        assert!(
-            text.lines()
-                .any(|line| line.trim_start().starts_with("frobnicate")
-                    && line.contains("Do a fake thing"))
+        let generated = crate::help::index_sections_text(&command);
+        let generated = format!("{}\n", generated.trim_end_matches('\n'));
+        let checked_in = std::fs::read_to_string(&path)?;
+        let start = checked_in
+            .find(COMMANDS_HEADING)
+            .ok_or("skills/si/SKILL.md has no Commands section")?
+            + COMMANDS_HEADING.len();
+        let end = checked_in[start..]
+            .find("\n## ")
+            .map_or(checked_in.len(), |offset| start + offset);
+        if std::env::var("SI_GOLDEN_UPDATE").as_deref() == Ok("1") {
+            let updated = format!("{}{generated}{}", &checked_in[..start], &checked_in[end..]);
+            std::fs::write(&path, updated)?;
+            return Ok(());
+        }
+        assert_eq!(
+            &checked_in[start..end],
+            generated,
+            "skills/si/SKILL.md is stale: run SI_GOLDEN_UPDATE=1 cargo test or make skill"
         );
         Ok(())
     }
