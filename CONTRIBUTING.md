@@ -13,11 +13,23 @@ make setup
 ```
 
 `make setup` installs the Python dependencies (`uv sync --locked` in
-`python/`), the JavaScript dependencies (`bun install --frozen-lockfile` in
-`js/`), `cargo-deny` 0.22.3 with `cargo install --locked` when it is missing or
-another version, and the git hook described below. `PKG=python`, `PKG=js` or
-`PKG=cli` narrows the dependency install to one package; the hook is always
-installed.
+`python/`), generates the Python sync client with `make unasync`, the
+JavaScript dependencies (`bun install --frozen-lockfile` in `js/`),
+`cargo-deny` 0.22.3 with `cargo install --locked` when it is missing or another
+version, and the git hook described below. `PKG=python`, `PKG=js` or `PKG=cli`
+narrows the dependency install to one package; the hook is always installed.
+
+## Python generated client
+
+A fresh clone cannot import `slashinfra` until `make unasync` (or `make setup`)
+runs. The Python package imports two gitignored generated directories:
+`python/src/slashinfra/_sync/` is generated from the hand-written async client
+in `python/src/slashinfra/_async/` with `unasync`, and
+`python/src/slashinfra/_generated/` is copied from `spec/sdk.json` and
+`spec/guest-programs.json`. Run `make unasync` after changing `_async/` or
+those spec files, and before importing `slashinfra` or running `pytest`,
+`ruff` or `ty` directly in `python/`. `make setup`, `make check`, `make test`
+and `make build` run it automatically.
 
 ## Make targets
 

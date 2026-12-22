@@ -40,6 +40,11 @@ jobs:
         with:
           bun-version-file: js/package.json
       - name: Install Python
+        working-directory: python
+        run: uv sync --locked
+      - name: Generate
+        run: make unasync PKG=python
+      - name: Install examples
         working-directory: examples
         run: uv sync --locked
       - name: Install JavaScript

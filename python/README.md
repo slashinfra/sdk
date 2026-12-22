@@ -25,7 +25,10 @@ print(vm.exec(["python3", "app.py"], cwd="/home/user").stdout)
 
 Run from the repository root:
 
+The package imports generated code before anything else can work: `src/slashinfra/_sync/` is generated from the async sources in `src/slashinfra/_async/`, and `src/slashinfra/_generated/` is copied from `spec/`. Both directories are gitignored, so a fresh clone cannot import `slashinfra` until you run `make unasync` (or `make setup`). Run it after changing `_async/` or `spec/`, and before importing `slashinfra` or running `pytest`, `ruff` or `ty` directly in `python/`; `make setup`, `make check`, `make test` and `make build` run it for you.
+
 ```sh
+make unasync
 cd python && uv sync
 make check PKG=python
 make test PKG=python

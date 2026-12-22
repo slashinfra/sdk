@@ -42,6 +42,8 @@ jobs:
       - name: Install
         working-directory: python
         run: uv sync --locked
+      - name: Generate
+        run: make unasync PKG=python
       - name: Lint
         working-directory: python
         run: uv run ruff check .
@@ -70,5 +72,7 @@ jobs:
       - name: Install
         working-directory: python
         run: uv sync --locked
+      - name: Generate
+        run: make unasync PKG=python
       - name: Check the public API
         run: make api-check PKG=python

@@ -1,4 +1,6 @@
 # Python
+python/src/slashinfra/_sync/
+python/src/slashinfra/_generated/
 __pycache__/
 *.py[cod]
 .venv/

@@ -54,7 +54,7 @@ Eight runnable use cases in both languages, from a browser terminal to a softwar
 make setup
 ```
 
-This installs the Python dependencies (`uv sync --locked` in `python/`), the JavaScript dependencies (`bun install --frozen-lockfile` in `js/`), `cargo-deny` 0.22.3 when it is missing or another version (the crate pins its Rust toolchain in `cli/rust-toolchain.toml`), both example projects (`examples/`) and the prek git hook. See [CONTRIBUTING.md](CONTRIBUTING.md).
+This installs the Python dependencies (`uv sync --locked` in `python/`), generates the ignored Python sync client with `make unasync`, the JavaScript dependencies (`bun install --frozen-lockfile` in `js/`), `cargo-deny` 0.22.3 when it is missing or another version (the crate pins its Rust toolchain in `cli/rust-toolchain.toml`), both example projects (`examples/`) and the prek git hook. The Python package cannot be imported from a fresh clone until `make unasync` (or `make setup`) runs. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Make targets
 

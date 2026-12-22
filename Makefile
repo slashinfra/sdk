@@ -28,7 +28,25 @@ else
 ACTIVE := $(PKG)
 endif
 
-.PHONY: help setup check api-check api-update test test-live build generate skill
+ifeq ($(filter python,$(ACTIVE)),python)
+setup: unasync
+check: unasync
+test: unasync
+test-live: unasync
+build: unasync
+generate: unasync
+api-check: unasync
+endif
+ifeq ($(filter examples,$(ACTIVE)),examples)
+check: unasync
+endif
+
+unasync:
+	uv run --project python python scripts/generate-python.py
+	cd python && uv run ruff format --quiet src/slashinfra/_sync
+	cd python && uv run ruff check --fix --unsafe-fixes --select UP028,I001,RUF022 --quiet src/slashinfra/_sync
+
+.PHONY: help setup check api-check api-update test test-live build generate skill unasync
 
 help:
 	@echo "Usage: make <target> [PKG=python|js|cli|examples]"
@@ -155,6 +173,8 @@ endif
 ifeq ($(filter js,$(ACTIVE)),js)
 	cd js && bun x openapi-typescript ../spec/api.openapi.json -o src/generated/api.ts
 	cd js && bun x vp fmt src/generated/api.ts
+	cd js && bun ../scripts/generate-js.ts
+	cd js && bun x vp fmt src/generated/sdk.ts src/generated/guest.ts src/generated/guest-schemas.ts
 endif
 
 skill:

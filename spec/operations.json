@@ -1,0 +1,852 @@
+{
+  "operations": {
+    "agentSessions.delete": {
+      "root": "client",
+      "segments": [
+        "agent_sessions",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "agentSessions.list": {
+      "root": "client",
+      "segments": [
+        "agent_sessions",
+        "list"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "audit.actors": {
+      "root": "client",
+      "segments": [
+        "audit",
+        "actors"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "audit.list": {
+      "root": "client",
+      "segments": [
+        "audit",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "commands.exec": {
+      "root": "client",
+      "segments": [
+        "commands",
+        "exec"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "commands.readFile": {
+      "root": "client",
+      "segments": [
+        "commands",
+        "read_file"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "commands.startJobs": {
+      "root": "client",
+      "segments": [
+        "commands",
+        "start_jobs"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "commands.stopJobs": {
+      "root": "client",
+      "segments": [
+        "commands",
+        "stop_jobs"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "commands.waitJobs": {
+      "root": "client",
+      "segments": [
+        "commands",
+        "wait_jobs"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "commands.writeFiles": {
+      "root": "client",
+      "segments": [
+        "commands",
+        "write_files"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "connections.create": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "create"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "connections.delete": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "connections.get": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "get"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "connections.list": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "keys.whoami": {
+      "root": "client",
+      "segments": [
+        "keys",
+        "whoami"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "mcpConnections.delete": {
+      "root": "client",
+      "segments": [
+        "mcp_connections",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "mcpConnections.list": {
+      "root": "client",
+      "segments": [
+        "mcp_connections",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "mcpConnections.save": {
+      "root": "client",
+      "segments": [
+        "mcp_connections",
+        "save"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "sessions.delete": {
+      "root": "client",
+      "segments": [
+        "sessions",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "sessions.list": {
+      "root": "client",
+      "segments": [
+        "sessions",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "profiles.create": {
+      "root": "client",
+      "segments": [
+        "profiles",
+        "create"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "profiles.delete": {
+      "root": "client",
+      "segments": [
+        "profiles",
+        "delete"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "profiles.get": {
+      "root": "client",
+      "segments": [
+        "profiles",
+        "get"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "profiles.list": {
+      "root": "client",
+      "segments": [
+        "profiles",
+        "list"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "profiles.update": {
+      "root": "client",
+      "segments": [
+        "profiles",
+        "update"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "projects.accessRules.get": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "access_rules",
+        "get"
+      ],
+      "project": "path",
+      "handle": false
+    },
+    "projects.accessRules.set": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "access_rules",
+        "set"
+      ],
+      "project": "path",
+      "handle": false
+    },
+    "projects.create": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "create"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "projects.delete": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "projects.get": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "get"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "projects.list": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "projects.update": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "update"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "secrets.create": {
+      "root": "client",
+      "segments": [
+        "secrets",
+        "create"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "secrets.delete": {
+      "root": "client",
+      "segments": [
+        "secrets",
+        "delete"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "secrets.list": {
+      "root": "client",
+      "segments": [
+        "secrets",
+        "list"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "secrets.presets.list": {
+      "root": "client",
+      "segments": [
+        "secrets",
+        "presets",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "secrets.replace": {
+      "root": "client",
+      "segments": [
+        "secrets",
+        "replace"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "secrets.update": {
+      "root": "client",
+      "segments": [
+        "secrets",
+        "update"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "self.get": {
+      "root": "client",
+      "segments": [
+        "self",
+        "get"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "self.messages.ack": {
+      "root": "client",
+      "segments": [
+        "self",
+        "messages",
+        "ack"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "self.messages.attachment": {
+      "root": "client",
+      "segments": [
+        "self",
+        "messages",
+        "attachment"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "self.messages.get": {
+      "root": "client",
+      "segments": [
+        "self",
+        "messages",
+        "get"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "self.messages.list": {
+      "root": "client",
+      "segments": [
+        "self",
+        "messages",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "self.messages.raw": {
+      "root": "client",
+      "segments": [
+        "self",
+        "messages",
+        "raw"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "self.messages.reply": {
+      "root": "client",
+      "segments": [
+        "self",
+        "messages",
+        "reply"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "snapshots.create": {
+      "root": "client",
+      "segments": [
+        "snapshots",
+        "create"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "snapshots.delete": {
+      "root": "client",
+      "segments": [
+        "snapshots",
+        "delete"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "snapshots.get": {
+      "root": "client",
+      "segments": [
+        "snapshots",
+        "get"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "snapshots.list": {
+      "root": "client",
+      "segments": [
+        "snapshots",
+        "list"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "snapshots.update": {
+      "root": "client",
+      "segments": [
+        "snapshots",
+        "update"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "sshKeys.create": {
+      "root": "client",
+      "segments": [
+        "ssh_keys",
+        "create"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "sshKeys.delete": {
+      "root": "client",
+      "segments": [
+        "ssh_keys",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "sshKeys.list": {
+      "root": "client",
+      "segments": [
+        "ssh_keys",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "svms.create": {
+      "root": "client",
+      "segments": [
+        "svms",
+        "create"
+      ],
+      "project": "body",
+      "handle": false
+    },
+    "svms.delete": {
+      "root": "client",
+      "segments": [
+        "svms",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "svms.get": {
+      "root": "client",
+      "segments": [
+        "svms",
+        "get"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "svms.inbox.get": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "get"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.inbox.set": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "set"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.inbox.telegram.delete": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "telegram",
+        "delete"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.inbox.telegram.pair": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "telegram",
+        "pair"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.inbox.telegram.set": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "telegram",
+        "set"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.inbox.telegram.users.set": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "telegram",
+        "users",
+        "set"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.inbox.webhook.rotate": {
+      "root": "vm",
+      "segments": [
+        "inbox",
+        "webhook",
+        "rotate"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.list": {
+      "root": "client",
+      "segments": [
+        "svms",
+        "list"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "svms.messages.ack": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "ack"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.messages.attachment": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "attachment"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.messages.get": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "get"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.messages.list": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "list"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.messages.raw": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "raw"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.messages.reply": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "reply"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.messages.send": {
+      "root": "vm",
+      "segments": [
+        "messages",
+        "send"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.pause": {
+      "root": "vm",
+      "segments": [
+        "pause"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.ports.close": {
+      "root": "vm",
+      "segments": [
+        "ports",
+        "close"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.ports.list": {
+      "root": "vm",
+      "segments": [
+        "ports",
+        "list"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.ports.open": {
+      "root": "vm",
+      "segments": [
+        "ports",
+        "open"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.ports.presign": {
+      "root": "vm",
+      "segments": [
+        "ports",
+        "presign"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.ports.rotate": {
+      "root": "vm",
+      "segments": [
+        "ports",
+        "rotate"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.create": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "create"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.delete": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "delete"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.get": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "get"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.list": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "list"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.run": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "run"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.runs.list": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "runs",
+        "list"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.schedules.update": {
+      "root": "vm",
+      "segments": [
+        "schedules",
+        "update"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.sleep.set": {
+      "root": "vm",
+      "segments": [
+        "sleep",
+        "set"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.snapshots.create": {
+      "root": "vm",
+      "segments": [
+        "snapshots",
+        "create"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.start": {
+      "root": "vm",
+      "segments": [
+        "start"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.stop": {
+      "root": "vm",
+      "segments": [
+        "stop"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.update": {
+      "root": "vm",
+      "segments": [
+        "update"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.wait": {
+      "root": "vm",
+      "segments": [
+        "wait"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "toolsets.list": {
+      "root": "client",
+      "segments": [
+        "toolsets",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "uploads.create": {
+      "root": "client",
+      "segments": [
+        "uploads",
+        "create"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "usage.get": {
+      "root": "client",
+      "segments": [
+        "usage",
+        "get"
+      ],
+      "project": "query",
+      "handle": false
+    }
+  }
+}
