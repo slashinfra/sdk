@@ -331,4 +331,3 @@ class AgentSetupMixin:
         for method, path, _body in large_svm.requests:
             self.assertFalse(method == 'PUT' and path.startswith(HOME + '/'))
             self.assertFalse(path.startswith('/usr/bin/job'))
-
