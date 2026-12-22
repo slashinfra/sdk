@@ -1,5 +1,12 @@
 # CLI changelog
 
+## [0.11.1](https://github.com/slashinfra/sdk/compare/cli-v0.11.0...cli-v0.11.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **cli:** run on Linux systems without glibc ([ec2cfb9](https://github.com/slashinfra/sdk/commit/ec2cfb984e8a499c5f0530d0252d744c71739ffe))
+
 ## [0.11.0](https://github.com/slashinfra/sdk/compare/cli-v0.10.1...cli-v0.11.0) (2026-12-21)
 
 
