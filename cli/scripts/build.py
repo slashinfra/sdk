@@ -16,8 +16,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 TARGETS = {
     'darwin-arm64': 'aarch64-apple-darwin',
     'darwin-x64': 'x86_64-apple-darwin',
-    'linux-arm64': 'aarch64-unknown-linux-gnu',
-    'linux-x64': 'x86_64-unknown-linux-gnu',
+    'linux-arm64': 'aarch64-unknown-linux-musl',
+    'linux-x64': 'x86_64-unknown-linux-musl',
 }
 
 def main():
@@ -36,15 +36,14 @@ def main():
         for name,target in TARGETS.items():
             if arguments.target and arguments.target != name: continue
             environment = {**os.environ,'SI_SOURCE_SHA':arguments.source,'MACOSX_DEPLOYMENT_TARGET':'11.0', 'RUSTFLAGS':'--remap-path-prefix='+str(ROOT)+'=/source'}
-            cargo_target = target+'.2.28' if name.startswith('linux') else target
-            subprocess.run(['cargo','zigbuild' if name.startswith('linux') else 'build','--manifest-path',str(ROOT/'Cargo.toml'),'--locked','--release','--target',cargo_target],env=environment,check=True)
+            subprocess.run(['cargo','zigbuild' if name.startswith('linux') else 'build','--manifest-path',str(ROOT/'Cargo.toml'),'--locked','--release','--target',target],env=environment,check=True)
             shutil.copy2(ROOT/'target'/target/'release/si',output/('si-'+name))
     selected = [arguments.target] if arguments.target and not arguments.assemble else list(TARGETS)
     targets = {}
     for name in selected:
         path = output/('si-'+name)
         data = path.read_bytes()
-        targets[name] = {'path':'cli/v'+version+'/'+path.name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest(), 'minimum': {'os':'macOS 11.0' if name.startswith('darwin') else 'Linux', 'libc':None if name.startswith('darwin') else 'glibc 2.28', 'kernel':None if name.startswith('darwin') else ('4.1' if name.endswith('arm64') else '3.2'), 'cpu':'ARMv8-A' if name.endswith('arm64') else 'x86-64 baseline', 'launch_validation':'required before public launch'}}
+        targets[name] = {'path':'cli/v'+version+'/'+path.name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest(), 'minimum': {'os':'macOS 11.0' if name.startswith('darwin') else 'Linux', 'libc':None if name.startswith('darwin') else 'musl', 'kernel':None if name.startswith('darwin') else ('4.1' if name.endswith('arm64') else '3.2'), 'cpu':'ARMv8-A' if name.endswith('arm64') else 'x86-64 baseline', 'launch_validation':'required before public launch'}}
     source_time = subprocess.check_output(['git','show','-s','--format=%cI',arguments.source],cwd=ROOT,text=True).strip()
     release_time = datetime.datetime.fromisoformat(source_time).astimezone(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
     manifest = {'schema_version':1,'version':version,'source_commit':arguments.source,'rust_version':rust,'release_time':release_time,'targets':targets}

@@ -306,8 +306,8 @@ fn target() -> Result<&'static str> {
     match env!("SI_TARGET") {
         "aarch64-apple-darwin" => Ok("darwin-arm64"),
         "x86_64-apple-darwin" => Ok("darwin-x64"),
-        "aarch64-unknown-linux-gnu" => Ok("linux-arm64"),
-        "x86_64-unknown-linux-gnu" => Ok("linux-x64"),
+        "aarch64-unknown-linux-gnu" | "aarch64-unknown-linux-musl" => Ok("linux-arm64"),
+        "x86_64-unknown-linux-gnu" | "x86_64-unknown-linux-musl" => Ok("linux-x64"),
         _ => Err("this compiled target does not support updates".into()),
     }
 }
