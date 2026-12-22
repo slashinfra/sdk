@@ -22,4 +22,4 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ty.src]
-exclude = ["06-software-factory/repo", "07-evals/repo"]
+exclude = ["shared/repo"]

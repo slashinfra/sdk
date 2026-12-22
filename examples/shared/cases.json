@@ -1,0 +1,10 @@
+{
+  "demo": "/home/user/demo",
+  "prompt_suffix": "Run .venv/bin/pytest -q.",
+  "setup": "cd /home/user/demo && uv venv -q --clear .venv && uv pip install -q --python .venv/bin/python pytest && git init -q && git add -A && git -c user.name=examples -c user.email=examples@slashinfra.com commit -q --allow-empty -m base",
+  "cases": [
+    ["add", "app.add is off by one; add(2, 3) must be 5."],
+    ["slugify", "app.slugify keeps punctuation; slugify('Hello, World!') must be 'hello-world'."],
+    ["word_count", "app.word_count is not implemented; return how often each word appears."]
+  ]
+}

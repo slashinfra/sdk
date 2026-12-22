@@ -4,6 +4,7 @@
     "lib": ["ES2022", "DOM", "ESNext.Disposable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
     "paths": {
       "slashinfra": ["../js/src/index.ts"],
       "slashinfra/browser": ["../js/src/browser.ts"]
