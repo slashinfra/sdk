@@ -187,30 +187,12 @@ declare class ProjectAccessRules {
  * const rules = await acme.accessRules.get();
  * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]);
  */
-declare class BoundAccessRules {
-  #private;
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project: string);
-  /**
-   * Get the access rules of the view's project.
-   *
-   * @example
-   * const rules = await acme.accessRules.get();
-   * console.log(rules.rules.length);
-   */
+interface BoundAccessRules {
+  /** Get the access rules of the view's project. */
   get(options?: {
     signal?: AbortSignal;
   }): Promise<AccessRules>;
-  /**
-   * Replace the access rules of the view's project whole.
-   *
-   * @example
-   * await acme.accessRules.set([
-   *   { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
-   * ]);
-   */
+  /** Replace the access rules of the view's project whole. */
   set(rules: AccessRulesSet["rules"], options?: {
     signal?: AbortSignal;
   }): Promise<AccessRules>;
@@ -423,59 +405,16 @@ declare class SecretsPresets {
 /**
  * The secrets of a {@link ProjectClient}'s project; the preset catalog is not
  * part of the view.
+ *
+ * @example
+ * const secret = await acme.secrets.create({ name: "openai", value: "sk-..." });
  */
-declare class BoundSecrets {
-  #private;
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project: string);
-  /**
-   * List the secrets. Their values are never returned.
-   *
-   * @example
-   * for (const secret of await acme.secrets.list()) console.log(secret.name);
-   */
-  list(options?: {
-    signal?: AbortSignal;
-  }): Promise<Secret[]>;
-  /**
-   * Create a secret in the view's project.
-   *
-   * @example
-   * const secret = await acme.secrets.create({ name: "openai", value: "sk-..." });
-   */
+type BoundSecrets = Omit<Secrets, "presets" | "create"> & {
+  /** Create a secret in the view's project. */
   create(body: Omit<SecretCreate, "project">, options?: {
     signal?: AbortSignal;
   }): Promise<Secret>;
-  /**
-   * Change the description of a secret.
-   *
-   * @example
-   * await acme.secrets.update("openai", { description: "production key" });
-   */
-  update(ref: string, body: SecretUpdate, options?: {
-    signal?: AbortSignal;
-  }): Promise<Secret>;
-  /**
-   * Replace the value of a secret.
-   *
-   * @example
-   * await acme.secrets.replace("openai", { value: "sk-..." });
-   */
-  replace(ref: string, body: SecretReplace, options?: {
-    signal?: AbortSignal;
-  }): Promise<Secret>;
-  /**
-   * Delete a secret.
-   *
-   * @example
-   * await acme.secrets.delete("openai");
-   */
-  delete(ref: string, options?: {
-    signal?: AbortSignal;
-  }): Promise<void>;
-}
+};
 /**
  * A secret of the organization. Its value is never returned.
  *
@@ -792,68 +731,18 @@ declare class Commands {
  * const { results } = await acme.commands.exec({ svms: ["build-1"], script: "uname -a" });
  * console.log(results[0]?.stdout);
  */
-declare class ProjectCommands {
-  #private;
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project: string);
-  /**
-   * Run one shell script in 1 to 100 SVMs, each with its own result.
-   *
-   * @example
-   * const { results } = await acme.commands.exec({ svms: ["build-1"], script: "echo hi" });
-   * console.log(results[0]?.exit_code);
-   */
+interface ProjectCommands {
+  /** Run one shell script in 1 to 100 SVMs, each with its own result. */
   exec(options: Omit<CommandExecOptions, "project">): Promise<CommandExecResults>;
-  /**
-   * Start one shell script as a background job in 1 to 100 SVMs.
-   *
-   * @example
-   * const { results } = await acme.commands.startJobs({ svms: ["build-1"], script: "true" });
-   * console.log(results[0]?.job);
-   */
+  /** Start one shell script as a background job in 1 to 100 SVMs. */
   startJobs(options: Omit<CommandStartJobsOptions, "project">): Promise<CommandStartJobsResults>;
-  /**
-   * Wait for 1 to 100 jobs until every job ended or the timeout passed.
-   *
-   * @example
-   * const { results } = await acme.commands.waitJobs({
-   *   jobs: [{ svm: "build-1", job: 1 }],
-   *   timeout: 0,
-   * });
-   * console.log(results[0]?.state);
-   */
+  /** Wait for 1 to 100 jobs until every job ended or the timeout passed. */
   waitJobs(options: Omit<CommandWaitJobsOptions, "project">): Promise<CommandWaitJobsResults>;
-  /**
-   * Stop 1 to 100 jobs and every process they started.
-   *
-   * @example
-   * const { results } = await acme.commands.stopJobs({
-   *   jobs: [{ svm: "build-1", job: 1 }],
-   * });
-   * console.log(results[0]?.stopped);
-   */
+  /** Stop 1 to 100 jobs and every process they started. */
   stopJobs(options: Omit<CommandStopJobsOptions, "project">): Promise<CommandStopJobsResults>;
-  /**
-   * Read one file of an SVM from its start, at most 512 KiB.
-   *
-   * @example
-   * const file = await acme.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" });
-   * console.log(file.content);
-   */
+  /** Read one file of an SVM from its start, at most 512 KiB. */
   readFile(options: Omit<CommandReadFileOptions, "project">): Promise<CommandReadFileResult>;
-  /**
-   * Write one file to 1 to 100 SVMs, replacing an existing file.
-   *
-   * @example
-   * const { results } = await acme.commands.writeFiles({
-   *   svms: ["build-1"],
-   *   path: "/home/user/notes.txt",
-   *   content: "hello",
-   * });
-   * console.log(results[0]?.size);
-   */
+  /** Write one file to 1 to 100 SVMs, replacing an existing file. */
   writeFiles(options: Omit<CommandWriteFilesOptions, "project">): Promise<CommandWriteFilesResults>;
 }
 /**
