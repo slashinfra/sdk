@@ -40,6 +40,8 @@ Run from the repository root:
 | `make setup` | Install dependencies, `cargo-deny` and the prek git hook. |
 | `make check` | Lint, format check and type check (and the browser bundle gate for `js/`, `cargo deny` for `cli/`). |
 | `make test` | The test suites (pytest, Vitest under Node and Bun, `cargo test --locked` and the release-script pytest). |
+| `make api-check` | Compare the public Python API with the last release and the JavaScript declarations with `js/api`. |
+| `make api-update` | Record an intended API change, in the commit that makes it. |
 | `make test-live` | Live suites against a deployment; needs `SI_API_KEY` and `SI_BASE_URL`. |
 | `make build` | Wheels, ESM, CJS and declarations, and the release `si` binary. |
 | `make generate` | Regenerate models from `spec/`. |

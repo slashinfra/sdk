@@ -1,0 +1,1 @@
+# Intended breaks of the public API since the last release. Refresh: make api-update PKG=python

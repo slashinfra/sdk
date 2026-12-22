@@ -36,6 +36,7 @@ test-live: unasync
 build: unasync
 generate: unasync
 api-check: unasync
+api-update: unasync
 endif
 ifeq ($(filter examples,$(ACTIVE)),examples)
 check: unasync
@@ -54,7 +55,7 @@ help:
 	@echo "  setup      Install dependencies, cargo-deny and the prek git hook"
 	@echo "  check      Lint, format check, type check and the browser bundle gate"
 	@echo "  api-check  Fail when the public API differs from the committed baseline"
-	@echo "  api-update Refresh the JavaScript API snapshots after an intended change"
+	@echo "  api-update Record intended changes of the public Python and JavaScript API"
 	@echo "  test       Run the test suites"
 	@echo "  test-live  Run the live suites against a deployment (SI_API_KEY and SI_BASE_URL)"
 	@echo "  build      Build wheels, JavaScript bundles and the CLI binary"
@@ -112,7 +113,7 @@ endif
 
 api-check:
 ifeq ($(filter python,$(ACTIVE)),python)
-	uv run --project python griffe check slashinfra --search python/src --against $(PYTHON_API_REF)
+	uv run --project python python scripts/check-python-api.py $(PYTHON_API_REF)
 endif
 ifeq ($(filter js,$(ACTIVE)),js)
 	cd js && bun run build
@@ -121,6 +122,9 @@ ifeq ($(filter js,$(ACTIVE)),js)
 endif
 
 api-update:
+ifeq ($(filter python,$(ACTIVE)),python)
+	uv run --project python python scripts/check-python-api.py $(PYTHON_API_REF) --update
+endif
 ifeq ($(filter js,$(ACTIVE)),js)
 	cd js && bun run build
 	cd js && cp dist/index.d.ts api/index.d.ts && cp dist/browser.d.ts api/browser.d.ts
