@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.6.0](https://github.com/slashinfra/sdk/compare/python-v0.5.0...python-v0.6.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* create SVMs from OCI images, local images and Dockerfiles; remove databases
+
+### Features
+
+* **cli:** si svm agent setup, si skill install, and si login with a GitHub or email link ([05a8c16](https://github.com/slashinfra/sdk/commit/05a8c16b078a9942d1c5ecf27911c3b312408eb5))
+* component descriptions in the API spec and generated clients ([a4c9d4d](https://github.com/slashinfra/sdk/commit/a4c9d4d6fec0fae960436f4961746b442d141143))
+* create SVMs from OCI images, local images and Dockerfiles; remove databases ([d3d5ae7](https://github.com/slashinfra/sdk/commit/d3d5ae718b417d36f1de02864bab6ede946aadf5))
+* **python:** SVM mailbox methods and si.self.get ([555bf48](https://github.com/slashinfra/sdk/commit/555bf488bfa8e396a2968a627278ba9c97b21032))
+* SvmDetail, mailbox routes by reference and message permissions in the generated clients ([04b45e2](https://github.com/slashinfra/sdk/commit/04b45e2b6139cfd624c649a5307daca3111855f8))
+
 ## [0.5.0](https://github.com/slashinfra/sdk/compare/python-v0.4.0...python-v0.5.0) (2026-12-18)
 
 
