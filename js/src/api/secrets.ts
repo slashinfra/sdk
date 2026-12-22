@@ -10,7 +10,7 @@ import { projectQuery, withSignal } from "./shared.js";
  */
 export class Secrets {
   /** The shared catalog of secret injection presets. */
-  readonly presets: SecretsPresets;
+  declare readonly presets: SecretsPresets;
 
   readonly #client: HttpClient;
   readonly #project: string | undefined;
@@ -21,7 +21,9 @@ export class Secrets {
   constructor(client: HttpClient, project?: string) {
     this.#client = client;
     this.#project = project;
-    this.presets = new SecretsPresets(client);
+    if (project === undefined) {
+      this.presets = new SecretsPresets(client);
+    }
   }
 
   /**
@@ -131,67 +133,14 @@ export class SecretsPresets {
 /**
  * The secrets of a {@link ProjectClient}'s project; the preset catalog is not
  * part of the view.
+ *
+ * @example
+ * const secret = await acme.secrets.create({ name: "openai", value: "sk-..." });
  */
-export class BoundSecrets {
-  readonly #secrets: Secrets;
-
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project: string) {
-    this.#secrets = new Secrets(client, project);
-  }
-
-  /**
-   * List the secrets. Their values are never returned.
-   *
-   * @example
-   * for (const secret of await acme.secrets.list()) console.log(secret.name);
-   */
-  list(options?: { signal?: AbortSignal }): Promise<Secret[]> {
-    return this.#secrets.list(options);
-  }
-
-  /**
-   * Create a secret in the view's project.
-   *
-   * @example
-   * const secret = await acme.secrets.create({ name: "openai", value: "sk-..." });
-   */
-  create(body: Omit<SecretCreate, "project">, options?: { signal?: AbortSignal }): Promise<Secret> {
-    return this.#secrets.create(body, options);
-  }
-
-  /**
-   * Change the description of a secret.
-   *
-   * @example
-   * await acme.secrets.update("openai", { description: "production key" });
-   */
-  update(ref: string, body: SecretUpdate, options?: { signal?: AbortSignal }): Promise<Secret> {
-    return this.#secrets.update(ref, body, options);
-  }
-
-  /**
-   * Replace the value of a secret.
-   *
-   * @example
-   * await acme.secrets.replace("openai", { value: "sk-..." });
-   */
-  replace(ref: string, body: SecretReplace, options?: { signal?: AbortSignal }): Promise<Secret> {
-    return this.#secrets.replace(ref, body, options);
-  }
-
-  /**
-   * Delete a secret.
-   *
-   * @example
-   * await acme.secrets.delete("openai");
-   */
-  async delete(ref: string, options?: { signal?: AbortSignal }): Promise<void> {
-    await this.#secrets.delete(ref, options);
-  }
-}
+export type BoundSecrets = Omit<Secrets, "presets" | "create"> & {
+  /** Create a secret in the view's project. */
+  create(body: Omit<SecretCreate, "project">, options?: { signal?: AbortSignal }): Promise<Secret>;
+};
 
 /**
  * A secret of the organization. Its value is never returned.

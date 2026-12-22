@@ -1,5 +1,8 @@
 import { SlashinfraError } from "../errors.js";
-import { isRecord, serviceCommand } from "./shared.js";
+import { PROGRAM_PATHS } from "../generated/guest.js";
+import { sleep } from "../transport.js";
+import { field, parseRecord, parseRecords, runProgram } from "./program.js";
+import { serviceCommand } from "./shared.js";
 import type { Exec, ExecResult } from "./types.js";
 
 const WAIT_INTERVAL_MS = 250;
@@ -41,7 +44,7 @@ export class Services {
     options?: ServiceAddOptions,
   ): Promise<Service> {
     const program = serviceCommand(command, "services.add");
-    const argv = ["/usr/bin/svc", "add", name];
+    const argv = [PROGRAM_PATHS.svc, "add", name];
     if (options?.port !== undefined) {
       argv.push("--port", String(options.port));
     }
@@ -71,7 +74,7 @@ export class Services {
       }
     }
     if (existing !== undefined) {
-      await this.#run(["/usr/bin/svc", "rm", name], options?.signal);
+      await this.#run([PROGRAM_PATHS.svc, "rm", name], options?.signal);
     }
     await this.#run(argv, options?.signal);
     if (options?.port === undefined) {
@@ -87,7 +90,7 @@ export class Services {
    * for (const service of await vm.services.list()) console.log(service.name, service.state);
    */
   async list(options?: { signal?: AbortSignal }): Promise<Service[]> {
-    const result = await this.#run(["/usr/bin/svc", "ls", "--json"], options?.signal);
+    const result = await this.#run([PROGRAM_PATHS.svc, "ls", "--json"], options?.signal);
     return parseServices(result.stdout);
   }
 
@@ -99,7 +102,7 @@ export class Services {
    * console.log(service.pid);
    */
   async get(name: string, options?: { signal?: AbortSignal }): Promise<Service> {
-    const result = await this.#run(["/usr/bin/svc", "get", name, "--json"], options?.signal);
+    const result = await this.#run([PROGRAM_PATHS.svc, "get", name, "--json"], options?.signal);
     return parseService(result.stdout);
   }
 
@@ -143,7 +146,7 @@ export class Services {
    * await vm.services.remove("web");
    */
   async remove(name: string, options?: { signal?: AbortSignal }): Promise<void> {
-    await this.#run(["/usr/bin/svc", "rm", name], options?.signal);
+    await this.#run([PROGRAM_PATHS.svc, "rm", name], options?.signal);
   }
 
   /**
@@ -153,7 +156,7 @@ export class Services {
    * console.log(await vm.services.logs("web"));
    */
   async logs(name: string, options?: { signal?: AbortSignal }): Promise<string> {
-    const result = await this.#run(["/usr/bin/svc", "logs", name], options?.signal);
+    const result = await this.#run([PROGRAM_PATHS.svc, "logs", name], options?.signal);
     return result.stdout;
   }
 
@@ -174,7 +177,7 @@ export class Services {
           fix: "Wait again.",
         });
       }
-      await pause(Math.min(WAIT_INTERVAL_MS, remaining), options.signal);
+      await sleep(Math.min(WAIT_INTERVAL_MS, remaining), options.signal);
     }
   }
 
@@ -183,23 +186,18 @@ export class Services {
     name: string,
     options?: { signal?: AbortSignal },
   ): Promise<Service> {
-    await this.#run(["/usr/bin/svc", action, name], options?.signal);
+    await this.#run([PROGRAM_PATHS.svc, action, name], options?.signal);
     return this.get(name, options);
   }
 
   async #run(argv: string[], signal: AbortSignal | undefined): Promise<ExecResult> {
-    const result = await this.#exec(argv, signal === undefined ? {} : { signal });
-    if (result.exitCode !== 0) {
-      const message =
-        result.stderr.trim() || result.stdout.trim() || `svc exited with ${result.exitCode}.`;
-      throw new SlashinfraError({ status: 200, code: "svc_failed", summary: message });
-    }
-    return result;
+    return runProgram(this.#exec, "svc", argv, signal);
   }
 }
 
 function sameDefinition(service: Service, program: string[], options?: ServiceAddOptions): boolean {
   return (
+    options?.stopSignal === undefined &&
     sameStrings(service.command, program) &&
     service.port === (options?.port ?? null) &&
     service.dir === (options?.dir ?? null) &&
@@ -220,87 +218,38 @@ function sameEnvironment(left: Record<string, string>, right: Record<string, str
   );
 }
 
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const onAbort = (): void => {
-      clearTimeout(timer);
-      // eslint-disable-next-line typescript/prefer-promise-reject-errors -- AbortSignal.reason is unknown by design
-      reject(signal?.reason ?? new Error("Aborted"));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    if (signal?.aborted === true) {
-      onAbort();
-      return;
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 function parseService(text: string): Service {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "svc get did not return JSON.",
-    });
-  }
-  if (!isService(parsed)) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "svc get returned an invalid service.",
-    });
-  }
-  return parsed;
+  const record = parseRecord(
+    text,
+    "Service",
+    "svc get did not return JSON.",
+    "svc get returned an invalid service.",
+  );
+  return toService(record);
 }
 
 function parseServices(text: string): Service[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "svc ls did not return JSON.",
-    });
-  }
-  if (!Array.isArray(parsed) || !parsed.every(isService)) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "svc ls returned an invalid service list.",
-    });
-  }
-  return parsed;
+  return parseRecords(
+    text,
+    "Service",
+    "svc ls did not return JSON.",
+    "svc ls returned an invalid service list.",
+    "svc ls returned an invalid service list.",
+  ).map(toService);
 }
 
-function isServiceState(value: unknown): value is ServiceState {
-  return value === "stopped" || value === "starting" || value === "running" || value === "backoff";
-}
-
-function isService(value: unknown): value is Service {
-  return (
-    isRecord(value) &&
-    typeof value.name === "string" &&
-    isServiceState(value.state) &&
-    (typeof value.pid === "number" || value.pid === null) &&
-    typeof value.restarts === "number" &&
-    (typeof value.port === "number" || value.port === null) &&
-    Array.isArray(value.command) &&
-    value.command.every((item) => typeof item === "string") &&
-    (typeof value.dir === "string" || value.dir === null) &&
-    isRecord(value.env) &&
-    Object.values(value.env).every((item) => typeof item === "string") &&
-    Array.isArray(value.needs) &&
-    value.needs.every((item) => typeof item === "string")
-  );
+function toService(record: Record<string, unknown>): Service {
+  return {
+    name: field<string>(record, "name"),
+    state: field<ServiceState>(record, "state"),
+    pid: field<number | null>(record, "pid"),
+    restarts: field<number>(record, "restarts"),
+    port: field<number | null>(record, "port"),
+    command: field<string[]>(record, "command"),
+    dir: field<string | null>(record, "dir"),
+    env: field<Record<string, string>>(record, "env"),
+    needs: field<string[]>(record, "needs"),
+  };
 }
 
 /**

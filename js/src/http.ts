@@ -2,6 +2,8 @@ import { version } from "../package.json";
 import { nodeLocalDirectories } from "./svm/local.js";
 import { Auth } from "./auth.js";
 import { SlashinfraError } from "./errors.js";
+import { API_VERSION } from "./generated/sdk.js";
+import { ceilSeconds } from "./util.js";
 import {
   type HttpMethod,
   type Query,
@@ -13,8 +15,7 @@ import {
 
 export type { HttpMethod, Query } from "./transport.js";
 
-/** The dated API version that every request names. */
-export const API_VERSION = "2026-12-10";
+export { API_VERSION } from "./generated/sdk.js";
 
 /** The SDK version in the `User-Agent` header, read from `package.json` at build time. */
 export const SDK_VERSION = version;
@@ -130,10 +131,7 @@ export class HttpClient {
 }
 
 export function wholeSeconds(seconds: number): number {
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    throw new RangeError("ttl must be a positive number of seconds.");
-  }
-  return Math.ceil(seconds);
+  return ceilSeconds(seconds, "ttl", false);
 }
 
 function parseBody<T>(response: Response): Promise<T> {

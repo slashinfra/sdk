@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Slashinfra } from "../src/index.js";
-import { empty, json, recordingFetch } from "./helpers.js";
+import { empty, json, recordingFetch, step } from "./helpers.js";
 
 function client(handler: (request: Request) => Response) {
   const recorder = recordingFetch(handler);
@@ -18,8 +18,8 @@ function shape(request: Request): string {
   return `${request.method} ${new URL(request.url).pathname}`;
 }
 
-describe("projects", () => {
-  it("calls the five project operations", async () => {
+it("runs the resources scenarios", async () => {
+  await step("calls the five project operations", async () => {
     const { si, requests } = client((request) =>
       request.method === "DELETE" ? empty(204) : json({}),
     );
@@ -38,10 +38,7 @@ describe("projects", () => {
       "DELETE /projects/staging",
     ]);
   });
-});
-
-describe("profiles", () => {
-  it("scopes every call to the client project", async () => {
+  await step("scopes every call to the client project", async () => {
     const { si, requests } = client((request) =>
       request.method === "DELETE" ? empty(204) : json({}),
     );
@@ -64,10 +61,7 @@ describe("profiles", () => {
     }
     expect(await requests[2]?.json()).toMatchObject({ name: "dev", project: "staging" });
   });
-});
-
-describe("snapshots", () => {
-  it("lists, gets, updates and deletes", async () => {
+  await step("lists, gets, updates and deletes", async () => {
     const { si, requests } = client((request) =>
       request.method === "DELETE" ? empty(204) : json({}),
     );
@@ -84,10 +78,7 @@ describe("snapshots", () => {
       "DELETE /snapshots/before-upgrade",
     ]);
   });
-});
-
-describe("secrets", () => {
-  it("lists, creates, updates, replaces and deletes", async () => {
+  await step("lists, creates, updates, replaces and deletes", async () => {
     const { si, requests } = client((request) =>
       request.method === "DELETE" ? empty(204) : json({}),
     );
@@ -107,10 +98,7 @@ describe("secrets", () => {
     ]);
     expect(await requests[1]?.json()).toMatchObject({ name: "openai", project: "staging" });
   });
-});
-
-describe("ssh keys and usage", () => {
-  it("calls the SSH key operations", async () => {
+  await step("calls the SSH key operations", async () => {
     const { si, requests } = client((request) =>
       request.method === "DELETE" ? empty(204) : json({}),
     );
@@ -125,8 +113,7 @@ describe("ssh keys and usage", () => {
       "DELETE /ssh-keys/k5x2m8q1z0",
     ]);
   });
-
-  it("passes the usage range", async () => {
+  await step("passes the usage range", async () => {
     const { si, requests } = client(() => json({}));
 
     await si.usage.get({
@@ -143,10 +130,7 @@ describe("ssh keys and usage", () => {
     expect(url.searchParams.get("label.tenant")).toBe("acme");
     expect(url.searchParams.get("label.tier")).toBe("api");
   });
-});
-
-describe("audit actors", () => {
-  it("lists the actors of the audit log", async () => {
+  await step("lists the actors of the audit log", async () => {
     const { si, requests } = client(() =>
       json({
         actors: [
@@ -164,10 +148,7 @@ describe("audit actors", () => {
     ]);
     expect(requests.map(shape)).toEqual(["GET /audit/actors"]);
   });
-});
-
-describe("audit list", () => {
-  it("passes the resource filter only when given", async () => {
+  await step("passes the resource filter only when given", async () => {
     const { si, requests } = client(() => json({ entries: [], next_cursor: null }));
 
     await si.audit.list({ resource: "svm" });
@@ -177,10 +158,7 @@ describe("audit list", () => {
     expect(new URL(requests[0]?.url ?? "").searchParams.get("resource")).toBe("svm");
     expect(new URL(requests[1]?.url ?? "").searchParams.has("resource")).toBe(false);
   });
-});
-
-describe("sessions", () => {
-  it("lists the person's sessions and signs one out", async () => {
+  await step("lists the person's sessions and signs one out", async () => {
     const session = {
       id: "grt_6f1c0f0e8a",
       kind: "cli",
@@ -200,10 +178,7 @@ describe("sessions", () => {
     expect(listed).toEqual([session]);
     expect(requests.map(shape)).toEqual(["GET /sessions", "DELETE /sessions/grt_6f1c0f0e8a"]);
   });
-});
-
-describe("MCP connections", () => {
-  it("lists, saves and deletes the person's connections", async () => {
+  await step("lists, saves and deletes the person's connections", async () => {
     const connection = {
       id: "mcp_6f1c0f0e8a",
       client_id: "https://claude.ai/oauth/claude-code-client-metadata",
@@ -242,4 +217,4 @@ describe("MCP connections", () => {
       projects: ["proj_6f1c0f0e8a"],
     });
   });
-});
+}, 60_000);

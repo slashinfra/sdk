@@ -6,7 +6,8 @@ import {
   SlashinfraError,
   errorForStatus,
 } from "./errors.js";
-import { SVM_IDENTITY_PATH } from "./generated/guest.js";
+import { SVM_IDENTITY_PATH } from "./generated/sdk.js";
+import { isRecord, textField } from "./util.js";
 
 const TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const JWT_BEARER_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
@@ -66,15 +67,6 @@ function invalidResponseError(summary: string): SlashinfraError {
 
 function basicAuthorization(clientId: string, secret: string): string {
   return `Basic ${btoa(`${clientId}:${secret}`)}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function textField(record: Record<string, unknown> | undefined, key: string): string | undefined {
-  const value = record?.[key];
-  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 function messageOf(error: unknown): string {

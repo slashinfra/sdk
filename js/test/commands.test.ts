@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Slashinfra } from "../src/index.js";
-import { json, recordingFetch } from "./helpers.js";
+import { json, recordingFetch, step } from "./helpers.js";
 
 function shape(request: Request): string {
   return `${request.method} ${new URL(request.url).pathname}`;
 }
 
-describe("commands and files", () => {
-  it("calls every command method with the project and timeout_s", async () => {
+it("runs the commands scenarios", async () => {
+  await step("calls every command method with the project and timeout_s", async () => {
     const recorder = recordingFetch((request) => {
       const path = new URL(request.url).pathname;
       if (path === "/exec") {
@@ -147,4 +147,4 @@ describe("commands and files", () => {
       encoding: "base64",
     });
   });
-});
+}, 60_000);

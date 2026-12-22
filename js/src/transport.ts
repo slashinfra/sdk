@@ -96,11 +96,18 @@ export async function sendWithRetries(
   let currentInit = init;
   let authRetried = false;
   while (true) {
-    const deadline = requestSignal(options.signal, options.timeoutMs);
+    const timeout =
+      options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
+    const combined =
+      options.signal === undefined
+        ? timeout
+        : timeout === undefined
+          ? options.signal
+          : AbortSignal.any([options.signal, timeout]);
     try {
       const request: RequestInit = { ...currentInit, redirect: "manual" };
-      if (deadline.signal !== undefined) {
-        request.signal = deadline.signal;
+      if (combined !== undefined) {
+        request.signal = combined;
       }
       const response = await transport(url, request);
       if (response.ok) {
@@ -145,8 +152,6 @@ export async function sendWithRetries(
         code: "network_error",
         summary: `The API could not be reached: ${connectionMessage(error)}.`,
       });
-    } finally {
-      deadline.cleanup();
     }
   }
 }
@@ -219,45 +224,13 @@ function backoff(attempt: number): number {
 }
 
 function connectionMessage(error: unknown): string {
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return "The request timed out.";
+  }
   return error instanceof Error ? error.message : "The request failed.";
 }
 
-interface RequestSignal {
-  signal: AbortSignal | undefined;
-  cleanup: () => void;
-}
-
-function requestSignal(
-  signal: AbortSignal | undefined,
-  timeoutMs: number | undefined,
-): RequestSignal {
-  if (timeoutMs === undefined) {
-    return { signal, cleanup: () => {} };
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort(new Error("The request timed out."));
-  }, timeoutMs);
-  const onAbort = () => {
-    controller.abort(signal?.reason);
-  };
-  if (signal !== undefined) {
-    if (signal.aborted) {
-      controller.abort(signal.reason);
-    } else {
-      signal.addEventListener("abort", onAbort, { once: true });
-    }
-  }
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-    },
-  };
-}
-
-function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   if (ms <= 0) {
     return Promise.resolve();
   }

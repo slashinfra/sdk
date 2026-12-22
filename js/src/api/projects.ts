@@ -139,48 +139,11 @@ export class ProjectAccessRules {
  * const rules = await acme.accessRules.get();
  * await acme.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]);
  */
-export class BoundAccessRules {
-  readonly #client: HttpClient;
-  readonly #project: string;
-
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project: string) {
-    this.#client = client;
-    this.#project = project;
-  }
-
-  /**
-   * Get the access rules of the view's project.
-   *
-   * @example
-   * const rules = await acme.accessRules.get();
-   * console.log(rules.rules.length);
-   */
-  get(options?: { signal?: AbortSignal }): Promise<AccessRules> {
-    return this.#client.call<AccessRules>(
-      "GET",
-      `/projects/${encodeURIComponent(this.#project)}/access-rules`,
-      { ...withSignal(options?.signal) },
-    );
-  }
-
-  /**
-   * Replace the access rules of the view's project whole.
-   *
-   * @example
-   * await acme.accessRules.set([
-   *   { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
-   * ]);
-   */
-  set(rules: AccessRulesSet["rules"], options?: { signal?: AbortSignal }): Promise<AccessRules> {
-    return this.#client.call<AccessRules>(
-      "PUT",
-      `/projects/${encodeURIComponent(this.#project)}/access-rules`,
-      { body: { rules }, ...withSignal(options?.signal) },
-    );
-  }
+export interface BoundAccessRules {
+  /** Get the access rules of the view's project. */
+  get(options?: { signal?: AbortSignal }): Promise<AccessRules>;
+  /** Replace the access rules of the view's project whole. */
+  set(rules: AccessRulesSet["rules"], options?: { signal?: AbortSignal }): Promise<AccessRules>;
 }
 
 /**

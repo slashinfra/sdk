@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { SlashinfraError } from "../src/index.js";
 import type { Service } from "../src/index.js";
-import { createVm, json, sse } from "./helpers.js";
+import { createVm, json, sse, step } from "./helpers.js";
 
 const SERVICE: Service = {
   name: "web",
@@ -34,8 +34,8 @@ function argsOf(request: Request): string[] {
   return new URL(request.url).searchParams.getAll("arg");
 }
 
-describe("services", () => {
-  it("adds a service with the exact svc argv and reads it back", async () => {
+it("runs the services scenarios", async () => {
+  await step("adds a service with the exact svc argv and reads it back", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "ls") {
@@ -81,8 +81,7 @@ describe("services", () => {
       ["get", "web", "--json"],
     ]);
   });
-
-  it("adds a string command through bash -c", async () => {
+  await step("adds a string command through bash -c", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "ls") {
@@ -105,8 +104,7 @@ describe("services", () => {
       "npm start | tee log",
     ]);
   });
-
-  it("lists, gets, changes, removes and logs services", async () => {
+  await step("lists, gets, changes, removes and logs services", async () => {
     let state = SERVICE.state;
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
@@ -164,8 +162,7 @@ describe("services", () => {
       ["logs", "web"],
     ]);
   });
-
-  it("keeps a running service whose definition matches", async () => {
+  await step("keeps a running service whose definition matches", async () => {
     const { vm, requests } = await createVm((request) =>
       argsOf(request)[0] === "ls"
         ? execText(JSON.stringify([SERVICE]))
@@ -182,8 +179,7 @@ describe("services", () => {
     expect(service).toEqual(SERVICE);
     expect(requests.map(argsOf)).toEqual([["ls", "--json"]]);
   });
-
-  it("replaces a service whose definition changed", async () => {
+  await step("replaces a service whose definition changed", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "ls") {
@@ -228,8 +224,7 @@ describe("services", () => {
       ["get", "web", "--json"],
     ]);
   });
-
-  it("waits for the port to accept connections", async () => {
+  await step("waits for the port to accept connections", async () => {
     const states = ["starting", "running"];
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
@@ -247,8 +242,7 @@ describe("services", () => {
     expect(service.state).toBe("running");
     expect(requests.map((request) => argsOf(request)[0])).toEqual(["ls", "add", "get", "get"]);
   });
-
-  it("answers wait_timeout when the port does not open", async () => {
+  await step("answers wait_timeout when the port does not open", async () => {
     const { vm } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "ls") {
@@ -269,8 +263,7 @@ describe("services", () => {
       fix: "Wait again.",
     });
   });
-
-  it("surfaces an svc failure with its message", async () => {
+  await step("surfaces an svc failure with its message", async () => {
     const { vm } = await createVm((request) =>
       argsOf(request)[0] === "ls"
         ? execText("[]")
@@ -290,16 +283,12 @@ describe("services", () => {
       summary: "svc: service web already exists; use svc restart web",
     });
   });
-
-  it("rejects an invalid service document", async () => {
+  await step("rejects an invalid service document", async () => {
     const { vm } = await createVm(() => execText('{"name":"web"}'));
 
     await expect(vm.services.get("web")).rejects.toMatchObject({ code: "invalid_response" });
   });
-});
-
-describe("ports.share", () => {
-  it("opens and presigns an authenticated port in one call", async () => {
+  await step("opens and presigns an authenticated port in one call", async () => {
     const { vm, requests } = await createVm((request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith("/ports/3000/url")) {
@@ -325,8 +314,7 @@ describe("ports.share", () => {
     expect(await requests[0]?.json()).toEqual({ access: "authenticated" });
     expect(await requests[1]?.json()).toEqual({ ttl_s: 3600 });
   });
-
-  it("answers a public port with its plain address and no expiry", async () => {
+  await step("answers a public port with its plain address and no expiry", async () => {
     const { vm, requests } = await createVm(() =>
       json({ port: 3000, access: "public", url: "https://3000-6f1c0f0e8a.slashinfra.dev/" }),
     );
@@ -337,4 +325,4 @@ describe("ports.share", () => {
     expect(requests).toHaveLength(1);
     expect(await requests[0]?.json()).toEqual({ access: "public" });
   });
-});
+}, 60_000);

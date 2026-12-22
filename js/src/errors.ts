@@ -1,88 +1,8 @@
 import type { Snapshot } from "./svm/snapshots.js";
-
-const STATUS_CODES: Record<number, string> = {
-  400: "bad_request",
-  401: "unauthorized",
-  403: "forbidden",
-  404: "not_found",
-  405: "method_not_allowed",
-  408: "timeout",
-  409: "conflict",
-  412: "precondition_failed",
-  413: "payload_too_large",
-  416: "range_not_satisfiable",
-  421: "wrong_host",
-  429: "too_many_requests",
-  500: "internal",
-  503: "unavailable",
-  507: "insufficient_storage",
-};
-
-interface ClientErrorInfo {
-  fix: string | undefined;
-  prevent: string | undefined;
-  docs: string;
-}
-
-const CLIENT_ERRORS: Record<string, ClientErrorInfo> = {
-  api_key_missing: {
-    fix: "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass apiKey.",
-    prevent: "Keep the key in a secret store or SI_API_KEY, never in code.",
-    docs: "https://slashinfra.com/docs/platform/api-keys",
-  },
-  old_api_key: {
-    fix: "Create a new key at https://console.slashinfra.com/keys and set SI_API_KEY to it.",
-    prevent: "Create keys in the console; a key is shown once.",
-    docs: "https://slashinfra.com/docs/platform/api-keys",
-  },
-  network_error: {
-    fix: "Check the network and any proxy, then retry.",
-    prevent: "Raise maxRetries for unstable networks.",
-    docs: "https://slashinfra.com/docs/reference/sdks#retries-and-timeouts",
-  },
-  invalid_response: {
-    fix: "Retry; if it repeats, update the SDK.",
-    prevent: "Keep the SDK up to date.",
-    docs: "https://slashinfra.com/docs/reference/sdks",
-  },
-  stream_ended: {
-    fix: "Stream the session again: it resumes from the last event.",
-    prevent: undefined,
-    docs: "https://slashinfra.com/docs/platform/agent-sessions",
-  },
-  agent_failed: {
-    fix: "Read the agent's terminal output for the cause.",
-    prevent: undefined,
-    docs: "https://slashinfra.com/docs/platform/agent-sessions",
-  },
-  agent_session: {
-    fix: "Read the agent's terminal output for the cause.",
-    prevent: undefined,
-    docs: "https://slashinfra.com/docs/platform/agent-sessions",
-  },
-  aborted: {
-    fix: undefined,
-    prevent: undefined,
-    docs: "https://slashinfra.com/docs/reference/sdks",
-  },
-  invalid_signature: {
-    fix: "Verify with the secret returned when the webhook was set or last rotated, and the raw request body.",
-    prevent:
-      "Store the webhook secret when you set the webhook; rotate it with vm.inbox.webhook.rotate() if it leaks.",
-    docs: "https://slashinfra.com/docs/platform/email",
-  },
-  unexpected_redirect: {
-    fix: "Check SI_BASE_URL: an access gate or another server answered instead of the SlashInfra API.",
-    prevent: undefined,
-    docs: "https://slashinfra.com/docs/reference/sdks",
-  },
-};
+import { CLIENT_ERRORS, FIX_OVERRIDES, STATUS_CODES } from "./generated/sdk.js";
+import { isRecord, textField } from "./util.js";
 
 const BODY_LIMIT = 200;
-
-const FIX_OVERRIDES: Record<string, string> = {
-  unauthorized: "Set SI_API_KEY to a valid key from https://console.slashinfra.com/keys.",
-};
 
 /** The fields of a {@link SlashinfraError}. */
 export interface SlashinfraErrorOptions {
@@ -387,11 +307,6 @@ function redirectTarget(location: string | null, requestUrl: string): string | u
   }
 }
 
-function textField(record: Record<string, unknown> | undefined, key: string): string | undefined {
-  const value = record?.[key];
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
 function retryAfterSeconds(response: Response): number | undefined {
   const header = response.headers.get("retry-after");
   if (header === null) {
@@ -399,10 +314,6 @@ function retryAfterSeconds(response: Response): number | undefined {
   }
   const seconds = Number(header);
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function tryJson(text: string): unknown {

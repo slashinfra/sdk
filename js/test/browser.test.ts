@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Svm } from "../src/browser.js";
-import { recordingFetch, sse, text } from "./helpers.js";
+import { recordingFetch, sse, text, step } from "./helpers.js";
 
 const GRANT = "https://6f1c0f0e8a.slashinfra.dev/?si_access=jwt.token";
 const EXIT = 'event: exit\ndata: {"code":0,"timed_out":false}\n\n';
@@ -109,8 +109,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Svm.fromGrant", () => {
-  it("parses the origin and token, and refuses a URL without one", () => {
+it("runs the browser scenarios", async () => {
+  FakeWebSocket.all.length = 0;
+  await step("parses the origin and token, and refuses a URL without one", async () => {
     const vm = Svm.fromGrant(GRANT, { fetch: recordingFetch(() => sse([])).fetch });
     expect(vm.url).toBe("https://6f1c0f0e8a.slashinfra.dev");
     expect(vm.host).toBe("6f1c0f0e8a.slashinfra.dev");
@@ -125,8 +126,9 @@ describe("Svm.fromGrant", () => {
     );
     expect(() => Svm.fromGrant("not a url")).toThrow(TypeError);
   });
-
-  it("sends exec with X-Si-Authorization and no si_access in the URL", async () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("sends exec with X-Si-Authorization and no si_access in the URL", async () => {
     const { vm, requests } = browserVm(() => sse(['event: stdout\ndata: "hi\\n"\n\n', EXIT]));
 
     const result = await vm.exec("echo hi");
@@ -141,8 +143,9 @@ describe("Svm.fromGrant", () => {
     expect(requests[0]?.headers.get("x-si-authorization")).toBe("Bearer jwt.token");
     expect(requests[0]?.headers.get("authorization")).toBeNull();
   });
-
-  it("reads files through the same grant transport", async () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("reads files through the same grant transport", async () => {
     const { vm, requests } = browserVm(() => text("hello"));
 
     expect(await vm.files.read("/home/user/notes.txt")).toBe("hello");
@@ -151,30 +154,33 @@ describe("Svm.fromGrant", () => {
     expect(requests[0]?.url).toBe("https://6f1c0f0e8a.slashinfra.dev/home/user/notes.txt");
     expect(requests[0]?.headers.get("x-si-authorization")).toBe("Bearer jwt.token");
   });
-});
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step(
+    "offers the grant as the si.grant subprotocol and sends the initial size on open",
+    async () => {
+      const { vm } = browserVm();
 
-describe("terminalSocket", () => {
-  it("offers the grant as the si.grant subprotocol and sends the initial size on open", () => {
-    const { vm } = browserVm();
+      const socket = vm.terminalSocket({ program: "/bin/bash", cols: 100, rows: 30 });
 
-    const socket = vm.terminalSocket({ program: "/bin/bash", cols: 100, rows: 30 });
+      const socketImpl = FakeWebSocket.all[0];
+      const url = new URL(socketImpl?.url ?? "");
+      expect(FakeWebSocket.all).toHaveLength(1);
+      expect(socketImpl?.binaryType).toBe("arraybuffer");
+      expect(url.protocol).toBe("wss:");
+      expect(url.host).toBe("6f1c0f0e8a.slashinfra.dev");
+      expect(url.pathname).toBe("/bin/bash");
+      expect(url.searchParams.has("si_access")).toBe(false);
+      expect(socketImpl?.protocols).toEqual(["si.grant.jwt.token"]);
 
-    const socketImpl = FakeWebSocket.all[0];
-    const url = new URL(socketImpl?.url ?? "");
-    expect(FakeWebSocket.all).toHaveLength(1);
-    expect(socketImpl?.binaryType).toBe("arraybuffer");
-    expect(url.protocol).toBe("wss:");
-    expect(url.host).toBe("6f1c0f0e8a.slashinfra.dev");
-    expect(url.pathname).toBe("/bin/bash");
-    expect(url.searchParams.has("si_access")).toBe(false);
-    expect(socketImpl?.protocols).toEqual(["si.grant.jwt.token"]);
-
-    socketImpl?.open();
-    expect(socketImpl?.strings()).toEqual(['{"cols":100,"rows":30}']);
-    socket.close();
-  });
-
-  it("sends input as binary frames, queued until open, and resize as text", () => {
+      socketImpl?.open();
+      expect(socketImpl?.strings()).toEqual(['{"cols":100,"rows":30}']);
+      socket.close();
+    },
+  );
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("sends input as binary frames, queued until open, and resize as text", async () => {
     const { vm } = browserVm();
     const socket = vm.terminalSocket({ cols: 80, rows: 24 });
     const socketImpl = FakeWebSocket.all[0];
@@ -191,8 +197,9 @@ describe("terminalSocket", () => {
     expect(socketImpl?.strings()).toEqual(['{"cols":80,"rows":24}', '{"cols":120,"rows":40}']);
     socket.close();
   });
-
-  it("sends presence every 10 s while the document is visible", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("sends presence every 10 s while the document is visible", async () => {
     vi.useFakeTimers();
     const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
     Object.defineProperty(globalThis, "document", {
@@ -226,8 +233,9 @@ describe("terminalSocket", () => {
       }
     }
   });
-
-  it("reports close 1000 as ended and 4001 as slept without reconnecting", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("reports close 1000 as ended and 4001 as slept without reconnecting", async () => {
     const ended = browserVm();
     const endedSocket = ended.vm.terminalSocket();
     const endedReasons: string[] = [];
@@ -247,36 +255,41 @@ describe("terminalSocket", () => {
     FakeWebSocket.all[0]?.serverClose(4001);
     expect(sleptReasons).toEqual(["slept"]);
   });
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step(
+    "attaches to a named persistent terminal and reattaches after close 4001",
+    async () => {
+      vi.useFakeTimers();
+      const { vm } = browserVm();
+      const socket = vm.terminalSocket({ name: "dev" });
+      const reasons: string[] = [];
+      socket.onClose((reason) => {
+        reasons.push(reason);
+      });
 
-  it("attaches to a named persistent terminal and reattaches after close 4001", () => {
-    vi.useFakeTimers();
-    const { vm } = browserVm();
-    const socket = vm.terminalSocket({ name: "dev" });
-    const reasons: string[] = [];
-    socket.onClose((reason) => {
-      reasons.push(reason);
-    });
+      const first = FakeWebSocket.all[0];
+      const url = new URL(first?.url ?? "");
+      expect(url.pathname).toBe("/bin/terminal");
+      expect(url.searchParams.get("name")).toBe("dev");
+      expect(url.searchParams.has("si_access")).toBe(false);
+      expect(first?.protocols).toEqual(["si.grant.jwt.token"]);
 
-    const first = FakeWebSocket.all[0];
-    const url = new URL(first?.url ?? "");
-    expect(url.pathname).toBe("/bin/terminal");
-    expect(url.searchParams.get("name")).toBe("dev");
-    expect(url.searchParams.has("si_access")).toBe(false);
-    expect(first?.protocols).toEqual(["si.grant.jwt.token"]);
+      first?.open();
+      first?.serverClose(4001);
+      expect(reasons).toEqual([]);
+      expect(FakeWebSocket.all).toHaveLength(1);
 
-    first?.open();
-    first?.serverClose(4001);
-    expect(reasons).toEqual([]);
-    expect(FakeWebSocket.all).toHaveLength(1);
-
-    vi.advanceTimersByTime(1_000);
-    expect(FakeWebSocket.all).toHaveLength(2);
-    expect(new URL(FakeWebSocket.all[1]?.url ?? "").searchParams.get("name")).toBe("dev");
-    socket.close();
-    expect(reasons).toEqual(["closed"]);
-  });
-
-  it("closes with closed after a user close", () => {
+      vi.advanceTimersByTime(1_000);
+      expect(FakeWebSocket.all).toHaveLength(2);
+      expect(new URL(FakeWebSocket.all[1]?.url ?? "").searchParams.get("name")).toBe("dev");
+      socket.close();
+      expect(reasons).toEqual(["closed"]);
+    },
+  );
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("closes with closed after a user close", async () => {
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
     const reasons: string[] = [];
@@ -289,8 +302,9 @@ describe("terminalSocket", () => {
     expect(reasons).toEqual(["closed"]);
     expect(FakeWebSocket.all[0]?.readyState).toBe(3);
   });
-
-  it("reconnects after an abnormal close with 1, 2 and 4 second backoff", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("reconnects after an abnormal close with 1, 2 and 4 second backoff", async () => {
     vi.useFakeTimers();
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
@@ -314,8 +328,9 @@ describe("terminalSocket", () => {
     expect(reasons).toEqual([]);
     socket.close();
   });
-
-  it("asks refresh for a fresh grant before a reconnect and offers its token", async () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("asks refresh for a fresh grant before a reconnect and offers its token", async () => {
     vi.useFakeTimers();
     const grants = [
       "https://6f1c0f0e8a.slashinfra.dev/?si_access=jwt.fresh",
@@ -341,8 +356,9 @@ describe("terminalSocket", () => {
     expect(FakeWebSocket.all[2]?.protocols).toEqual(["si.grant.jwt.newer"]);
     socket.close();
   });
-
-  it("ends the socket when refresh fails or names another SVM", async () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("ends the socket when refresh fails or names another SVM", async () => {
     const cases: (() => Promise<string>)[] = [
       async () => {
         throw new Error("the page has no grant");
@@ -368,8 +384,9 @@ describe("terminalSocket", () => {
       expect(reasons).toEqual(["closed"]);
     }
   });
-
-  it("gives up after 60 seconds without a connection", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("gives up after 60 seconds without a connection", async () => {
     vi.useFakeTimers();
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
@@ -392,8 +409,9 @@ describe("terminalSocket", () => {
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.all).toHaveLength(sockets);
   });
-
-  it("passes a text start failure to onData and closes with closed", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("passes a text start failure to onData and closes with closed", async () => {
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
     const data: Uint8Array[] = [];
@@ -414,8 +432,9 @@ describe("terminalSocket", () => {
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.all).toHaveLength(1);
   });
-
-  it("passes binary output to onData", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("passes binary output to onData", async () => {
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
     const data: string[] = [];
@@ -428,8 +447,9 @@ describe("terminalSocket", () => {
     expect(data).toEqual(["hi"]);
     socket.close();
   });
-
-  it("refuses a program that is not an absolute path and an invalid resize", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("refuses a program that is not an absolute path and an invalid resize", async () => {
     const { vm } = browserVm();
 
     expect(() => {
@@ -445,8 +465,9 @@ describe("terminalSocket", () => {
     }).toThrow(RangeError);
     socket.close();
   });
-
-  it("stops delivering to listeners after they unsubscribe", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("stops delivering to listeners after they unsubscribe", async () => {
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
     const data: string[] = [];
@@ -466,8 +487,9 @@ describe("terminalSocket", () => {
     expect(reasons).toEqual([]);
     socket.close();
   });
-
-  it("accepts an ArrayBuffer view as binary output", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("accepts an ArrayBuffer view as binary output", async () => {
     const { vm } = browserVm();
     const socket = vm.terminalSocket();
     const data: Uint8Array[] = [];
@@ -480,8 +502,9 @@ describe("terminalSocket", () => {
     expect(data.map((bytes) => new TextDecoder().decode(bytes))).toEqual(["hi"]);
     socket.close();
   });
-
-  it("is inert when no WebSocket implementation is available", () => {
+  vi.useRealTimers();
+  FakeWebSocket.all.length = 0;
+  await step("is inert when no WebSocket implementation is available", async () => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
     Reflect.deleteProperty(globalThis, "WebSocket");
     try {
@@ -505,4 +528,5 @@ describe("terminalSocket", () => {
       }
     }
   });
-});
+  vi.useRealTimers();
+}, 60_000);

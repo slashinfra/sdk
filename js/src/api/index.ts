@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { HttpClient, type HttpMethod } from "../http.js";
-import { BoundAccessRules, Projects } from "./projects.js";
+import { type BoundAccessRules, ProjectAccessRules, Projects } from "./projects.js";
 import { Profiles, type Profile, type ProfileCreate, type ProfileUpdate } from "./profiles.js";
-import { BoundSecrets, Secrets } from "./secrets.js";
+import { type BoundSecrets, Secrets } from "./secrets.js";
 import { SshKeys } from "./ssh-keys.js";
 import { AgentSessions, type AgentSessionList } from "./agent-sessions.js";
 import { Audit } from "./audit.js";
-import { Commands, ProjectCommands } from "./commands.js";
+import { Commands, type ProjectCommands } from "./commands.js";
 import { Connections } from "./connections.js";
 import { Keys, type Whoami } from "./keys.js";
 import { McpConnections } from "./mcp-connections.js";
@@ -317,11 +317,15 @@ export class ProjectClient {
     this.profiles = new Profiles(client, project);
     this.snapshots = new Snapshots(client, project);
     this.uploads = new Uploads(client, project);
-    this.secrets = new BoundSecrets(client, project);
+    this.secrets = new Secrets(client, project);
     this.usage = new UsageResource(client, project);
     this.agentSessions = new AgentSessions(client, project);
-    this.accessRules = new BoundAccessRules(client, project);
-    this.commands = new ProjectCommands(client, project);
+    const rules = new ProjectAccessRules(client);
+    this.accessRules = {
+      get: (options) => rules.get(project, options),
+      set: (list, options) => rules.set(project, { rules: list }, options),
+    };
+    this.commands = new Commands(client, project);
   }
 }
 

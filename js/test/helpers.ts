@@ -167,3 +167,19 @@ export async function createVm(
   recorder.requests.length = 0;
   return { si, vm, requests: recorder.requests };
 }
+
+export async function step(name: string, run: () => unknown): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    throw new Error(`step failed: ${name}`, { cause: error });
+  }
+}
+
+export function setEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+}

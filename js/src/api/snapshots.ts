@@ -6,6 +6,7 @@ import type { HttpClient } from "../http.js";
 import type { components } from "../generated/api.js";
 import type { Snapshot, SnapshotCreated } from "../svm/snapshots.js";
 import { projectQuery, withSignal } from "./shared.js";
+import { toBody } from "../util.js";
 
 type UploadCreated = components["schemas"]["UploadCreated"];
 
@@ -243,10 +244,4 @@ async function readArchive(archive: ArchiveInput): Promise<Uint8Array> {
     return new Uint8Array(archive);
   }
   return new Uint8Array(await archive.arrayBuffer());
-}
-
-function toBody(bytes: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
 }

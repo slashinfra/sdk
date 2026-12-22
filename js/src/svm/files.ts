@@ -1,5 +1,6 @@
 import { readSse } from "./exec.js";
 import { SlashinfraError } from "../errors.js";
+import { isRecord, toBody } from "../util.js";
 import type { SvmClient } from "../transport.js";
 import type { FileEntry, FileHandle, FileWriteOptions, WatchEvent } from "./types.js";
 
@@ -223,10 +224,6 @@ function parseJson(text: string): unknown {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function isFileEntry(value: unknown): value is FileEntry {
   return (
     isRecord(value) &&
@@ -250,10 +247,4 @@ function isWatchEvent(value: unknown): value is WatchEvent {
       value.kind === "deleted" ||
       value.kind === "moved")
   );
-}
-
-function toBody(bytes: Uint8Array): ArrayBuffer {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
 }

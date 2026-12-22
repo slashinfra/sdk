@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import {
   ConflictError,
@@ -11,10 +11,26 @@ import {
   AuthenticationError,
   Slashinfra,
 } from "../src/index.js";
-import { createVm, empty, json, recordingFetch, sse, svmData, text } from "./helpers.js";
+import { createVm, empty, json, recordingFetch, sse, svmData, text, step } from "./helpers.js";
 
-describe("error mapping", () => {
-  it("maps API {error, code} bodies to the subclass of the status", async () => {
+function busies(): Response {
+  return text("no capacity", 503, { "x-si-error": "no_capacity", "retry-after": "0" });
+}
+
+async function createClient(
+  handler: (request: Request, index: number) => Response | Promise<Response>,
+) {
+  const recorder = recordingFetch(handler);
+  const si = new Slashinfra({
+    apiKey: "si_key_test.secret",
+    baseUrl: "https://api.test",
+    fetch: recorder.fetch,
+  });
+  return { si, requests: recorder.requests };
+}
+
+it("runs the errors scenarios", async () => {
+  await step("maps API {error, code} bodies to the subclass of the status", async () => {
     const { fetch } = recordingFetch(() =>
       json({ error: "This SVM does not exist.", code: "svm_not_found" }, 404),
     );
@@ -41,8 +57,7 @@ describe("error mapping", () => {
     });
     expect(caught).not.toHaveProperty("next");
   });
-
-  it("raises unexpected_redirect without following the answer", async () => {
+  await step("raises unexpected_redirect without following the answer", async () => {
     const { fetch, requests } = recordingFetch(
       () =>
         new Response("<html>login</html>", {
@@ -73,8 +88,7 @@ describe("error mapping", () => {
     });
     expect(requests).toHaveLength(1);
   });
-
-  it("names no address when a redirect has no Location", async () => {
+  await step("names no address when a redirect has no Location", async () => {
     const { fetch } = recordingFetch(() => new Response("<html>login</html>", { status: 302 }));
     const si = new Slashinfra({ apiKey: "si_key_test.secret", baseUrl: "https://api.test", fetch });
 
@@ -91,8 +105,7 @@ describe("error mapping", () => {
       summary: "The API answered with a redirect (HTTP 302) to no valid address.",
     });
   });
-
-  it("caps the body text of an error at 200 characters", async () => {
+  await step("caps the body text of an error at 200 characters", async () => {
     const { fetch } = recordingFetch(() => text("x".repeat(300), 500));
     const si = new Slashinfra({ apiKey: "si_key_test.secret", baseUrl: "https://api.test", fetch });
 
@@ -105,8 +118,7 @@ describe("error mapping", () => {
 
     expect(caught).toMatchObject({ summary: "x".repeat(200) });
   });
-
-  it("carries fix only from the error body", async () => {
+  await step("carries fix only from the error body", async () => {
     const withFix = recordingFetch(() =>
       json(
         {
@@ -148,8 +160,7 @@ describe("error mapping", () => {
     }
     expect(bare).toMatchObject({ fix: undefined });
   });
-
-  it("maps the SVM host text error through x-si-error", async () => {
+  await step("maps the SVM host text error through x-si-error", async () => {
     const { vm } = await createVm(() =>
       text("svm: /home/user/nope: No such file or directory (not_found)\n", 404, {
         "x-si-error": "not_found",
@@ -170,8 +181,7 @@ describe("error mapping", () => {
       summary: "svm: /home/user/nope: No such file or directory",
     });
   });
-
-  it("maps each status to the class a caller branches on", async () => {
+  await step("maps each status to the class a caller branches on", async () => {
     const cases: [number, string, unknown][] = [
       [401, "unauthorized", AuthenticationError],
       [403, "forbidden", PermissionDeniedError],
@@ -197,8 +207,7 @@ describe("error mapping", () => {
       expect(caught).toMatchObject({ status, code });
     }
   });
-
-  it("turns a network failure into ConnectionFailedError after the retries", async () => {
+  await step("turns a network failure into ConnectionFailedError after the retries", async () => {
     let calls = 0;
     const { fetch } = recordingFetch(() => {
       calls += 1;
@@ -225,12 +234,11 @@ describe("error mapping", () => {
       code: "network_error",
       summary: "The API could not be reached: fetch failed.",
       fix: "Check the network and any proxy, then retry.",
-      prevent: "Raise maxRetries for unstable networks.",
+      prevent: "Raise the client's retry limit for unstable networks.",
       docs: "https://slashinfra.com/docs/reference/sdks#retries-and-timeouts",
     });
   });
-
-  it("renders fix, prevent and docs in the message", async () => {
+  await step("renders fix, prevent and docs in the message", async () => {
     const { fetch } = recordingFetch(() =>
       json(
         {
@@ -261,8 +269,7 @@ describe("error mapping", () => {
         "  docs: https://slashinfra.com/docs/platform/vms",
     });
   });
-
-  it("renders only the fallback docs line when the body has only a code", async () => {
+  await step("renders only the fallback docs line when the body has only a code", async () => {
     const { fetch } = recordingFetch(() => json({ error: "Nope.", code: "some_code" }, 400));
     const si = new Slashinfra({ apiKey: "si_key_test.secret", baseUrl: "https://api.test", fetch });
 
@@ -277,8 +284,7 @@ describe("error mapping", () => {
       message: "Nope. (some_code)\n  docs: https://slashinfra.com/docs/reference/errors#some_code",
     });
   });
-
-  it("renders field and ref", async () => {
+  await step("renders field and ref", async () => {
     const { fetch } = recordingFetch(() =>
       json(
         {
@@ -310,8 +316,7 @@ describe("error mapping", () => {
         "  ref: req_123",
     });
   });
-
-  it("raises api_key_missing without a key", async () => {
+  await step("raises api_key_missing without a key", async () => {
     let requested = false;
     const si = new Slashinfra({
       apiKey: "",
@@ -334,18 +339,17 @@ describe("error mapping", () => {
       status: 0,
       code: "api_key_missing",
       summary: "No API key was found.",
-      fix: "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass apiKey.",
+      fix: "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass the client option.",
       prevent: "Keep the key in a secret store or SI_API_KEY, never in code.",
       docs: "https://slashinfra.com/docs/platform/api-keys",
       message:
         "No API key was found. (api_key_missing)\n" +
-        "  fix: Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass apiKey.\n" +
+        "  fix: Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass the client option.\n" +
         "  prevent: Keep the key in a secret store or SI_API_KEY, never in code.\n" +
         "  docs: https://slashinfra.com/docs/platform/api-keys",
     });
   });
-
-  it("overrides the fix for unauthorized", async () => {
+  await step("overrides the fix for unauthorized", async () => {
     const { fetch } = recordingFetch(() =>
       json(
         {
@@ -374,8 +378,7 @@ describe("error mapping", () => {
       docs: "https://slashinfra.com/docs/platform/api-keys",
     });
   });
-
-  it("carries Retry-After as retryAfter", async () => {
+  await step("carries Retry-After as retryAfter", async () => {
     const { fetch } = recordingFetch(() =>
       json({ error: "Busy.", code: "too_many_requests" }, 429, { "retry-after": "2.5" }),
     );
@@ -396,10 +399,7 @@ describe("error mapping", () => {
     expect(caught).toBeInstanceOf(RateLimitError);
     expect(caught).toMatchObject({ retryAfter: 2.5 });
   });
-});
-
-describe("retries", () => {
-  it("retries a 429 GET that carries Retry-After", async () => {
+  await step("retries a 429 GET that carries Retry-After", async () => {
     let calls = 0;
     const { fetch } = recordingFetch(() => {
       calls += 1;
@@ -419,8 +419,7 @@ describe("retries", () => {
     expect(calls).toBe(2);
     expect(whoami).toHaveProperty("svm");
   });
-
-  it("retries a 429 on a create and on exec", async () => {
+  await step("retries a 429 on a create and on exec", async () => {
     let posts = 0;
     const api = await createClient((request) => {
       if (request.method === "POST") {
@@ -454,8 +453,7 @@ describe("retries", () => {
     expect(execs).toBe(2);
     expect(requests).toHaveLength(2);
   });
-
-  it("never retries non-idempotent exec on a 503", async () => {
+  await step("never retries non-idempotent exec on a 503", async () => {
     const { vm, requests } = await createVm(() =>
       text("no capacity", 503, { "x-si-error": "no_capacity", "retry-after": "0" }),
     );
@@ -470,8 +468,7 @@ describe("retries", () => {
     expect(caught).toBeInstanceOf(SlashinfraError);
     expect(requests).toHaveLength(1);
   });
-
-  it("stops a retried 429 after five tries", async () => {
+  await step("stops a retried 429 after five tries", async () => {
     const { fetch, requests } = recordingFetch(() =>
       text("this computer is busy; try again soon", 429, {
         "retry-after": "0",
@@ -488,8 +485,7 @@ describe("retries", () => {
     await expect(si.whoami()).rejects.toBeInstanceOf(RateLimitError);
     expect(requests).toHaveLength(5);
   });
-
-  it("retries svms.getOrCreate but not a plain create", async () => {
+  await step("retries svms.getOrCreate but not a plain create", async () => {
     const withName = await createClient((request, index) => {
       if (index === 0) {
         return busies();
@@ -515,8 +511,7 @@ describe("retries", () => {
     expect(plain.requests).toHaveLength(1);
     expect(await plain.requests[0]?.json()).toEqual({ name: "build-1" });
   });
-
-  it("never retries a PATCH", async () => {
+  await step("never retries a PATCH", async () => {
     const { vm, requests } = await createVm(() =>
       text("no capacity", 503, { "x-si-error": "no_capacity", "retry-after": "0" }),
     );
@@ -531,30 +526,11 @@ describe("retries", () => {
     expect(caught).toBeInstanceOf(SlashinfraError);
     expect(requests).toHaveLength(1);
   });
-});
-
-function busies(): Response {
-  return text("no capacity", 503, { "x-si-error": "no_capacity", "retry-after": "0" });
-}
-
-async function createClient(
-  handler: (request: Request, index: number) => Response | Promise<Response>,
-) {
-  const recorder = recordingFetch(handler);
-  const si = new Slashinfra({
-    apiKey: "si_key_test.secret",
-    baseUrl: "https://api.test",
-    fetch: recorder.fetch,
-  });
-  return { si, requests: recorder.requests };
-}
-
-describe("empty answers", () => {
-  it("parses a 204 as void", async () => {
+  await step("parses a 204 as void", async () => {
     const { vm, requests } = await createVm(() => empty(204));
 
     await vm.ports.close(3000);
 
     expect(requests[0]?.method).toBe("DELETE");
   });
-});
+}, 60_000);

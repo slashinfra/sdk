@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { step } from "./helpers.js";
+import { expect, it } from "vitest";
 
 import { verifyWebhook, WebhookSignatureError } from "../src/index.js";
 
@@ -36,16 +37,15 @@ function now(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-describe("verifyWebhook", () => {
-  it("accepts a valid signature of text and bytes", async () => {
+it("runs the webhook scenarios", async () => {
+  await step("accepts a valid signature of text and bytes", async () => {
     const timestamp = now();
     await expect(verifyWebhook(BODY, await signature(timestamp), SECRET)).resolves.toBeUndefined();
     await expect(
       verifyWebhook(new TextEncoder().encode(BODY), await signature(timestamp), SECRET),
     ).resolves.toBeUndefined();
   });
-
-  it("raises a client signature error for a wrong secret", async () => {
+  await step("raises a client signature error for a wrong secret", async () => {
     const caught = await verifyWebhook(
       BODY,
       await signature(now(), BODY, "whsec_other"),
@@ -62,60 +62,58 @@ describe("verifyWebhook", () => {
       docs: "https://slashinfra.com/docs/platform/email",
     });
   });
-
-  it("rejects a tampered body", async () => {
+  await step("rejects a tampered body", async () => {
     await expect(verifyWebhook(`${BODY} `, await signature(now()), SECRET)).rejects.toMatchObject({
       code: "invalid_signature",
     });
   });
-
-  it("rejects a stale timestamp", async () => {
+  await step("rejects a stale timestamp", async () => {
     await expect(verifyWebhook(BODY, await signature(now() - 400), SECRET)).rejects.toMatchObject({
       summary: "The webhook signature is older than the tolerance.",
     });
   });
-
-  it("rejects a future timestamp beyond the tolerance", async () => {
+  await step("rejects a future timestamp beyond the tolerance", async () => {
     await expect(verifyWebhook(BODY, await signature(now() + 400), SECRET)).rejects.toMatchObject({
       summary: "The webhook signature is older than the tolerance.",
     });
   });
-
-  it("takes a tolerance in seconds", async () => {
+  await step("takes a tolerance in seconds", async () => {
     const header = await signature(now() - 30);
     await expect(verifyWebhook(BODY, header, SECRET, { tolerance: 60 })).resolves.toBeUndefined();
     await expect(verifyWebhook(BODY, header, SECRET, { tolerance: 10 })).rejects.toMatchObject({
       code: "invalid_signature",
     });
   });
-
-  it("accepts any matching v1 value", async () => {
+  await step("accepts any matching v1 value", async () => {
     const timestamp = now();
     const valid = (await signature(timestamp)).split("v1=")[1] ?? "";
     const header = `t=${timestamp},v1=${"0".repeat(64)},v1=${valid}`;
     await expect(verifyWebhook(BODY, header, SECRET)).resolves.toBeUndefined();
   });
-
-  it.each(["", "v1=abc", `t=${now()}`, "t=not-a-number,v1=abc", `t=${now()},v1=`, "junk"])(
-    "rejects the malformed header %j",
-    async (header) => {
-      await expect(verifyWebhook(BODY, header, SECRET)).rejects.toMatchObject({
-        summary: "The webhook signature does not match.",
-      });
-    },
-  );
-
-  it("treats a non-ASCII candidate as a mismatch", async () => {
+  await step("treats a non-ASCII candidate as a mismatch", async () => {
     await expect(verifyWebhook(BODY, `t=${now()},v1=é`, SECRET)).rejects.toMatchObject({
       code: "invalid_signature",
     });
   });
-
-  it("ignores unknown header fields", async () => {
+  await step("ignores unknown header fields", async () => {
     const timestamp = now();
     const valid = (await signature(timestamp)).split("v1=")[1] ?? "";
     await expect(
       verifyWebhook(BODY, `t=${timestamp},v0=old,v1=${valid}`, SECRET),
     ).resolves.toBeUndefined();
   });
-});
+  for (const header of [
+    "",
+    "v1=abc",
+    `t=${now()}`,
+    "t=not-a-number,v1=abc",
+    `t=${now()},v1=`,
+    "junk",
+  ]) {
+    await step(["rejects the malformed header %j", JSON.stringify(header)].join(" "), async () => {
+      await expect(verifyWebhook(BODY, header, SECRET)).rejects.toMatchObject({
+        summary: "The webhook signature does not match.",
+      });
+    });
+  }
+}, 60_000);

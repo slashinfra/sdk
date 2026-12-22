@@ -1,100 +1,15 @@
-import { readFileSync } from "node:fs";
-
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Slashinfra, type AccessRule, type ProjectClient } from "../src/index.js";
-import { empty, json, recordingFetch, svmData } from "./helpers.js";
+import { empty, json, recordingFetch, svmData, step } from "./helpers.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const SPEC: unknown = JSON.parse(
-  readFileSync(new URL("../../spec/api.openapi.json", import.meta.url), "utf8"),
-);
+import operations from "../../spec/operations.json" with { type: "json" };
 
-const METHODS = new Set(["get", "post", "put", "patch", "delete"]);
-
-interface SpecOperation {
-  id: string;
-  path: string;
-  operation: Record<string, unknown>;
-}
-
-function specOperations(): SpecOperation[] {
-  const paths = isRecord(SPEC) && isRecord(SPEC.paths) ? SPEC.paths : {};
-  const operations: SpecOperation[] = [];
-  for (const [path, methods] of Object.entries(paths)) {
-    if (!isRecord(methods)) {
-      continue;
-    }
-    for (const [method, operation] of Object.entries(methods)) {
-      if (!METHODS.has(method) || !isRecord(operation)) {
-        continue;
-      }
-      const id = operation.operationId;
-      if (typeof id === "string") {
-        operations.push({ id, path, operation });
-      }
-    }
-  }
-  return operations;
-}
-
-function componentSchema(ref: unknown): Record<string, unknown> | undefined {
-  if (typeof ref !== "string") {
-    return undefined;
-  }
-  const components = isRecord(SPEC) && isRecord(SPEC.components) ? SPEC.components : {};
-  const schemas = isRecord(components.schemas) ? components.schemas : {};
-  const name = ref.split("/").pop();
-  const schema = name === undefined ? undefined : schemas[name];
-  return isRecord(schema) ? schema : undefined;
-}
-
-function bodyHasProject(operation: Record<string, unknown>): boolean {
-  const body = isRecord(operation.requestBody) ? operation.requestBody : {};
-  const content = isRecord(body.content) ? body.content : {};
-  for (const media of Object.values(content)) {
-    if (!isRecord(media)) {
-      continue;
-    }
-    const inline = isRecord(media.schema) ? media.schema : {};
-    const resolved = typeof inline.$ref === "string" ? componentSchema(inline.$ref) : inline;
-    const properties =
-      resolved !== undefined && isRecord(resolved.properties) ? resolved.properties : {};
-    if ("project" in properties) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function queryHasProject(operation: Record<string, unknown>): boolean {
-  const parameters = Array.isArray(operation.parameters) ? operation.parameters : [];
-  return parameters.some(
-    (parameter) => isRecord(parameter) && parameter.in === "query" && parameter.name === "project",
-  );
-}
-
-function projectScope(operation: SpecOperation): "query" | "body" | "path" | undefined {
-  if (operation.path.startsWith("/projects/{ref}/")) {
-    return "path";
-  }
-  if (queryHasProject(operation.operation)) {
-    return "query";
-  }
-  if (bodyHasProject(operation.operation)) {
-    return "body";
-  }
-  return undefined;
-}
-
-// Everything under /svms/{ref}/... and svms.update is a method of the SVM
-// handle; the rest of the project-scoped operations are methods of the view.
-function handleOperation(operation: SpecOperation): boolean {
-  return operation.id === "svms.update" || operation.path.startsWith("/svms/{ref}/");
-}
+const SHARED = operations.operations;
 
 const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "agentSessions.list": (view) => view.agentSessions.list(),
@@ -196,19 +111,17 @@ async function carriesProject(request: Request): Promise<boolean> {
   return false;
 }
 
-describe("project view coverage", () => {
-  it("maps every project-scoped operation of the client", () => {
-    const scoped = specOperations().filter((operation) => projectScope(operation) !== undefined);
-    const expected = scoped
-      .filter((operation) => !handleOperation(operation))
-      .map((operation) => operation.id);
+it("runs the project scenarios", async () => {
+  await step("maps every project-scoped operation of the client", async () => {
+    const expected = Object.entries(SHARED)
+      .filter(([, entry]) => entry.project !== null && !entry.handle)
+      .map(([id]) => id);
 
     expect(expected.filter((id) => !(id in MAPPING))).toEqual([]);
     // svms.delete takes an id and no project in the spec, but the view sends its project anyway.
     expect(Object.keys(MAPPING).filter((id) => !expected.includes(id))).toEqual(["svms.delete"]);
   });
-
-  it("sends the view's project on every request", async () => {
+  await step("sends the view's project on every request", async () => {
     const { view, requests } = client();
 
     for (const [operationId, call] of Object.entries(MAPPING)) {
@@ -223,8 +136,7 @@ describe("project view coverage", () => {
       }
     }
   });
-
-  it("getOrCreate creates in the view's project", async () => {
+  await step("getOrCreate creates in the view's project", async () => {
     const { view, requests } = client();
 
     const vm = await view.svms.getOrCreate({ name: "build-1" });
@@ -237,8 +149,7 @@ describe("project view coverage", () => {
     });
     expect(new URL(requests[1]?.url ?? "").searchParams.get("project")).toBe("acme");
   });
-
-  it("accessRules.set takes the rules array", async () => {
+  await step("accessRules.set takes the rules array", async () => {
     const { view, requests } = client();
     const rules: AccessRule[] = [
       { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
@@ -253,8 +164,7 @@ describe("project view coverage", () => {
     ]);
     expect(await requests[1]?.json()).toEqual({ rules });
   });
-
-  it("an Svm from the view sends its project on handle calls", async () => {
+  await step("an Svm from the view sends its project on handle calls", async () => {
     const { view, requests } = client();
 
     const vm = await view.svms.get("build-1");
@@ -273,8 +183,7 @@ describe("project view coverage", () => {
       ).toBe("acme");
     }
   });
-
-  it("does not expose organization-wide resources or global catalogs", () => {
+  await step("does not expose organization-wide resources or global catalogs", async () => {
     const { view } = client();
 
     for (const name of [
@@ -291,4 +200,4 @@ describe("project view coverage", () => {
     }
     expect("presets" in view.secrets).toBe(false);
   });
-});
+}, 60_000);

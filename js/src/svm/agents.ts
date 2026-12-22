@@ -1,7 +1,10 @@
 import { NotFoundError, SlashinfraError } from "../errors.js";
-import type { Exec, ExecEvent, ExecResult } from "./types.js";
+import { PROGRAM_PATHS } from "../generated/guest.js";
+import { isRecord } from "../util.js";
+import { field, parseRecords, requireOk } from "./program.js";
+import type { Exec, ExecEvent } from "./types.js";
 
-const AGENT = "/usr/local/bin/agent";
+const AGENT = PROGRAM_PATHS.agent;
 const SESSION_TIMEOUT_MS = 10_000;
 const SESSION_POLL_MS = 100;
 
@@ -95,8 +98,11 @@ export class Agents {
    * }
    */
   async sessions(options?: { signal?: AbortSignal }): Promise<AgentSessionInfo[]> {
-    const result = await runAgent(this.#exec, [AGENT, "sessions", "--json"], options?.signal);
-    return parseAgentSessions(result.stdout);
+    const result = await this.#exec(
+      [AGENT, "sessions", "--json"],
+      options?.signal === undefined ? {} : { signal: options.signal },
+    );
+    return parseAgentSessions(requireOk(result, "agent").stdout);
   }
 
   async #waitForSession(name: string, signal: AbortSignal | undefined): Promise<string> {
@@ -192,7 +198,11 @@ export class AgentRun {
    * await run.interrupt();
    */
   async interrupt(options?: { signal?: AbortSignal }): Promise<void> {
-    await runAgent(this.#exec, [AGENT, "interrupt", this.name], options?.signal);
+    const result = await this.#exec(
+      [AGENT, "interrupt", this.name],
+      options?.signal === undefined ? {} : { signal: options.signal },
+    );
+    requireOk(result, "agent");
   }
 }
 
@@ -346,23 +356,6 @@ class AgentSource {
   }
 }
 
-async function runAgent(
-  exec: Exec,
-  argv: string[],
-  signal: AbortSignal | undefined,
-): Promise<ExecResult> {
-  const result = await exec(argv, signal === undefined ? {} : { signal });
-  if (result.exitCode === 0) {
-    return result;
-  }
-  const message =
-    result.stderr.trim() || result.stdout.trim() || `agent exited with ${result.exitCode}.`;
-  if (result.exitCode === 3) {
-    throw new NotFoundError({ status: 404, code: "not_found", summary: message });
-  }
-  throw new SlashinfraError({ status: 0, code: "agent_failed", summary: message });
-}
-
 function parseAgentEvent(line: string): AgentEvent {
   let parsed: unknown;
   try {
@@ -399,62 +392,28 @@ function parseAgentEvent(line: string): AgentEvent {
 }
 
 function parseAgentSessions(text: string): AgentSessionInfo[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "agent sessions did not return JSON.",
-    });
-  }
-  if (!Array.isArray(parsed)) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "agent sessions returned an invalid list.",
-    });
-  }
-  return parsed.map(toAgentSessionInfo);
+  return parseRecords(
+    text,
+    "AgentSession",
+    "agent sessions did not return JSON.",
+    "agent sessions returned an invalid list.",
+    "agent sessions returned an invalid session.",
+  ).map(toAgentSessionInfo);
 }
 
-function toAgentSessionInfo(value: unknown): AgentSessionInfo {
-  if (!isRecord(value)) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "agent sessions returned an invalid session.",
-    });
-  }
-  const { session, agent, state, name, cwd, updated_ms } = value;
-  if (
-    typeof session !== "string" ||
-    !isAgentName(agent) ||
-    !isAgentState(state) ||
-    typeof name !== "string" ||
-    typeof cwd !== "string" ||
-    typeof updated_ms !== "number"
-  ) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "agent sessions returned an invalid session.",
-    });
-  }
-  return { session, agent, state, name, cwd, updatedMs: updated_ms };
-}
-
-function isAgentName(value: unknown): value is AgentName {
-  return value === "claude" || value === "codex" || value === "opencode";
+function toAgentSessionInfo(record: Record<string, unknown>): AgentSessionInfo {
+  return {
+    session: field<string>(record, "session"),
+    agent: field<AgentName>(record, "agent"),
+    state: field<AgentState>(record, "state"),
+    name: field<string>(record, "name"),
+    cwd: field<string>(record, "cwd"),
+    updatedMs: field<number>(record, "updated_ms"),
+  };
 }
 
 function isAgentState(value: unknown): value is AgentState {
   return value === "working" || value === "blocked" || value === "done" || value === "error";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function randomSuffix(): string {

@@ -1,106 +1,28 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Slashinfra } from "../src/index.js";
-import { createVm, empty, json, recordingFetch, svmData, text } from "./helpers.js";
+import { createVm, empty, json, recordingFetch, svmData, text, step } from "./helpers.js";
+
+import operations from "../../spec/operations.json" with { type: "json" };
+
+interface OperationEntry {
+  root: string;
+  segments: string[];
+}
+
+function camel(segment: string): string {
+  return segment.replaceAll(/_([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
+}
 
 // operationId -> ["client" | "vm", ...segments from that root]
-const MAPPING: Record<string, [string, string[]]> = {
-  "agentSessions.delete": ["client", ["agentSessions", "delete"]],
-  "agentSessions.list": ["client", ["agentSessions", "list"]],
-  "audit.actors": ["client", ["audit", "actors"]],
-  "audit.list": ["client", ["audit", "list"]],
-  "commands.exec": ["client", ["commands", "exec"]],
-  "commands.readFile": ["client", ["commands", "readFile"]],
-  "commands.startJobs": ["client", ["commands", "startJobs"]],
-  "commands.stopJobs": ["client", ["commands", "stopJobs"]],
-  "commands.waitJobs": ["client", ["commands", "waitJobs"]],
-  "commands.writeFiles": ["client", ["commands", "writeFiles"]],
-  "connections.create": ["client", ["connections", "create"]],
-  "connections.delete": ["client", ["connections", "delete"]],
-  "connections.get": ["client", ["connections", "get"]],
-  "connections.list": ["client", ["connections", "list"]],
-  "keys.whoami": ["client", ["keys", "whoami"]],
-  "mcpConnections.delete": ["client", ["mcpConnections", "delete"]],
-  "mcpConnections.list": ["client", ["mcpConnections", "list"]],
-  "mcpConnections.save": ["client", ["mcpConnections", "save"]],
-  "sessions.delete": ["client", ["sessions", "delete"]],
-  "sessions.list": ["client", ["sessions", "list"]],
-  "profiles.create": ["client", ["profiles", "create"]],
-  "profiles.delete": ["client", ["profiles", "delete"]],
-  "profiles.get": ["client", ["profiles", "get"]],
-  "profiles.list": ["client", ["profiles", "list"]],
-  "profiles.update": ["client", ["profiles", "update"]],
-  "projects.accessRules.get": ["client", ["projects", "accessRules", "get"]],
-  "projects.accessRules.set": ["client", ["projects", "accessRules", "set"]],
-  "projects.create": ["client", ["projects", "create"]],
-  "projects.delete": ["client", ["projects", "delete"]],
-  "projects.get": ["client", ["projects", "get"]],
-  "projects.list": ["client", ["projects", "list"]],
-  "projects.update": ["client", ["projects", "update"]],
-  "secrets.create": ["client", ["secrets", "create"]],
-  "secrets.delete": ["client", ["secrets", "delete"]],
-  "secrets.list": ["client", ["secrets", "list"]],
-  "secrets.presets.list": ["client", ["secrets", "presets", "list"]],
-  "secrets.replace": ["client", ["secrets", "replace"]],
-  "secrets.update": ["client", ["secrets", "update"]],
-  "self.get": ["client", ["self", "get"]],
-  "self.messages.ack": ["client", ["self", "messages", "ack"]],
-  "self.messages.attachment": ["client", ["self", "messages", "attachment"]],
-  "self.messages.get": ["client", ["self", "messages", "get"]],
-  "self.messages.list": ["client", ["self", "messages", "list"]],
-  "self.messages.raw": ["client", ["self", "messages", "raw"]],
-  "self.messages.reply": ["client", ["self", "messages", "reply"]],
-  "snapshots.create": ["client", ["snapshots", "create"]],
-  "snapshots.delete": ["client", ["snapshots", "delete"]],
-  "snapshots.get": ["client", ["snapshots", "get"]],
-  "snapshots.list": ["client", ["snapshots", "list"]],
-  "snapshots.update": ["client", ["snapshots", "update"]],
-  "sshKeys.create": ["client", ["sshKeys", "create"]],
-  "sshKeys.delete": ["client", ["sshKeys", "delete"]],
-  "sshKeys.list": ["client", ["sshKeys", "list"]],
-  "svms.create": ["client", ["svms", "create"]],
-  "svms.delete": ["client", ["svms", "delete"]],
-  "svms.get": ["client", ["svms", "get"]],
-  "svms.inbox.get": ["vm", ["inbox", "get"]],
-  "svms.inbox.set": ["vm", ["inbox", "set"]],
-  "svms.inbox.telegram.delete": ["vm", ["inbox", "telegram", "delete"]],
-  "svms.inbox.telegram.pair": ["vm", ["inbox", "telegram", "pair"]],
-  "svms.inbox.telegram.set": ["vm", ["inbox", "telegram", "set"]],
-  "svms.inbox.telegram.users.set": ["vm", ["inbox", "telegram", "users", "set"]],
-  "svms.inbox.webhook.rotate": ["vm", ["inbox", "webhook", "rotate"]],
-  "svms.list": ["client", ["svms", "list"]],
-  "svms.messages.ack": ["vm", ["messages", "ack"]],
-  "svms.messages.attachment": ["vm", ["messages", "attachment"]],
-  "svms.messages.get": ["vm", ["messages", "get"]],
-  "svms.messages.list": ["vm", ["messages", "list"]],
-  "svms.messages.raw": ["vm", ["messages", "raw"]],
-  "svms.messages.reply": ["vm", ["messages", "reply"]],
-  "svms.messages.send": ["vm", ["messages", "send"]],
-  "svms.pause": ["vm", ["pause"]],
-  "svms.ports.close": ["vm", ["ports", "close"]],
-  "svms.ports.list": ["vm", ["ports", "list"]],
-  "svms.ports.open": ["vm", ["ports", "open"]],
-  "svms.ports.presign": ["vm", ["ports", "presign"]],
-  "svms.ports.rotate": ["vm", ["ports", "rotate"]],
-  "svms.schedules.create": ["vm", ["schedules", "create"]],
-  "svms.schedules.delete": ["vm", ["schedules", "delete"]],
-  "svms.schedules.get": ["vm", ["schedules", "get"]],
-  "svms.schedules.list": ["vm", ["schedules", "list"]],
-  "svms.schedules.run": ["vm", ["schedules", "run"]],
-  "svms.schedules.runs.list": ["vm", ["schedules", "runs", "list"]],
-  "svms.schedules.update": ["vm", ["schedules", "update"]],
-  "svms.sleep.set": ["vm", ["sleep", "set"]],
-  "svms.snapshots.create": ["vm", ["snapshots", "create"]],
-  "svms.start": ["vm", ["start"]],
-  "svms.stop": ["vm", ["stop"]],
-  "svms.update": ["vm", ["update"]],
-  "svms.wait": ["vm", ["wait"]],
-  "toolsets.list": ["client", ["toolsets", "list"]],
-  "uploads.create": ["client", ["uploads", "create"]],
-  "usage.get": ["client", ["usage", "get"]],
-};
+const MAPPING: Record<string, [string, string[]]> = Object.fromEntries(
+  Object.entries(operations.operations as Record<string, OperationEntry>).map(([name, entry]) => [
+    name,
+    [entry.root, entry.segments.map(camel)],
+  ]),
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -120,7 +42,6 @@ function specOperationIds(): Set<string> {
       if (
         isRecord(operation) &&
         typeof operation.operationId === "string" &&
-        operation.operationId !== "svms.grants.rotate" &&
         operation.operationId !== "auth.protectedResource" &&
         operation.operationId !== "auth.protectedResourceMcp"
       ) {
@@ -142,8 +63,23 @@ function resolve(root: unknown, segments: string[]): unknown {
   return target;
 }
 
-describe("operation coverage", () => {
-  it("maps every spec operationId to a typed method", async () => {
+function shape(request: Request): string {
+  return `${request.method} ${new URL(request.url).pathname}`;
+}
+
+function client(handler: (request: Request) => Response) {
+  const recorder = recordingFetch(handler);
+  const si = new Slashinfra({
+    apiKey: "si_key_test.secret",
+    project: "staging",
+    baseUrl: "https://api.test",
+    fetch: recorder.fetch,
+  });
+  return { si, requests: recorder.requests };
+}
+
+it("runs the coverage scenarios", async () => {
+  await step("maps every spec operationId to a typed method", async () => {
     const recorder = recordingFetch(() => json({}));
     const si = new Slashinfra({
       apiKey: "si_key_test.secret",
@@ -161,25 +97,7 @@ describe("operation coverage", () => {
       expect(typeof resolve(roots[root], segments), operationId).toBe("function");
     }
   });
-});
-
-function shape(request: Request): string {
-  return `${request.method} ${new URL(request.url).pathname}`;
-}
-
-function client(handler: (request: Request) => Response) {
-  const recorder = recordingFetch(handler);
-  const si = new Slashinfra({
-    apiKey: "si_key_test.secret",
-    project: "staging",
-    baseUrl: "https://api.test",
-    fetch: recorder.fetch,
-  });
-  return { si, requests: recorder.requests };
-}
-
-describe("connections, sessions, audit, toolsets and keys", () => {
-  it("calls each new client operation", async () => {
+  await step("calls each new client operation", async () => {
     const { si, requests } = client((request) => {
       const path = new URL(request.url).pathname;
       if (request.method === "DELETE") {
@@ -239,8 +157,7 @@ describe("connections, sessions, audit, toolsets and keys", () => {
     expect(audit.searchParams.get("limit")).toBe("2");
     expect(audit.searchParams.get("action")).toBe("svm.create");
   });
-
-  it("calls access rules and secret presets", async () => {
+  await step("calls access rules and secret presets", async () => {
     const { si, requests } = client((request) => {
       const path = new URL(request.url).pathname;
       if (path === "/secret-injection-presets") {
@@ -266,10 +183,7 @@ describe("connections, sessions, audit, toolsets and keys", () => {
       rules: [{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }],
     });
   });
-});
-
-describe("self messages", () => {
-  it("lists, gets, acks, downloads and replies", async () => {
+  await step("lists, gets, acks, downloads and replies", async () => {
     const { si, requests } = client((request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith("/attachments/0")) {
@@ -317,10 +231,7 @@ describe("self messages", () => {
     expect(list.searchParams.get("limit")).toBe("5");
     expect(await requests[5]?.json()).toEqual({ text: "on it" });
   });
-});
-
-describe("vm messages", () => {
-  it("lists, gets, acks, downloads and replies for a ref", async () => {
+  await step("lists, gets, acks, downloads and replies for a ref", async () => {
     const { si, requests } = client((request) => {
       const path = new URL(request.url).pathname;
       if (path === "/svms/web") {
@@ -374,10 +285,7 @@ describe("vm messages", () => {
     expect(list.searchParams.get("limit")).toBe("5");
     expect(await requests[5]?.json()).toEqual({ text: "on it" });
   });
-});
-
-describe("SVM handle resources", () => {
-  it("calls schedules, inbox, messages, sleep and port rotation", async () => {
+  await step("calls schedules, inbox, messages, sleep and port rotation", async () => {
     const { vm, requests } = await createVm((request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith("/schedules") && request.method === "GET") {
@@ -490,4 +398,4 @@ describe("SVM handle resources", () => {
     });
     expect(await requests[15]?.json()).toEqual({ mode: "timer", after_s: 1800 });
   });
-});
+}, 60_000);

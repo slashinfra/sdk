@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { NotFoundError, SlashinfraError } from "../src/index.js";
-import { createVm, sse } from "./helpers.js";
+import { createVm, sse, step } from "./helpers.js";
 
 const EVENTS = [
   { type: "status", state: "working" },
@@ -59,82 +59,86 @@ function followBody(args: string[]): Response {
   return sse([...LINES.slice(from).map(stdout), exit()]);
 }
 
-describe("agents", () => {
-  it("starts a run, learns its session, splits a line across chunks and resumes the dropped run stream with follow", async () => {
-    let runName = "";
-    const { vm, requests } = await createVm((request) => {
-      const args = argsOf(request);
-      if (args[0] === "run") {
-        runName = nameOfRun(request);
-        const line = LINES[0] ?? "";
-        return sse([stdout(line.slice(0, 9)), stdout(line.slice(9)), exit()]);
-      }
-      if (args[0] === "sessions") {
-        return execText(JSON.stringify([sessionRow(runName)]));
-      }
-      if (args[0] === "follow") {
-        return followBody(args);
-      }
-      return execText("");
-    });
+it("runs the agents scenarios", async () => {
+  await step(
+    "starts a run, learns its session, splits a line across chunks and resumes the dropped run stream with follow",
+    async () => {
+      let runName = "";
+      const { vm, requests } = await createVm((request) => {
+        const args = argsOf(request);
+        if (args[0] === "run") {
+          runName = nameOfRun(request);
+          const line = LINES[0] ?? "";
+          return sse([stdout(line.slice(0, 9)), stdout(line.slice(9)), exit()]);
+        }
+        if (args[0] === "sessions") {
+          return execText(JSON.stringify([sessionRow(runName)]));
+        }
+        if (args[0] === "follow") {
+          return followBody(args);
+        }
+        return execText("");
+      });
 
-    const run = await vm.agents.run({ agent: "claude", prompt: "Say hi" });
-    expect(run.name).toMatch(/^agent-[a-z0-9]{4}$/u);
-    expect(run.session).toBe("s-1");
+      const run = await vm.agents.run({ agent: "claude", prompt: "Say hi" });
+      expect(run.name).toMatch(/^agent-[a-z0-9]{4}$/u);
+      expect(run.session).toBe("s-1");
 
-    const received = [];
-    for await (const event of run.events()) {
-      received.push(event);
-    }
-    expect(received).toEqual([
-      { type: "status", state: "working" },
-      { type: "text", text: "Hi" },
-      { type: "tool", name: "Write", input: { file_path: "/home/user/a.txt", content: "hi" } },
-      { type: "status", state: "done" },
-      { type: "done", session: "s-1", exitCode: 0 },
-    ]);
-    expect(await run.wait()).toEqual({ exitCode: 0, session: "s-1" });
-
-    expect(requests.map(programOf)).toEqual([
-      "/usr/local/bin/agent",
-      "/usr/local/bin/agent",
-      "/usr/local/bin/agent",
-    ]);
-    expect(requests.map(argsOf)).toEqual([
-      ["run", "--agent", "claude", "--name", run.name, "--json", "--", "Say hi"],
-      ["sessions", "--json"],
-      ["follow", run.name, "--from", "1", "--json"],
-    ]);
-  });
-
-  it("resumes a body that ended without an exit event from the last complete line", async () => {
-    let runName = "";
-    const { vm, requests } = await createVm((request) => {
-      const args = argsOf(request);
-      if (args[0] === "run") {
-        runName = nameOfRun(request);
-        return sse([stdout(LINES[0] ?? "")]);
+      const received = [];
+      for await (const event of run.events()) {
+        received.push(event);
       }
-      if (args[0] === "sessions") {
-        return execText(JSON.stringify([sessionRow(runName)]));
-      }
-      if (args[0] === "follow") {
-        return followBody(args);
-      }
-      return execText("");
-    });
+      expect(received).toEqual([
+        { type: "status", state: "working" },
+        { type: "text", text: "Hi" },
+        { type: "tool", name: "Write", input: { file_path: "/home/user/a.txt", content: "hi" } },
+        { type: "status", state: "done" },
+        { type: "done", session: "s-1", exitCode: 0 },
+      ]);
+      expect(await run.wait()).toEqual({ exitCode: 0, session: "s-1" });
 
-    const run = await vm.agents.run({ agent: "claude", prompt: "Say hi" });
-    const received = [];
-    for await (const event of run.events()) {
-      received.push(event);
-    }
-    expect(received).toHaveLength(5);
-    expect(received.at(-1)).toEqual({ type: "done", session: "s-1", exitCode: 0 });
-    expect(requests.map(argsOf).at(-1)).toEqual(["follow", run.name, "--from", "1", "--json"]);
-  });
+      expect(requests.map(programOf)).toEqual([
+        "/usr/local/bin/agent",
+        "/usr/local/bin/agent",
+        "/usr/local/bin/agent",
+      ]);
+      expect(requests.map(argsOf)).toEqual([
+        ["run", "--agent", "claude", "--name", run.name, "--json", "--", "Say hi"],
+        ["sessions", "--json"],
+        ["follow", run.name, "--from", "1", "--json"],
+      ]);
+    },
+  );
+  await step(
+    "resumes a body that ended without an exit event from the last complete line",
+    async () => {
+      let runName = "";
+      const { vm, requests } = await createVm((request) => {
+        const args = argsOf(request);
+        if (args[0] === "run") {
+          runName = nameOfRun(request);
+          return sse([stdout(LINES[0] ?? "")]);
+        }
+        if (args[0] === "sessions") {
+          return execText(JSON.stringify([sessionRow(runName)]));
+        }
+        if (args[0] === "follow") {
+          return followBody(args);
+        }
+        return execText("");
+      });
 
-  it("send resumes a session and returns the run of its terminal", async () => {
+      const run = await vm.agents.run({ agent: "claude", prompt: "Say hi" });
+      const received = [];
+      for await (const event of run.events()) {
+        received.push(event);
+      }
+      expect(received).toHaveLength(5);
+      expect(received.at(-1)).toEqual({ type: "done", session: "s-1", exitCode: 0 });
+      expect(requests.map(argsOf).at(-1)).toEqual(["follow", run.name, "--from", "1", "--json"]);
+    },
+  );
+  await step("send resumes a session and returns the run of its terminal", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "send") {
@@ -164,8 +168,7 @@ describe("agents", () => {
       ["follow", "agent-known", "--from", "2", "--json"],
     ]);
   });
-
-  it("passes cwd and a resumed session and does not look the session up", async () => {
+  await step("passes cwd and a resumed session and does not look the session up", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "run") {
@@ -203,8 +206,7 @@ describe("agents", () => {
       ],
     ]);
   });
-
-  it("interrupts the run and lists the sessions", async () => {
+  await step("interrupts the run and lists the sessions", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "sessions") {
@@ -248,8 +250,7 @@ describe("agents", () => {
       ["interrupt", run.name],
     ]);
   });
-
-  it("raises not_found when the agent program has no run or session", async () => {
+  await step("raises not_found when the agent program has no run or session", async () => {
     const { vm } = await createVm(() =>
       sse([`event: stderr\ndata: ${JSON.stringify("no agent run agent-x\n")}\n\n`, exit(3)]),
     );
@@ -278,8 +279,7 @@ describe("agents", () => {
     expect(sendError).toBeInstanceOf(NotFoundError);
     expect(sendError).toMatchObject({ summary: "no agent session s-9" });
   });
-
-  it("rejects an answer that is not the contract", async () => {
+  await step("rejects an answer that is not the contract", async () => {
     const { vm } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "sessions") {
@@ -304,8 +304,7 @@ describe("agents", () => {
     }
     expect(sessionsError).toMatchObject({ status: 0, code: "invalid_response" });
   });
-
-  it("fails when send finds no run for the session", async () => {
+  await step("fails when send finds no run for the session", async () => {
     const { vm } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "send") {
@@ -330,8 +329,7 @@ describe("agents", () => {
       summary: "The agent session s-9 has no run.",
     });
   });
-
-  it("fails the run when the caller aborts while it waits for the session", async () => {
+  await step("fails the run when the caller aborts while it waits for the session", async () => {
     const controller = new AbortController();
     const { vm } = await createVm((request) => {
       const args = argsOf(request);
@@ -354,8 +352,7 @@ describe("agents", () => {
     expect(caught).toBeInstanceOf(SlashinfraError);
     expect(caught).toMatchObject({ status: 0, code: "aborted" });
   });
-
-  it("rejects sessions that are not JSON or not a list", async () => {
+  await step("rejects sessions that are not JSON or not a list", async () => {
     const broken = await createVm(() => execText("not json"));
     let caught: unknown;
     try {
@@ -384,8 +381,7 @@ describe("agents", () => {
       summary: "agent sessions returned an invalid list.",
     });
   });
-
-  it("fails the run with the agent's exit code and stderr", async () => {
+  await step("fails the run with the agent's exit code and stderr", async () => {
     const { vm } = await createVm(() =>
       sse([
         stdout(LINES[0] ?? ""),
@@ -411,4 +407,4 @@ describe("agents", () => {
       summary: "the model refused",
     });
   });
-});
+}, 60_000);

@@ -1,4 +1,5 @@
 import { NotFoundError, SlashinfraError } from "../errors.js";
+import { JOB_LOG_DIR, PROGRAM_PATHS } from "../generated/guest.js";
 import type { Query, SvmClient } from "../transport.js";
 import type {
   JobInfo,
@@ -146,7 +147,7 @@ export class Jobs {
       init.body = body;
       init.headers = { "Content-Type": "text/plain; charset=utf-8" };
     }
-    return this.#client.send(this.#client.url("/usr/bin/job", query), init, {
+    return this.#client.send(this.#client.url(PROGRAM_PATHS.job, query), init, {
       retry: false,
       signal,
     });
@@ -190,7 +191,7 @@ export class Job {
       const step =
         remaining === undefined ? 25 : Math.max(1, Math.min(30, Math.ceil(remaining / 1000)));
       const response = await this.#client.send(
-        this.#client.url("/usr/bin/job", { arg: ["wait", String(this.id)], timeout: step }),
+        this.#client.url(PROGRAM_PATHS.job, { arg: ["wait", String(this.id)], timeout: step }),
         { method: "POST" },
         { retry: false, signal: options?.signal },
       );
@@ -220,7 +221,7 @@ export class Job {
    */
   async logs(options?: { signal?: AbortSignal }): Promise<string> {
     const response = await this.#client.send(
-      this.#client.url(`/var/log/jobs/${this.id}.log`),
+      this.#client.url(`${JOB_LOG_DIR}/${this.id}.log`),
       { method: "GET" },
       { retry: true, signal: options?.signal },
     );
@@ -235,7 +236,7 @@ export class Job {
    */
   async kill(options?: { signal?: AbortSignal }): Promise<void> {
     const response = await this.#client.send(
-      this.#client.url("/usr/bin/job", { arg: ["kill", String(this.id)] }),
+      this.#client.url(PROGRAM_PATHS.job, { arg: ["kill", String(this.id)] }),
       { method: "POST" },
       { retry: false, signal: options?.signal },
     );

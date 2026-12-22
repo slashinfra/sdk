@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { NotFoundError } from "../src/index.js";
-import { text } from "./helpers.js";
+import { text, step } from "./helpers.js";
 import { createVm } from "./helpers.js";
 
 const HEADER = "JOB\tSTATE\tCODE\tPID\tCPU_S\tMEM_MIB\tSTARTED\tCOMMAND\n";
 
-describe("jobs", () => {
-  it("starts a job with a quiet start and returns its number", async () => {
+it("runs the jobs scenarios", async () => {
+  await step("starts a job with a quiet start and returns its number", async () => {
     const { vm, requests } = await createVm(() => text("7\n"));
 
     const job = await vm.jobs.start("echo hi", { key: "build" });
@@ -18,8 +18,7 @@ describe("jobs", () => {
     expect(url.searchParams.getAll("arg")).toEqual(["-q", "--key", "build"]);
     expect(await requests[0]?.text()).toBe("echo hi");
   });
-
-  it("starts a job from an argv list without a script body", async () => {
+  await step("starts a job from an argv list without a script body", async () => {
     const { vm, requests } = await createVm(() => text("8\n"));
 
     const job = await vm.jobs.start(["npm", "run", "build"], { key: "build" });
@@ -30,15 +29,13 @@ describe("jobs", () => {
     expect(url.searchParams.getAll("arg")).toEqual(["-q", "--key", "build", "npm", "run", "build"]);
     expect(await requests[0]?.text()).toBe("");
   });
-
-  it("rejects an empty argv before a request", async () => {
+  await step("rejects an empty argv before a request", async () => {
     const { vm, requests } = await createVm(() => text("8\n"));
 
     await expect(vm.jobs.start([])).rejects.toBeInstanceOf(RangeError);
     expect(requests).toHaveLength(0);
   });
-
-  it("lists jobs from the tab-separated answer", async () => {
+  await step("lists jobs from the tab-separated answer", async () => {
     const { vm, requests } = await createVm(() =>
       text(
         HEADER +
@@ -73,8 +70,7 @@ describe("jobs", () => {
     ]);
     expect(new URL(requests[0]?.url ?? "").searchParams.getAll("arg")).toEqual(["ls"]);
   });
-
-  it("gets one job and parses its wait, logs and kill", async () => {
+  await step("gets one job and parses its wait, logs and kill", async () => {
     const replies = [
       text(HEADER + "7\texited\t0\t-\t1\t2\t2026-12-10T10:00:00Z\tmake\n"),
       text("job 7 exited: code 0, 1.2s\n"),
@@ -96,8 +92,7 @@ describe("jobs", () => {
     expect(requests[2]?.url).toBe("https://6f1c0f0e8a.slashinfra.dev/var/log/jobs/7.log");
     expect(requests[3]?.url).toContain("/usr/bin/job?arg=kill&arg=7");
   });
-
-  it("repeats a bounded wait while the server answers X-Timeout", async () => {
+  await step("repeats a bounded wait while the server answers X-Timeout", async () => {
     const { vm, requests } = await createVm((_request, index) => {
       if (index === 0) {
         return text("7\n");
@@ -114,8 +109,7 @@ describe("jobs", () => {
     expect(result).toEqual({ exitCode: 137, state: "oom" });
     expect(requests).toHaveLength(3);
   });
-
-  it("raises NotFoundError when a job is missing", async () => {
+  await step("raises NotFoundError when a job is missing", async () => {
     const missing = await createVm(() => text("job: no job 7\n", 200, { "x-exit-code": "127" }));
     await expect(missing.vm.jobs.get(7)).rejects.toBeInstanceOf(NotFoundError);
 
@@ -125,8 +119,7 @@ describe("jobs", () => {
     const job = await killed.vm.jobs.start("true");
     await expect(job.kill()).rejects.toBeInstanceOf(NotFoundError);
   });
-
-  it("returns the running state when the wait's own deadline passes", async () => {
+  await step("returns the running state when the wait's own deadline passes", async () => {
     const { vm } = await createVm((_request, index) =>
       index === 0 ? text("7\n") : text("", 200, { "x-timeout": "1", "x-exit-code": "124" }),
     );
@@ -134,8 +127,7 @@ describe("jobs", () => {
     const result = await job.wait({ timeout: 0.001 });
     expect(result).toEqual({ exitCode: null, state: "running" });
   });
-
-  it("runs a job to completion and returns its exit code and logs", async () => {
+  await step("runs a job to completion and returns its exit code and logs", async () => {
     const { vm, requests } = await createVm((_request, index) => {
       if (index === 0) {
         return text("7\n");
@@ -155,32 +147,36 @@ describe("jobs", () => {
     expect(requests[1]?.url).toContain("/usr/bin/job?arg=wait&arg=7&timeout=30");
     expect(requests[2]?.url).toBe("https://6f1c0f0e8a.slashinfra.dev/var/log/jobs/7.log");
   });
+  await step(
+    "returns a null exit code and the logs so far when the timeout ends the wait",
+    async () => {
+      const { vm } = await createVm((request) => {
+        if (request.url.includes("/var/log/jobs/")) {
+          return text("partial\n");
+        }
+        if (request.url.includes("arg=wait")) {
+          return text("", 200, { "x-timeout": "1", "x-exit-code": "124" });
+        }
+        return text("7\n");
+      });
 
-  it("returns a null exit code and the logs so far when the timeout ends the wait", async () => {
-    const { vm } = await createVm((request) => {
-      if (request.url.includes("/var/log/jobs/")) {
-        return text("partial\n");
-      }
-      if (request.url.includes("arg=wait")) {
-        return text("", 200, { "x-timeout": "1", "x-exit-code": "124" });
-      }
-      return text("7\n");
-    });
+      const result = await vm.jobs.run("sleep 60", { timeout: 0.05 });
 
-    const result = await vm.jobs.run("sleep 60", { timeout: 0.05 });
+      expect(result).toEqual({ exitCode: null, logs: "partial\n" });
+    },
+  );
+  await step(
+    "returns the running state before a wait request once the deadline has passed",
+    async () => {
+      const { vm, requests } = await createVm((_request, index) =>
+        index === 0 ? text("7\n") : text("job 7 exited: code 0, 1.2s\n"),
+      );
 
-    expect(result).toEqual({ exitCode: null, logs: "partial\n" });
-  });
+      const job = await vm.jobs.start("true");
+      const result = await job.wait({ timeout: 0 });
 
-  it("returns the running state before a wait request once the deadline has passed", async () => {
-    const { vm, requests } = await createVm((_request, index) =>
-      index === 0 ? text("7\n") : text("job 7 exited: code 0, 1.2s\n"),
-    );
-
-    const job = await vm.jobs.start("true");
-    const result = await job.wait({ timeout: 0 });
-
-    expect(result).toEqual({ exitCode: null, state: "running" });
-    expect(requests).toHaveLength(1);
-  });
-});
+      expect(result).toEqual({ exitCode: null, state: "running" });
+      expect(requests).toHaveLength(1);
+    },
+  );
+}, 60_000);

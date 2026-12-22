@@ -1,6 +1,7 @@
-import { NotFoundError, SlashinfraError } from "../errors.js";
-import { isRecord, serviceCommand } from "./shared.js";
-import type { Exec, ExecResult } from "./types.js";
+import { PROGRAM_PATHS } from "../generated/guest.js";
+import { serviceCommand } from "./shared.js";
+import { field, parseRecord, parseRecords, runProgram } from "./program.js";
+import type { Exec } from "./types.js";
 
 /**
  * One persistent terminal of an SVM, kept running by the guest `terminal` program.
@@ -44,11 +45,11 @@ export class Terminal {
    * console.log(await terminal.read({ lines: 50 }));
    */
   async read(options?: { lines?: number; signal?: AbortSignal }): Promise<string> {
-    const argv = ["/usr/local/bin/terminal", "read", this.name];
+    const argv = [PROGRAM_PATHS.terminal, "read", this.name];
     if (options?.lines !== undefined) {
       argv.push("--lines", String(options.lines));
     }
-    const result = await runTerminal(this.#exec, argv, options?.signal);
+    const result = await runProgram(this.#exec, "terminal", argv, options?.signal);
     return result.stdout;
   }
 
@@ -59,9 +60,10 @@ export class Terminal {
    * await terminal.send("npm test");
    */
   async send(text: string, options?: { signal?: AbortSignal }): Promise<void> {
-    await runTerminal(
+    await runProgram(
       this.#exec,
-      ["/usr/local/bin/terminal", "send", this.name, text],
+      "terminal",
+      [PROGRAM_PATHS.terminal, "send", this.name, text],
       options?.signal,
     );
   }
@@ -76,9 +78,10 @@ export class Terminal {
     if (keys.length === 0) {
       throw new RangeError("terminals.keys needs at least one key.");
     }
-    await runTerminal(
+    await runProgram(
       this.#exec,
-      ["/usr/local/bin/terminal", "keys", this.name, ...keys],
+      "terminal",
+      [PROGRAM_PATHS.terminal, "keys", this.name, ...keys],
       options?.signal,
     );
   }
@@ -90,7 +93,7 @@ export class Terminal {
    * await terminal.wait({ output: "ready", timeout: 60 });
    */
   async wait(options?: TerminalWaitOptions): Promise<void> {
-    const argv = ["/usr/local/bin/terminal", "wait", this.name];
+    const argv = [PROGRAM_PATHS.terminal, "wait", this.name];
     if (options?.output !== undefined) {
       argv.push("--output", options.output);
     }
@@ -100,7 +103,7 @@ export class Terminal {
       }
       argv.push("--timeout", String(Math.ceil(options.timeout)));
     }
-    await runTerminal(this.#exec, argv, options?.signal);
+    await runProgram(this.#exec, "terminal", argv, options?.signal);
   }
 
   /**
@@ -110,7 +113,12 @@ export class Terminal {
    * await terminal.kill();
    */
   async kill(options?: { signal?: AbortSignal }): Promise<void> {
-    await runTerminal(this.#exec, ["/usr/local/bin/terminal", "kill", this.name], options?.signal);
+    await runProgram(
+      this.#exec,
+      "terminal",
+      [PROGRAM_PATHS.terminal, "kill", this.name],
+      options?.signal,
+    );
   }
 
   /**
@@ -120,7 +128,12 @@ export class Terminal {
    * await terminal.remove();
    */
   async remove(options?: { signal?: AbortSignal }): Promise<void> {
-    await runTerminal(this.#exec, ["/usr/local/bin/terminal", "rm", this.name], options?.signal);
+    await runProgram(
+      this.#exec,
+      "terminal",
+      [PROGRAM_PATHS.terminal, "rm", this.name],
+      options?.signal,
+    );
   }
 
   /**
@@ -169,7 +182,7 @@ export class Terminals {
    * console.log(terminal.info.state);
    */
   async create(options: TerminalCreateOptions = {}): Promise<Terminal> {
-    const argv = ["/usr/local/bin/terminal", "new"];
+    const argv = [PROGRAM_PATHS.terminal, "new"];
     if (options.name !== undefined) {
       argv.push("--name", options.name);
     }
@@ -184,7 +197,7 @@ export class Terminals {
     if (options.command !== undefined) {
       argv.push("--", ...serviceCommand(options.command, "terminals.create"));
     }
-    const result = await runTerminal(this.#exec, argv, options.signal);
+    const result = await runProgram(this.#exec, "terminal", argv, options.signal);
     const name = parseCreatedName(result.stdout);
     return this.get(name, options.signal === undefined ? {} : { signal: options.signal });
   }
@@ -201,14 +214,14 @@ export class Terminals {
     label?: Record<string, string>;
     signal?: AbortSignal;
   }): Promise<TerminalInfo[]> {
-    const argv = ["/usr/local/bin/terminal", "ls"];
+    const argv = [PROGRAM_PATHS.terminal, "ls"];
     if (options?.label !== undefined) {
       for (const [key, value] of Object.entries(options.label)) {
         argv.push("--label", `${key}=${value}`);
       }
     }
     argv.push("--json");
-    const result = await runTerminal(this.#exec, argv, options?.signal);
+    const result = await runProgram(this.#exec, "terminal", argv, options?.signal);
     return parseTerminalList(result.stdout);
   }
 
@@ -220,9 +233,10 @@ export class Terminals {
    * console.log(await terminal.read());
    */
   async get(name: string, options?: { signal?: AbortSignal }): Promise<Terminal> {
-    const result = await runTerminal(
+    const result = await runProgram(
       this.#exec,
-      ["/usr/local/bin/terminal", "get", name, "--json"],
+      "terminal",
+      [PROGRAM_PATHS.terminal, "get", name, "--json"],
       options?.signal,
     );
     return new Terminal(this.#exec, this.#connect, parseTerminalInfoText(result.stdout));
@@ -241,123 +255,45 @@ export class Terminals {
   }
 }
 
-async function runTerminal(
-  exec: Exec,
-  argv: string[],
-  signal: AbortSignal | undefined,
-): Promise<ExecResult> {
-  const result = await exec(argv, signal === undefined ? {} : { signal });
-  if (result.exitCode === 0) {
-    return result;
-  }
-  const message =
-    result.stderr.trim() || result.stdout.trim() || `terminal exited with ${result.exitCode}.`;
-  if (result.exitCode === 3) {
-    throw new NotFoundError({ status: 404, code: "not_found", summary: message });
-  }
-  throw new SlashinfraError({ status: 200, code: "terminal_failed", summary: message });
-}
-
 function parseCreatedName(text: string): string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal new did not return JSON.",
-    });
-  }
-  if (!isRecord(parsed) || typeof parsed.name !== "string" || parsed.name.length === 0) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal new returned no name.",
-    });
-  }
-  return parsed.name;
+  const record = parseRecord(
+    text,
+    "TerminalCreated",
+    "terminal new did not return JSON.",
+    "terminal new returned no name.",
+  );
+  return field<string>(record, "name");
 }
 
 function parseTerminalInfoText(text: string): TerminalInfo {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal get did not return JSON.",
-    });
-  }
-  return toTerminalInfo(parsed);
+  const record = parseRecord(
+    text,
+    "Terminal",
+    "terminal get did not return JSON.",
+    "terminal returned an invalid terminal.",
+  );
+  return toTerminalInfo(record);
 }
 
 function parseTerminalList(text: string): TerminalInfo[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal ls did not return JSON.",
-    });
-  }
-  if (!Array.isArray(parsed)) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal ls returned an invalid list.",
-    });
-  }
-  return parsed.map(toTerminalInfo);
+  return parseRecords(
+    text,
+    "Terminal",
+    "terminal ls did not return JSON.",
+    "terminal ls returned an invalid list.",
+    "terminal returned an invalid terminal.",
+  ).map(toTerminalInfo);
 }
 
-function toTerminalInfo(value: unknown): TerminalInfo {
-  if (!isRecord(value)) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal returned an invalid terminal.",
-    });
-  }
-  const { name, command, state, exit_code, labels, created_ms } = value;
-  if (
-    typeof name !== "string" ||
-    !Array.isArray(command) ||
-    !command.every((item) => typeof item === "string") ||
-    !(state === "running" || state === "exited") ||
-    !(typeof exit_code === "number" || exit_code === null) ||
-    !isRecord(labels) ||
-    typeof created_ms !== "number"
-  ) {
-    throw new SlashinfraError({
-      status: 0,
-      code: "invalid_response",
-      summary: "terminal returned an invalid terminal.",
-    });
-  }
-  const labelMap: Record<string, string> = {};
-  for (const [key, labelValue] of Object.entries(labels)) {
-    if (typeof labelValue !== "string") {
-      throw new SlashinfraError({
-        status: 0,
-        code: "invalid_response",
-        summary: "terminal returned an invalid terminal.",
-      });
-    }
-    labelMap[key] = labelValue;
-  }
-  const info: TerminalInfo = {
-    name,
-    command,
-    state,
-    exitCode: exit_code,
-    labels: labelMap,
-    createdMs: created_ms,
+function toTerminalInfo(record: Record<string, unknown>): TerminalInfo {
+  return {
+    name: field<string>(record, "name"),
+    command: field<string[]>(record, "command"),
+    state: field<TerminalState>(record, "state"),
+    exitCode: field<number | null>(record, "exit_code"),
+    labels: field<Record<string, string>>(record, "labels"),
+    createdMs: field<number>(record, "created_ms"),
   };
-  return info;
 }
 
 /**

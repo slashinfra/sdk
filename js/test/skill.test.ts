@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Slashinfra } from "../src/index.js";
-import { TEST_API_KEY, empty, json, recordingFetch, sse, svmData, text } from "./helpers.js";
+import { TEST_API_KEY, empty, json, recordingFetch, sse, svmData, text, step } from "./helpers.js";
 
 const SKILL = new URL("../../skills/si-sdk/SKILL.md", import.meta.url);
 
@@ -163,16 +163,15 @@ async function execute(block: string): Promise<{ output: string[]; requests: num
   return { output, requests: recorder.requests.length };
 }
 
-describe("si-sdk skill snippets", () => {
-  it("runs the client construction snippet", async () => {
+it("runs the skill scenarios", async () => {
+  await step("runs the client construction snippet", async () => {
     const snippets = blocks();
     expect(snippets).toHaveLength(6);
     const body = (snippets[0] ?? "").replaceAll(/^import .*$/gmu, "").trim();
     expect(body).toContain("new Slashinfra()");
     await runSnippet(body, "Slashinfra", [Slashinfra]);
   });
-
-  it("runs the five task snippets in JavaScript", async () => {
+  await step("runs the five task snippets in JavaScript", async () => {
     const snippets = blocks().slice(1);
     const expected = [
       "Linux web 6.6\n",
@@ -188,4 +187,4 @@ describe("si-sdk skill snippets", () => {
       expect(result.output.join("\n")).toBe(expected[index]);
     }
   });
-});
+}, 60_000);

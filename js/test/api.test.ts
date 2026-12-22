@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { version } from "../package.json";
 import { Slashinfra, SlashinfraError } from "../src/index.js";
 import type { SvmData } from "../src/index.js";
-import { empty, json, recordingFetch, svmData } from "./helpers.js";
+import { empty, json, recordingFetch, svmData, step } from "./helpers.js";
 
 const WHOAMI = {
   org: "org_2fH7kLmN9pQrSt",
@@ -12,27 +12,37 @@ const WHOAMI = {
   role: "owner",
 };
 
-describe("whoami", () => {
-  it("sends the key, API version and user agent to /whoami and parses the answer", async () => {
-    const recorder = recordingFetch(() => json(WHOAMI));
-    const si = new Slashinfra({
-      apiKey: "si_key_test.secret",
-      baseUrl: "https://api.test/",
-      fetch: recorder.fetch,
-    });
+function restore(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+}
 
-    const whoami = await si.whoami();
+it("runs the api scenarios", async () => {
+  await step(
+    "sends the key, API version and user agent to /whoami and parses the answer",
+    async () => {
+      const recorder = recordingFetch(() => json(WHOAMI));
+      const si = new Slashinfra({
+        apiKey: "si_key_test.secret",
+        baseUrl: "https://api.test/",
+        fetch: recorder.fetch,
+      });
 
-    const request = recorder.requests[0];
-    expect(request?.url).toBe("https://api.test/whoami");
-    expect(request?.method).toBe("GET");
-    expect(request?.headers.get("authorization")).toBe("Bearer si_test");
-    expect(request?.headers.get("si-api-version")).toBe("2026-12-10");
-    expect(request?.headers.get("user-agent")).toBe(`slashinfra-js/${version}`);
-    expect(whoami).toMatchObject({ org: "org_2fH7kLmN9pQrSt", org_name: "Acme Inc." });
-  });
+      const whoami = await si.whoami();
 
-  it("reads SI_API_KEY, SI_BASE_URL and SI_PROJECT from the environment", async () => {
+      const request = recorder.requests[0];
+      expect(request?.url).toBe("https://api.test/whoami");
+      expect(request?.method).toBe("GET");
+      expect(request?.headers.get("authorization")).toBe("Bearer si_test");
+      expect(request?.headers.get("si-api-version")).toBe("2026-12-10");
+      expect(request?.headers.get("user-agent")).toBe(`slashinfra-js/${version}`);
+      expect(whoami).toMatchObject({ org: "org_2fH7kLmN9pQrSt", org_name: "Acme Inc." });
+    },
+  );
+  await step("reads SI_API_KEY, SI_BASE_URL and SI_PROJECT from the environment", async () => {
     const previous = {
       key: process.env.SI_API_KEY,
       base: process.env.SI_BASE_URL,
@@ -59,8 +69,7 @@ describe("whoami", () => {
       restore("SI_PROJECT", previous.project);
     }
   });
-
-  it("fails at the first request, not at construction, without a key", async () => {
+  await step("fails at the first request, not at construction, without a key", async () => {
     const previous = process.env.SI_API_KEY;
     delete process.env.SI_API_KEY;
     try {
@@ -85,7 +94,7 @@ describe("whoami", () => {
         status: 0,
         code: "api_key_missing",
         summary: "No API key was found.",
-        fix: "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass apiKey.",
+        fix: "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass the client option.",
         prevent: "Keep the key in a secret store or SI_API_KEY, never in code.",
         docs: "https://slashinfra.com/docs/platform/api-keys",
       });
@@ -94,10 +103,7 @@ describe("whoami", () => {
       restore("SI_API_KEY", previous);
     }
   });
-});
-
-describe("project scoping", () => {
-  it("adds the client project to list queries and create bodies", async () => {
+  await step("adds the client project to list queries and create bodies", async () => {
     const { fetch, requests } = recordingFetch((request) => {
       if (request.method === "POST") {
         return json({ id: "6f1c0f0e8a" }, 201);
@@ -132,8 +138,7 @@ describe("project scoping", () => {
       project: "staging",
     });
   });
-
-  it("leaves org-wide projects alone", async () => {
+  await step("leaves org-wide projects alone", async () => {
     const { fetch, requests } = recordingFetch(() => json([]));
     const si = new Slashinfra({
       apiKey: "si_key_test.secret",
@@ -146,8 +151,7 @@ describe("project scoping", () => {
 
     expect(new URL(requests[0]?.url ?? "").search).toBe("");
   });
-
-  it("reads the new SVM in the project named in the create body", async () => {
+  await step("reads the new SVM in the project named in the create body", async () => {
     const { fetch, requests } = recordingFetch((request) =>
       request.method === "POST" ? json({ id: "6f1c0f0e8a" }, 201) : json(svmData()),
     );
@@ -161,8 +165,7 @@ describe("project scoping", () => {
 
     expect(new URL(requests[1]?.url ?? "").searchParams.get("project")).toBe("staging");
   });
-
-  it("maps the profile shorthand to profile_id", async () => {
+  await step("maps the profile shorthand to profile_id", async () => {
     const { fetch, requests } = recordingFetch((request) =>
       request.method === "POST" ? json({ id: "6f1c0f0e8a" }, 201) : json(svmData()),
     );
@@ -179,31 +182,32 @@ describe("project scoping", () => {
       profile_id: "worker",
     });
   });
+  await step(
+    "converts the fractional-second ttl and reads the full SVM after the create",
+    async () => {
+      const { fetch, requests } = recordingFetch((request) =>
+        request.method === "POST"
+          ? json({ id: "6f1c0f0e8a" }, 201)
+          : json(svmData({ state: "paused" })),
+      );
+      const si = new Slashinfra({
+        apiKey: "si_key_test.secret",
+        baseUrl: "https://api.test",
+        fetch,
+      });
 
-  it("converts the fractional-second ttl and reads the full SVM after the create", async () => {
-    const { fetch, requests } = recordingFetch((request) =>
-      request.method === "POST"
-        ? json({ id: "6f1c0f0e8a" }, 201)
-        : json(svmData({ state: "paused" })),
-    );
-    const si = new Slashinfra({
-      apiKey: "si_key_test.secret",
-      baseUrl: "https://api.test",
-      fetch,
-    });
+      const vm = await si.svms.create({ name: "build-1", ttl: 90.001 });
 
-    const vm = await si.svms.create({ name: "build-1", ttl: 90.001 });
-
-    expect(await requests[0]?.json()).toEqual({
-      name: "build-1",
-      ttl_s: 91,
-    });
-    expect(requests[1]?.method).toBe("GET");
-    expect(new URL(requests[1]?.url ?? "").pathname).toBe("/svms/6f1c0f0e8a");
-    expect(vm.state).toBe("paused");
-  });
-
-  it("sends get_or_create from getOrCreate and retries a 503", async () => {
+      expect(await requests[0]?.json()).toEqual({
+        name: "build-1",
+        ttl_s: 91,
+      });
+      expect(requests[1]?.method).toBe("GET");
+      expect(new URL(requests[1]?.url ?? "").pathname).toBe("/svms/6f1c0f0e8a");
+      expect(vm.state).toBe("paused");
+    },
+  );
+  await step("sends get_or_create from getOrCreate and retries a 503", async () => {
     let posts = 0;
     const { fetch, requests } = recordingFetch((request) => {
       if (request.method === "POST") {
@@ -235,8 +239,7 @@ describe("project scoping", () => {
       get_or_create: true,
     });
   });
-
-  it("never retries a plain create", async () => {
+  await step("never retries a plain create", async () => {
     const { fetch, requests } = recordingFetch(() =>
       json({ error: "busy", code: "unavailable" }, 503),
     );
@@ -251,10 +254,7 @@ describe("project scoping", () => {
     expect(requests).toHaveLength(1);
     expect(await requests[0]?.json()).toEqual({ name: "build-1" });
   });
-});
-
-describe("svms.delete", () => {
-  it("deletes an SVM by its id", async () => {
+  await step("deletes an SVM by its id", async () => {
     const { fetch, requests } = recordingFetch(() => empty(204));
     const si = new Slashinfra({
       apiKey: "si_key_test.secret",
@@ -267,10 +267,7 @@ describe("svms.delete", () => {
     expect(requests[0]?.method).toBe("DELETE");
     expect(new URL(requests[0]?.url ?? "").pathname).toBe("/svms/6f1c0f0e8a");
   });
-});
-
-describe("pagination", () => {
-  it("walks next_cursor across two pages", async () => {
+  await step("walks next_cursor across two pages", async () => {
     const { fetch, requests } = recordingFetch((_request, index) =>
       index === 0
         ? json({
@@ -299,10 +296,7 @@ describe("pagination", () => {
     expect(second.searchParams.get("cursor")).toBe("next-page");
     expect(second.searchParams.get("label.team")).toBe("core");
   });
-});
-
-describe("request escape hatch", () => {
-  it("fills path params, encodes query values and parses the answer", async () => {
+  await step("fills path params, encodes query values and parses the answer", async () => {
     const { fetch, requests } = recordingFetch(() => json(svmData({ name: "build one" })));
     const si = new Slashinfra({
       apiKey: "si_key_test.secret",
@@ -318,8 +312,7 @@ describe("request escape hatch", () => {
     expect(requests[0]?.url).toBe("https://api.test/svms/build%20one?project=team+a");
     expect(vm.name).toBe("build one");
   });
-
-  it("sends a JSON body for an operation with one", async () => {
+  await step("sends a JSON body for an operation with one", async () => {
     const { fetch, requests } = recordingFetch(() =>
       json({ id: "proj_6f1c0f0e8a", name: "staging", created_ms: 1 }, 201),
     );
@@ -335,10 +328,7 @@ describe("request escape hatch", () => {
     expect(requests[0]?.headers.get("content-type")).toBe("application/json");
     expect(await requests[0]?.json()).toEqual({ name: "staging" });
   });
-});
-
-describe("client validation", () => {
-  it("refuses a non-positive timeout and an invalid retry count", () => {
+  await step("refuses a non-positive timeout and an invalid retry count", async () => {
     expect(() => new Slashinfra({ apiKey: "si_key_test.secret", timeout: 0 })).toThrow(RangeError);
     expect(() => new Slashinfra({ apiKey: "si_key_test.secret", maxRetries: -1 })).toThrow(
       RangeError,
@@ -347,8 +337,7 @@ describe("client validation", () => {
       RangeError,
     );
   });
-
-  it("refuses a path with an unfilled placeholder", () => {
+  await step("refuses a path with an unfilled placeholder", async () => {
     const si = new Slashinfra({
       apiKey: "si_key_test.secret",
       baseUrl: "https://api.test",
@@ -357,18 +346,7 @@ describe("client validation", () => {
 
     expect(() => si.request("GET", "/svms/{ref}")).toThrow(TypeError);
   });
-});
-
-function restore(name: string, value: string | undefined): void {
-  if (value === undefined) {
-    delete process.env[name];
-  } else {
-    process.env[name] = value;
-  }
-}
-
-describe("whoami of a key", () => {
-  it("parses permissions", async () => {
+  await step("parses permissions", async () => {
     const { fetch } = recordingFetch(() =>
       json({
         org: "acme",
@@ -384,4 +362,4 @@ describe("whoami of a key", () => {
     const whoami = await si.keys.whoami();
     expect("permissions" in whoami ? whoami.permissions : []).toEqual(["svms:read", "svms:exec"]);
   });
-});
+}, 60_000);

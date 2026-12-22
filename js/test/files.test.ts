@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { PreconditionFailedError, SlashinfraError } from "../src/index.js";
-import { createVm, empty, json, sse, text } from "./helpers.js";
+import { createVm, empty, json, sse, text, step } from "./helpers.js";
 
-describe("files", () => {
-  it("reads text and bytes from the SVM host", async () => {
+it("runs the files scenarios", async () => {
+  await step("reads text and bytes from the SVM host", async () => {
     const { vm, requests } = await createVm((request) =>
       request.url.includes("bytes")
         ? new Response(new Uint8Array([0, 1, 255]), {
@@ -23,8 +23,7 @@ describe("files", () => {
     expect(requests[0]?.method).toBe("GET");
     expect(requests[1]?.url).toBe("https://6f1c0f0e8a.slashinfra.dev/home/user/bytes.bin");
   });
-
-  it("gets a file with its ETag and content type", async () => {
+  await step("gets a file with its ETag and content type", async () => {
     const { vm } = await createVm(() =>
       text("hello", 200, {
         etag: 'W/"1234-5-1720000000000000000"',
@@ -40,8 +39,7 @@ describe("files", () => {
     expect(file.text()).toBe("hello");
     expect(Array.from(file.bytes())).toEqual(Array.from(new TextEncoder().encode("hello")));
   });
-
-  it("writes files atomically with If-Match and If-None-Match", async () => {
+  await step("writes files atomically with If-Match and If-None-Match", async () => {
     const { vm, requests } = await createVm((_request, index) => empty(index === 0 ? 204 : 201));
 
     await vm.files.write("/home/user/notes.txt", "new", { ifMatch: 'W/"1"' });
@@ -52,8 +50,7 @@ describe("files", () => {
     expect(await requests[0]?.text()).toBe("new");
     expect(requests[1]?.headers.get("if-none-match")).toBe("*");
   });
-
-  it("maps a failed precondition to PreconditionFailedError", async () => {
+  await step("maps a failed precondition to PreconditionFailedError", async () => {
     const { vm } = await createVm(() => empty(412));
 
     let caught: unknown;
@@ -66,8 +63,7 @@ describe("files", () => {
     expect(caught).toBeInstanceOf(PreconditionFailedError);
     expect(caught).toMatchObject({ status: 412, code: "precondition_failed" });
   });
-
-  it("lists a directory as JSON entries", async () => {
+  await step("lists a directory as JSON entries", async () => {
     const entries = [
       { name: "app.py", type: "file", size: 12, mode: 420, mtime: 1767225600 },
       { name: "src", type: "dir", size: 4096, mode: 493, mtime: 1767225601 },
@@ -79,15 +75,13 @@ describe("files", () => {
     expect(listing).toEqual(entries);
     expect(requests[0]?.headers.get("accept")).toBe("application/json");
   });
-
-  it("rejects a relative path before a request", async () => {
+  await step("rejects a relative path before a request", async () => {
     const { vm, requests } = await createVm(() => text("unused"));
 
     await expect(vm.files.read("home/user/notes.txt")).rejects.toBeInstanceOf(RangeError);
     expect(requests).toHaveLength(0);
   });
-
-  it("streams watch events across chunk boundaries", async () => {
+  await step("streams watch events across chunk boundaries", async () => {
     const { vm, requests } = await createVm(() =>
       sse([
         'data: {"path":"/home/user/a.tx',
@@ -108,8 +102,7 @@ describe("files", () => {
     expect(new URL(requests[0]?.url ?? "").searchParams.has("watch")).toBe(true);
     expect(requests[0]?.headers.get("accept")).toBe("text/event-stream");
   });
-
-  it("retries a watch refused with a 429 before it starts, but not a 503", async () => {
+  await step("retries a watch refused with a 429 before it starts, but not a 503", async () => {
     let calls = 0;
     const retried = await createVm(() => {
       calls += 1;
@@ -142,8 +135,7 @@ describe("files", () => {
     expect(caught).toBeInstanceOf(SlashinfraError);
     expect(requests).toHaveLength(1);
   });
-
-  it("refuses two conditions at once and a relative watch path", async () => {
+  await step("refuses two conditions at once and a relative watch path", async () => {
     const { vm } = await createVm(() => empty(204));
 
     await expect(
@@ -151,8 +143,7 @@ describe("files", () => {
     ).rejects.toBeInstanceOf(RangeError);
     expect(() => vm.files.watch("home/user")).toThrow(RangeError);
   });
-
-  it("streams a ReadableStream body and rejects an invalid directory listing", async () => {
+  await step("streams a ReadableStream body and rejects an invalid directory listing", async () => {
     const { vm, requests } = await createVm((request) => {
       if (request.method === "PUT") {
         return empty(204);
@@ -174,4 +165,4 @@ describe("files", () => {
       code: "invalid_response",
     });
   });
-});
+}, 60_000);

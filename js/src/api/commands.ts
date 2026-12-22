@@ -1,6 +1,7 @@
 import type { HttpClient } from "../http.js";
 import type { components } from "../generated/api.js";
 import { withSignal } from "./shared.js";
+import { ceilSeconds } from "../util.js";
 
 type CommandExecSchema = components["schemas"]["CommandExec"];
 type CommandStartJobsSchema = components["schemas"]["CommandStartJobs"];
@@ -162,10 +163,7 @@ function withProject(
 }
 
 function timeoutSeconds(timeout: number): number {
-  if (!Number.isFinite(timeout) || timeout < 0) {
-    throw new RangeError("timeout must be a non-negative number of seconds.");
-  }
-  return Math.ceil(timeout);
+  return ceilSeconds(timeout, "timeout", true);
 }
 
 /**
@@ -175,92 +173,19 @@ function timeoutSeconds(timeout: number): number {
  * const { results } = await acme.commands.exec({ svms: ["build-1"], script: "uname -a" });
  * console.log(results[0]?.stdout);
  */
-export class ProjectCommands {
-  readonly #commands: Commands;
-
-  /**
-   * @internal
-   */
-  constructor(client: HttpClient, project: string) {
-    this.#commands = new Commands(client, project);
-  }
-
-  /**
-   * Run one shell script in 1 to 100 SVMs, each with its own result.
-   *
-   * @example
-   * const { results } = await acme.commands.exec({ svms: ["build-1"], script: "echo hi" });
-   * console.log(results[0]?.exit_code);
-   */
-  exec(options: Omit<CommandExecOptions, "project">): Promise<CommandExecResults> {
-    return this.#commands.exec(options);
-  }
-
-  /**
-   * Start one shell script as a background job in 1 to 100 SVMs.
-   *
-   * @example
-   * const { results } = await acme.commands.startJobs({ svms: ["build-1"], script: "true" });
-   * console.log(results[0]?.job);
-   */
-  startJobs(options: Omit<CommandStartJobsOptions, "project">): Promise<CommandStartJobsResults> {
-    return this.#commands.startJobs(options);
-  }
-
-  /**
-   * Wait for 1 to 100 jobs until every job ended or the timeout passed.
-   *
-   * @example
-   * const { results } = await acme.commands.waitJobs({
-   *   jobs: [{ svm: "build-1", job: 1 }],
-   *   timeout: 0,
-   * });
-   * console.log(results[0]?.state);
-   */
-  waitJobs(options: Omit<CommandWaitJobsOptions, "project">): Promise<CommandWaitJobsResults> {
-    return this.#commands.waitJobs(options);
-  }
-
-  /**
-   * Stop 1 to 100 jobs and every process they started.
-   *
-   * @example
-   * const { results } = await acme.commands.stopJobs({
-   *   jobs: [{ svm: "build-1", job: 1 }],
-   * });
-   * console.log(results[0]?.stopped);
-   */
-  stopJobs(options: Omit<CommandStopJobsOptions, "project">): Promise<CommandStopJobsResults> {
-    return this.#commands.stopJobs(options);
-  }
-
-  /**
-   * Read one file of an SVM from its start, at most 512 KiB.
-   *
-   * @example
-   * const file = await acme.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" });
-   * console.log(file.content);
-   */
-  readFile(options: Omit<CommandReadFileOptions, "project">): Promise<CommandReadFileResult> {
-    return this.#commands.readFile(options);
-  }
-
-  /**
-   * Write one file to 1 to 100 SVMs, replacing an existing file.
-   *
-   * @example
-   * const { results } = await acme.commands.writeFiles({
-   *   svms: ["build-1"],
-   *   path: "/home/user/notes.txt",
-   *   content: "hello",
-   * });
-   * console.log(results[0]?.size);
-   */
-  writeFiles(
-    options: Omit<CommandWriteFilesOptions, "project">,
-  ): Promise<CommandWriteFilesResults> {
-    return this.#commands.writeFiles(options);
-  }
+export interface ProjectCommands {
+  /** Run one shell script in 1 to 100 SVMs, each with its own result. */
+  exec(options: Omit<CommandExecOptions, "project">): Promise<CommandExecResults>;
+  /** Start one shell script as a background job in 1 to 100 SVMs. */
+  startJobs(options: Omit<CommandStartJobsOptions, "project">): Promise<CommandStartJobsResults>;
+  /** Wait for 1 to 100 jobs until every job ended or the timeout passed. */
+  waitJobs(options: Omit<CommandWaitJobsOptions, "project">): Promise<CommandWaitJobsResults>;
+  /** Stop 1 to 100 jobs and every process they started. */
+  stopJobs(options: Omit<CommandStopJobsOptions, "project">): Promise<CommandStopJobsResults>;
+  /** Read one file of an SVM from its start, at most 512 KiB. */
+  readFile(options: Omit<CommandReadFileOptions, "project">): Promise<CommandReadFileResult>;
+  /** Write one file to 1 to 100 SVMs, replacing an existing file. */
+  writeFiles(options: Omit<CommandWriteFilesOptions, "project">): Promise<CommandWriteFilesResults>;
 }
 
 /**

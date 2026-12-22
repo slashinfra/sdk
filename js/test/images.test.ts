@@ -3,10 +3,10 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Slashinfra, SnapshotFailedError, TimeoutError } from "../src/index.js";
-import { empty, json, recordingFetch, sse } from "./helpers.js";
+import { empty, json, recordingFetch, sse, step } from "./helpers.js";
 
 function snapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -48,8 +48,8 @@ function client(handler: (request: Request) => Response | Promise<Response>) {
   return { si, requests: recorder.requests };
 }
 
-describe("snapshots.create and svms.create", () => {
-  it("creates a registry snapshot, polls progress and creates an SVM from it", async () => {
+it("runs the images scenarios", async () => {
+  await step("creates a registry snapshot, polls progress and creates an SVM from it", async () => {
     const polls: string[] = [];
     const { si, requests } = client((request) => {
       const url = new URL(request.url);
@@ -129,8 +129,7 @@ describe("snapshots.create and svms.create", () => {
       snapshot: "postgres-17-a1b2",
     });
   });
-
-  it("returns a reused ready snapshot without polling", async () => {
+  await step("returns a reused ready snapshot without polling", async () => {
     const { si, requests } = client((request) => {
       if (new URL(request.url).pathname === "/snapshots") {
         return json({ ...snapshot(), reused: true }, 200);
@@ -141,8 +140,7 @@ describe("snapshots.create and svms.create", () => {
     expect(created.reused).toBe(true);
     expect(requests).toHaveLength(1);
   });
-
-  it("raises SnapshotFailedError with the snapshot code and detail", async () => {
+  await step("raises SnapshotFailedError with the snapshot code and detail", async () => {
     const { si } = client((request) => {
       const path = new URL(request.url).pathname;
       if (path === "/snapshots") {
@@ -165,8 +163,7 @@ describe("snapshots.create and svms.create", () => {
       snapshot: { state: "failed" },
     });
   });
-
-  it("raises TimeoutError and validates the source", async () => {
+  await step("raises TimeoutError and validates the source", async () => {
     const { si, requests } = client((request) => {
       if (new URL(request.url).pathname === "/snapshots") {
         return json({ ...snapshot({ state: "creating" }), reused: false }, 202);
@@ -185,54 +182,53 @@ describe("snapshots.create and svms.create", () => {
     ).rejects.toBeInstanceOf(TypeError);
     expect(requests.some((request) => request.method === "DELETE")).toBe(false);
   });
-
-  it("spools an archive, uploads it to the presigned URL and creates an archive snapshot", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "slashinfra-archive-"));
-    const file = join(directory, "image.tar");
-    const content = new Uint8Array([1, 2, 3, 4]);
-    writeFileSync(file, content);
-    const sha256 = createHash("sha256").update(content).digest("hex");
-    const { si, requests } = client((request) => {
-      const url = new URL(request.url);
-      if (url.pathname === "/uploads") {
-        return json(
-          {
-            id: "upl_4k2m9x0zq",
-            url: "https://s3.test/upload",
-            method: "PUT",
-            headers: { "content-length": String(content.byteLength) },
-            region: "eu",
-            expires_ms: 1,
-          },
-          201,
-        );
-      }
-      if (url.host === "s3.test") {
-        return empty(200);
-      }
-      return json({ ...snapshot({ state: "creating" }), reused: false }, 202);
-    });
-    const created = await si.snapshots.create({ archive: file, wait: false });
-    expect(created.state).toBe("creating");
-    expect(JSON.parse((await requests[0]?.text()) ?? "null")).toEqual({
-      size_bytes: content.byteLength,
-      sha256,
-    });
-    expect(requests[1]?.method).toBe("PUT");
-    expect(requests[1]?.headers.get("authorization")).toBeNull();
-    expect(new Uint8Array((await requests[1]?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(
-      content,
-    );
-    expect(JSON.parse((await requests[2]?.text()) ?? "null")).toEqual({
-      source: { kind: "archive", upload: "upl_4k2m9x0zq" },
-    });
-    expect(statSync(file).size).toBe(content.byteLength);
-    expect(readFileSync(file)).toEqual(Buffer.from(content));
-  });
-});
-
-describe("exec, jobs and directories", () => {
-  it("sends user on exec and cwd, env and user on jobs", async () => {
+  await step(
+    "spools an archive, uploads it to the presigned URL and creates an archive snapshot",
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), "slashinfra-archive-"));
+      const file = join(directory, "image.tar");
+      const content = new Uint8Array([1, 2, 3, 4]);
+      writeFileSync(file, content);
+      const sha256 = createHash("sha256").update(content).digest("hex");
+      const { si, requests } = client((request) => {
+        const url = new URL(request.url);
+        if (url.pathname === "/uploads") {
+          return json(
+            {
+              id: "upl_4k2m9x0zq",
+              url: "https://s3.test/upload",
+              method: "PUT",
+              headers: { "content-length": String(content.byteLength) },
+              region: "eu",
+              expires_ms: 1,
+            },
+            201,
+          );
+        }
+        if (url.host === "s3.test") {
+          return empty(200);
+        }
+        return json({ ...snapshot({ state: "creating" }), reused: false }, 202);
+      });
+      const created = await si.snapshots.create({ archive: file, wait: false });
+      expect(created.state).toBe("creating");
+      expect(JSON.parse((await requests[0]?.text()) ?? "null")).toEqual({
+        size_bytes: content.byteLength,
+        sha256,
+      });
+      expect(requests[1]?.method).toBe("PUT");
+      expect(requests[1]?.headers.get("authorization")).toBeNull();
+      expect(new Uint8Array((await requests[1]?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(
+        content,
+      );
+      expect(JSON.parse((await requests[2]?.text()) ?? "null")).toEqual({
+        source: { kind: "archive", upload: "upl_4k2m9x0zq" },
+      });
+      expect(statSync(file).size).toBe(content.byteLength);
+      expect(readFileSync(file)).toEqual(Buffer.from(content));
+    },
+  );
+  await step("sends user on exec and cwd, env and user on jobs", async () => {
     const { si, requests } = client((request) => {
       const url = new URL(request.url);
       if (url.host === "api.test") {
@@ -264,8 +260,7 @@ describe("exec, jobs and directories", () => {
     expect(job.searchParams.getAll("env")).toEqual(["A=1"]);
     expect(job.searchParams.get("user")).toBe("postgres");
   });
-
-  it("uploads and downloads a directory tree keeping modes", async () => {
+  await step("uploads and downloads a directory tree keeping modes", async () => {
     const local = mkdtempSync(join(tmpdir(), "slashinfra-dir-"));
     writeFileSync(join(local, "a.txt"), "hello");
     let uploaded: Uint8Array | undefined;
@@ -305,10 +300,7 @@ describe("exec, jobs and directories", () => {
     expect(requests[1]?.headers.get("accept")).toBe("application/x-tar");
     expect(readFileSync(join(extractInto, "a.txt"), "utf8")).toBe("hello");
   });
-});
-
-describe("client config", () => {
-  it("reads SI_CONFIG_DIR and api_url like the CLI", async () => {
+  await step("reads SI_CONFIG_DIR and api_url like the CLI", async () => {
     const directory = mkdtempSync(join(tmpdir(), "slashinfra-config-"));
     writeFileSync(
       join(directory, "config.json"),
@@ -337,4 +329,4 @@ describe("client config", () => {
       }
     }
   });
-});
+}, 60_000);

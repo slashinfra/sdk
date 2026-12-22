@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { Browser } from "../src/svm/desktop.js";
 import type { Exec } from "../src/index.js";
-import { createVm, json, sse } from "./helpers.js";
+import { createVm, json, sse, step } from "./helpers.js";
 
 function execText(text: string, exitCode = 0): Response {
   return sse([
@@ -26,8 +26,8 @@ function programOf(request: Request): string {
   return new URL(request.url).pathname;
 }
 
-describe("desktop", () => {
-  it("starts, stops and links the desktop", async () => {
+it("runs the desktop scenarios", async () => {
+  await step("starts, stops and links the desktop", async () => {
     const { vm, requests } = await createVm((request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith("/ports/6080/url")) {
@@ -58,8 +58,7 @@ describe("desktop", () => {
     );
     expect(await presign?.json()).toEqual({ ttl_s: 3600 });
   });
-
-  it("sends input commands with the exact argv", async () => {
+  await step("sends input commands with the exact argv", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "cursor") {
@@ -100,8 +99,7 @@ describe("desktop", () => {
       ["launch", "--", "/bin/bash", "-c", "xterm -ls"],
     ]);
   });
-
-  it("validates start size, scroll steps and press keys before a request", async () => {
+  await step("validates start size, scroll steps and press keys before a request", async () => {
     const { vm, requests } = await createVm(() => execText(""));
 
     await expect(vm.desktop.start({ width: 1280 })).rejects.toBeInstanceOf(RangeError);
@@ -109,8 +107,7 @@ describe("desktop", () => {
     await expect(vm.desktop.press([])).rejects.toBeInstanceOf(RangeError);
     expect(requests).toHaveLength(0);
   });
-
-  it("surfaces a desktop failure with its message", async () => {
+  await step("surfaces a desktop failure with its message", async () => {
     const { vm } = await createVm(() => execError("desktop: not started; run desktop start\n", 1));
 
     await expect(vm.desktop.click(1, 2)).rejects.toMatchObject({
@@ -118,8 +115,7 @@ describe("desktop", () => {
       summary: "desktop: not started; run desktop start",
     });
   });
-
-  it("screenshots to a file, reads the bytes and removes the file", async () => {
+  await step("screenshots to a file, reads the bytes and removes the file", async () => {
     const png = new Uint8Array([137, 80, 78, 71]);
     const { vm, requests } = await createVm((request) => {
       const path = new URL(request.url).pathname;
@@ -138,10 +134,7 @@ describe("desktop", () => {
     expect(new URL(requests[1]?.url ?? "").pathname).toBe(shot[1]);
     expect(argsOf(requests[2]!)).toEqual(["rm", "-f", shot[1]]);
   });
-});
-
-describe("browser", () => {
-  it("parses the cdp and mcp addresses the guest program prints", async () => {
+  await step("parses the cdp and mcp addresses the guest program prints", async () => {
     const { vm, requests } = await createVm((request) => {
       const args = argsOf(request);
       if (args[0] === "cdp") {
@@ -171,8 +164,7 @@ describe("browser", () => {
       expect(programOf(request)).toBe("/usr/bin/browser");
     }
   });
-
-  it("connects Playwright to the rewritten CDP websocket address", async () => {
+  await step("connects Playwright to the rewritten CDP websocket address", async () => {
     const seen: {
       argv?: string[];
       fetchUrl?: string;
@@ -233,8 +225,7 @@ describe("browser", () => {
       },
     });
   });
-
-  it("names playwright-core when it is not installed", async () => {
+  await step("names playwright-core when it is not installed", async () => {
     const exec: Exec = Object.assign(
       async () => ({
         exitCode: 0,
@@ -262,4 +253,4 @@ describe("browser", () => {
 
     await expect(browser.connect()).rejects.toThrow(/playwright-core/u);
   });
-});
+}, 60_000);

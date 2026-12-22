@@ -1,8 +1,11 @@
 import { SlashinfraError, errorFromResponse } from "../errors.js";
+import { PROGRAM_PATHS } from "../generated/guest.js";
 import type { Browser as PlaywrightBrowser } from "playwright-core";
-import { isRecord, serviceCommand } from "./shared.js";
+import { isRecord } from "../util.js";
+import { field, parseRecord, runProgram } from "./program.js";
+import { serviceCommand } from "./shared.js";
 import type { PortLink, PortPresignOptions, PortShare } from "./ports.js";
-import type { Exec, ExecResult } from "./types.js";
+import type { Exec } from "./types.js";
 
 /**
  * The desktop of one SVM, driven by the guest `desktop` program.
@@ -39,7 +42,7 @@ export class Desktop {
    * await vm.desktop.start({ width: 1280, height: 800 });
    */
   async start(options?: DesktopStartOptions): Promise<void> {
-    const argv = ["/usr/bin/desktop", "start"];
+    const argv = [PROGRAM_PATHS.desktop, "start"];
     if (options?.width !== undefined || options?.height !== undefined) {
       if (
         options?.width === undefined ||
@@ -53,7 +56,7 @@ export class Desktop {
       }
       argv.push(`${options.width}x${options.height}`);
     }
-    await runProgram(this.#exec, argv, options?.signal, "desktop_failed");
+    await runProgram(this.#exec, "desktop", argv, options?.signal);
   }
 
   /**
@@ -63,7 +66,7 @@ export class Desktop {
    * await vm.desktop.stop();
    */
   async stop(options?: { signal?: AbortSignal }): Promise<void> {
-    await runProgram(this.#exec, ["/usr/bin/desktop", "stop"], options?.signal, "desktop_failed");
+    await runProgram(this.#exec, "desktop", [PROGRAM_PATHS.desktop, "stop"], options?.signal);
   }
 
   /**
@@ -100,9 +103,9 @@ export class Desktop {
     try {
       await runProgram(
         this.#exec,
-        ["/usr/bin/desktop", "screenshot", path],
+        "desktop",
+        [PROGRAM_PATHS.desktop, "screenshot", path],
         options?.signal,
-        "desktop_failed",
       );
       return await this.#readBytes(path, options?.signal);
     } finally {
@@ -117,14 +120,14 @@ export class Desktop {
    * await vm.desktop.click(500, 300, { button: "right", double: true });
    */
   async click(x: number, y: number, options?: DesktopClickOptions): Promise<void> {
-    const argv = ["/usr/bin/desktop", "click", String(x), String(y)];
+    const argv = [PROGRAM_PATHS.desktop, "click", String(x), String(y)];
     if (options?.button !== undefined) {
       argv.push("--button", options.button);
     }
     if (options?.double === true) {
       argv.push("--double");
     }
-    await runProgram(this.#exec, argv, options?.signal, "desktop_failed");
+    await runProgram(this.#exec, "desktop", argv, options?.signal);
   }
 
   /**
@@ -136,9 +139,9 @@ export class Desktop {
   async move(x: number, y: number, options?: { signal?: AbortSignal }): Promise<void> {
     await runProgram(
       this.#exec,
-      ["/usr/bin/desktop", "move", String(x), String(y)],
+      "desktop",
+      [PROGRAM_PATHS.desktop, "move", String(x), String(y)],
       options?.signal,
-      "desktop_failed",
     );
   }
 
@@ -155,9 +158,16 @@ export class Desktop {
   ): Promise<void> {
     await runProgram(
       this.#exec,
-      ["/usr/bin/desktop", "drag", String(from[0]), String(from[1]), String(to[0]), String(to[1])],
+      "desktop",
+      [
+        PROGRAM_PATHS.desktop,
+        "drag",
+        String(from[0]),
+        String(from[1]),
+        String(to[0]),
+        String(to[1]),
+      ],
       options?.signal,
-      "desktop_failed",
     );
   }
 
@@ -171,14 +181,14 @@ export class Desktop {
     if (options?.dx === undefined && options?.dy === undefined) {
       throw new RangeError("desktop.scroll needs dx or dy.");
     }
-    const argv = ["/usr/bin/desktop", "scroll"];
+    const argv = [PROGRAM_PATHS.desktop, "scroll"];
     if (options?.dx !== undefined) {
       argv.push("--dx", String(options.dx));
     }
     if (options?.dy !== undefined) {
       argv.push("--dy", String(options.dy));
     }
-    await runProgram(this.#exec, argv, options?.signal, "desktop_failed");
+    await runProgram(this.#exec, "desktop", argv, options?.signal);
   }
 
   /**
@@ -188,12 +198,7 @@ export class Desktop {
    * await vm.desktop.type("Hello");
    */
   async type(text: string, options?: { signal?: AbortSignal }): Promise<void> {
-    await runProgram(
-      this.#exec,
-      ["/usr/bin/desktop", "type", text],
-      options?.signal,
-      "desktop_failed",
-    );
+    await runProgram(this.#exec, "desktop", [PROGRAM_PATHS.desktop, "type", text], options?.signal);
   }
 
   /**
@@ -208,9 +213,9 @@ export class Desktop {
     }
     await runProgram(
       this.#exec,
-      ["/usr/bin/desktop", "key", ...keys],
+      "desktop",
+      [PROGRAM_PATHS.desktop, "key", ...keys],
       options?.signal,
-      "desktop_failed",
     );
   }
 
@@ -224,28 +229,17 @@ export class Desktop {
   async cursor(options?: { signal?: AbortSignal }): Promise<CursorPosition> {
     const result = await runProgram(
       this.#exec,
-      ["/usr/bin/desktop", "cursor"],
+      "desktop",
+      [PROGRAM_PATHS.desktop, "cursor"],
       options?.signal,
-      "desktop_failed",
     );
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(result.stdout);
-    } catch {
-      throw new SlashinfraError({
-        status: 0,
-        code: "invalid_response",
-        summary: "desktop cursor did not return JSON.",
-      });
-    }
-    if (!isRecord(parsed) || typeof parsed.x !== "number" || typeof parsed.y !== "number") {
-      throw new SlashinfraError({
-        status: 0,
-        code: "invalid_response",
-        summary: "desktop cursor returned an invalid position.",
-      });
-    }
-    return { x: parsed.x, y: parsed.y };
+    const record = parseRecord(
+      result.stdout,
+      "Cursor",
+      "desktop cursor did not return JSON.",
+      "desktop cursor returned an invalid position.",
+    );
+    return { x: field<number>(record, "x"), y: field<number>(record, "y") };
   }
 
   /**
@@ -256,8 +250,13 @@ export class Desktop {
    * console.log(pid);
    */
   async launch(command: string | string[], options?: { signal?: AbortSignal }): Promise<number> {
-    const argv = ["/usr/bin/desktop", "launch", "--", ...serviceCommand(command, "desktop.launch")];
-    const result = await runProgram(this.#exec, argv, options?.signal, "desktop_failed");
+    const argv = [
+      PROGRAM_PATHS.desktop,
+      "launch",
+      "--",
+      ...serviceCommand(command, "desktop.launch"),
+    ];
+    const result = await runProgram(this.#exec, "desktop", argv, options?.signal);
     const pid = Number(result.stdout.trim());
     if (!Number.isInteger(pid) || pid <= 0) {
       throw new SlashinfraError({
@@ -320,11 +319,11 @@ export class Browser {
    * console.log(cdp.url);
    */
   async cdp(options?: { headed?: boolean; signal?: AbortSignal }): Promise<{ url: string }> {
-    const argv = ["/usr/bin/browser", "cdp"];
+    const argv = [PROGRAM_PATHS.browser, "cdp"];
     if (options?.headed === true) {
       argv.push("--headed");
     }
-    const result = await runProgram(this.#host.exec, argv, options?.signal, "browser_failed");
+    const result = await runProgram(this.#host.exec, "browser", argv, options?.signal);
     return { url: parsePrintedUrl(result.stdout, "browser cdp") };
   }
 
@@ -338,9 +337,9 @@ export class Browser {
   async mcp(options?: { signal?: AbortSignal }): Promise<{ url: string }> {
     const result = await runProgram(
       this.#host.exec,
-      ["/usr/bin/browser", "mcp"],
+      "browser",
+      [PROGRAM_PATHS.browser, "mcp"],
       options?.signal,
-      "browser_failed",
     );
     return { url: parsePrintedUrl(result.stdout, "browser mcp") };
   }
@@ -352,12 +351,7 @@ export class Browser {
    * await vm.browser.stop();
    */
   async stop(options?: { signal?: AbortSignal }): Promise<void> {
-    await runProgram(
-      this.#host.exec,
-      ["/usr/bin/browser", "stop"],
-      options?.signal,
-      "browser_failed",
-    );
+    await runProgram(this.#host.exec, "browser", [PROGRAM_PATHS.browser, "stop"], options?.signal);
   }
 
   /**
@@ -442,21 +436,6 @@ export class Browser {
     }
     return connected;
   }
-}
-
-async function runProgram(
-  exec: Exec,
-  argv: string[],
-  signal: AbortSignal | undefined,
-  code: string,
-): Promise<ExecResult> {
-  const result = await exec(argv, signal === undefined ? {} : { signal });
-  if (result.exitCode === 0) {
-    return result;
-  }
-  const message =
-    result.stderr.trim() || result.stdout.trim() || `program exited with ${result.exitCode}.`;
-  throw new SlashinfraError({ status: 200, code: code, summary: message });
 }
 
 function parsePrintedUrl(text: string, what: string): string {
