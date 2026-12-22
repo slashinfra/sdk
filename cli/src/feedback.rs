@@ -178,7 +178,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn survey_properties_carry_the_question_and_submission() {
+    fn survey_properties_and_credential_redaction() {
         let properties = survey_properties("si_abcdefgh leaked", "submission-1");
         assert_eq!(
             Value::Object(properties),
@@ -195,5 +195,45 @@ mod tests {
                 "$survey_completed": true,
             })
         );
+        for secret in [
+            "si_abcdefgh",
+            "Bearer abc.def",
+            "eyJhbGciOi.payload.signature",
+            "phc_abc123",
+            "ghp_abcdefghijklmnopqrst",
+            "gho_abcdefghijklmnopqrst",
+            "ghu_abcdefghijklmnopqrst",
+            "ghs_abcdefghijklmnopqrst",
+            "ghr_abcdefghijklmnopqrst",
+            "sk-abcdefghijklmnopqrst",
+            "AKIA1234567890ABCDEF",
+        ] {
+            assert_eq!(
+                redact(&format!("before {secret} after")),
+                "before [redacted] after",
+                "{secret}"
+            );
+        }
+        let begin = "-----BEGIN ";
+        let end = "-----END ";
+        let kind = "RSA PRIVATE KEY-----";
+        let key = format!("{begin}{kind}\nMIIEabc\n{end}{kind}");
+        assert_eq!(redact(&format!("x\n{key}\ny")), "x\n[redacted]\ny");
+        assert_eq!(
+            redact("héllo si_abcdefgh — done"),
+            "héllo [redacted] — done"
+        );
+        for text in [
+            "si svm ls is slow on a large project",
+            "the token starts with si_ but has no body",
+            "sk- is a prefix, not a key",
+            "AKIA is an AWS prefix",
+            "eyJ is only the start of a JWT",
+            "ghp_abc is too short",
+            "phc_",
+            "Bearer",
+        ] {
+            assert_eq!(redact(text), text);
+        }
     }
 }
