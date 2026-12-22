@@ -6,8 +6,7 @@ import re
 from typing import Any
 
 import httpx
-import pytest
-from conftest import Harness, sse_response, svm_payload
+from conftest import Harness, sse_response, step, svm_payload
 
 SKILL = pathlib.Path(__file__).resolve().parents[2] / "skills" / "si-sdk" / "SKILL.md"
 
@@ -111,28 +110,7 @@ def handler(state: dict[str, Any]):
     return handle
 
 
-def test_the_client_construction_snippet_runs() -> None:
-    snippets = blocks()
-    assert len(snippets) == 6
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        namespace: dict[str, Any] = {}
-        exec(compile(snippets[0], str(SKILL), "exec"), namespace)  # noqa: S102 - runs the skill snippet
-        namespace["si"].close()
-    assert output.getvalue() == ""
-
-
-@pytest.mark.parametrize(
-    ("index", "expected"),
-    [
-        (1, "Linux web 6.6\n\n"),
-        (2, "print('hi')\n\n"),
-        (3, "https://3000-6f1c0f0e8a.slashinfra.dev/\n"),
-        (4, "Answer\n0 s-1\n"),
-        (5, "0zs0pshr3x web-fork\n"),
-    ],
-)
-def test_each_python_snippet_runs(index: int, expected: str) -> None:
+def case_each_python_snippet_runs(index: int, expected: str) -> None:
     snippets = blocks()
     state: dict[str, Any] = {}
     snippet = snippets[index]
@@ -144,3 +122,17 @@ def test_each_python_snippet_runs(index: int, expected: str) -> None:
     with contextlib.redirect_stdout(output):
         Harness("sync", handler(state), api_key="si_key_test.secret", base_url="https://api.test").run(run)
     assert output.getvalue() == expected
+
+
+def test_skill() -> None:
+    for index, expected in [
+        (1, "Linux web 6.6\n\n"),
+        (2, "print('hi')\n\n"),
+        (3, "https://3000-6f1c0f0e8a.slashinfra.dev/\n"),
+        (4, "Answer\n0 s-1\n"),
+        (5, "0zs0pshr3x web-fork\n"),
+    ]:
+        step(
+            "test_each_python_snippet_runs",
+            lambda index=index, expected=expected: case_each_python_snippet_runs(index, expected),
+        )

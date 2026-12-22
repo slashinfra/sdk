@@ -2,7 +2,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import ChunkStream, Harness, sse_response, svm_payload, with_svm
+from conftest import ChunkStream, Harness, modes, run_modes, sse_response, svm_payload, with_svm
 
 from slashinfra import ExecExit, ExecOutput, SlashinfraError
 
@@ -17,8 +17,7 @@ def svm_handler(requests: list[httpx.Request], events: list[tuple[str, str]]) ->
     return httpx.MockTransport(handler)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_string_uses_bash_dash_c_and_sse(mode: str) -> None:
+def case_exec_string_uses_bash_dash_c_and_sse(mode: str) -> None:
     requests: list[httpx.Request] = []
     transport = svm_handler(
         requests,
@@ -40,8 +39,7 @@ def test_exec_string_uses_bash_dash_c_and_sse(mode: str) -> None:
     assert requests[0].content == b""
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_relative_argv_uses_env(mode: str) -> None:
+def case_exec_relative_argv_uses_env(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -59,8 +57,7 @@ def test_exec_relative_argv_uses_env(mode: str) -> None:
     assert requests[0].url.params.get_list("arg") == ["python3", "-c", "print(1)"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_absolute_argv_runs_the_program(mode: str) -> None:
+def case_exec_absolute_argv_runs_the_program(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -78,8 +75,7 @@ def test_exec_absolute_argv_runs_the_program(mode: str) -> None:
     assert requests[0].url.params.get_list("arg") == ["hi"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_encodes_cwd_env_stdin_and_timeout(mode: str) -> None:
+def case_exec_encodes_cwd_env_stdin_and_timeout(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -112,9 +108,7 @@ def test_exec_encodes_cwd_env_stdin_and_timeout(mode: str) -> None:
     assert requests[0].content == b"input\n"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-@pytest.mark.parametrize("timeout", [0, 0.5, 30.1, 31])
-def test_exec_rejects_a_timeout_outside_one_to_thirty(mode: str, timeout: float) -> None:
+def case_exec_rejects_a_timeout_outside_one_to_thirty(mode: str, timeout: float) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -127,8 +121,7 @@ def test_exec_rejects_a_timeout_outside_one_to_thirty(mode: str, timeout: float)
         Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_decodes_sse_split_across_chunks_and_base64(mode: str) -> None:
+def case_exec_decodes_sse_split_across_chunks_and_base64(mode: str) -> None:
     chunks = [
         b"event: std",
         b'out\ndata: "hel',
@@ -154,8 +147,7 @@ def test_exec_decodes_sse_split_across_chunks_and_base64(mode: str) -> None:
     assert (result.exit_code, result.stdout, result.stderr, result.timed_out) == (3, "hello", "\ufffd\ufffd", False)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_stream_yields_events_ending_in_exit(mode: str) -> None:
+def case_exec_stream_yields_events_ending_in_exit(mode: str) -> None:
     events = [
         ("stdout", '"out\\n"'),
         ("stderr", '"err\\n"'),
@@ -178,8 +170,7 @@ def test_exec_stream_yields_events_ending_in_exit(mode: str) -> None:
     assert isinstance(streamed[-1], ExecExit)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_timed_out_exit_does_not_raise(mode: str) -> None:
+def case_exec_timed_out_exit_does_not_raise(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -193,8 +184,7 @@ def test_exec_timed_out_exit_does_not_raise(mode: str) -> None:
     assert (result.exit_code, result.timed_out) == (124, True)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_eof_without_exit_is_stream_ended(mode: str) -> None:
+def case_eof_without_exit_is_stream_ended(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -207,3 +197,20 @@ def test_eof_without_exit_is_stream_ended(mode: str) -> None:
         Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
 
     assert (raised.value.status, raised.value.code) == (0, "stream_ended")
+
+
+def test_exec(monkeypatch) -> None:
+    run_modes(monkeypatch, case_exec_string_uses_bash_dash_c_and_sse)
+    run_modes(monkeypatch, case_exec_relative_argv_uses_env)
+    run_modes(monkeypatch, case_exec_absolute_argv_runs_the_program)
+    run_modes(monkeypatch, case_exec_encodes_cwd_env_stdin_and_timeout)
+    for timeout in [0, 0.5, 30.1, 31]:
+        modes(
+            monkeypatch,
+            "test_exec_rejects_a_timeout_outside_one_to_thirty",
+            lambda mode, _, timeout=timeout: case_exec_rejects_a_timeout_outside_one_to_thirty(mode, timeout),
+        )
+    run_modes(monkeypatch, case_exec_decodes_sse_split_across_chunks_and_base64)
+    run_modes(monkeypatch, case_exec_stream_yields_events_ending_in_exit)
+    run_modes(monkeypatch, case_exec_timed_out_exit_does_not_raise)
+    run_modes(monkeypatch, case_eof_without_exit_is_stream_ended)

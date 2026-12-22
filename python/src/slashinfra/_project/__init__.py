@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
-from ._client import AsyncProjectClient, ProjectClient
+from slashinfra._async._project import AsyncProjectClient
+from slashinfra._sync._project import ProjectClient
 
 __all__ = ["AsyncProjectClient", "ProjectClient"]

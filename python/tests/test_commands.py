@@ -2,12 +2,10 @@ import json
 from typing import Any
 
 import httpx
-import pytest
-from conftest import Harness
+from conftest import Harness, run_modes
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_commands_resource(mode: str) -> None:
+def case_commands_resource(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -166,3 +164,7 @@ def test_commands_resource(mode: str) -> None:
         "project": "staging",
         "encoding": "base64",
     }
+
+
+def test_commands(monkeypatch) -> None:
+    run_modes(monkeypatch, case_commands_resource)

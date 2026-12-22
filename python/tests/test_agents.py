@@ -3,7 +3,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Harness, sse_response, svm_payload
+from conftest import Harness, run_modes, sse_response, svm_payload
 
 from slashinfra import (
     AgentDone,
@@ -72,8 +72,7 @@ def _session_row(name: str, **overrides: object) -> dict[str, object]:
     return row
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_run_streams_and_resumes_with_from(mode: str) -> None:
+def case_agents_run_streams_and_resumes_with_from(mode: str) -> None:
     requests: list[httpx.Request] = []
     run_name = ""
 
@@ -131,8 +130,7 @@ def test_agents_run_streams_and_resumes_with_from(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_resume_a_body_that_ended_without_an_exit_event(mode: str) -> None:
+def case_agents_resume_a_body_that_ended_without_an_exit_event(mode: str) -> None:
     requests: list[httpx.Request] = []
     run_name = ""
 
@@ -171,8 +169,7 @@ def test_agents_resume_a_body_that_ended_without_an_exit_event(mode: str) -> Non
     assert _args(requests[-1]) == ["follow", run_name, "--from", "1", "--json"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_send_resumes_the_session_and_returns_its_run(mode: str) -> None:
+def case_agents_send_resumes_the_session_and_returns_its_run(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -216,8 +213,7 @@ def test_agents_send_resumes_the_session_and_returns_its_run(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_pass_cwd_and_a_resumed_session_and_do_not_look_the_session_up(mode: str) -> None:
+def case_agents_pass_cwd_and_a_resumed_session_and_do_not_look_the_session_up(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -270,8 +266,7 @@ def test_agents_pass_cwd_and_a_resumed_session_and_do_not_look_the_session_up(mo
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_interrupt_and_list_sessions(mode: str) -> None:
+def case_agents_interrupt_and_list_sessions(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -312,8 +307,7 @@ def test_agents_interrupt_and_list_sessions(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_raise_not_found_for_a_missing_run_or_session(mode: str) -> None:
+def case_agents_raise_not_found_for_a_missing_run_or_session(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -343,8 +337,7 @@ def test_agents_raise_not_found_for_a_missing_run_or_session(mode: str) -> None:
     )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_agents_reject_an_answer_that_is_not_the_contract(mode: str) -> None:
+def case_agents_reject_an_answer_that_is_not_the_contract(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -378,3 +371,13 @@ def test_agents_reject_an_answer_that_is_not_the_contract(mode: str) -> None:
 
     assert run_error.code == "invalid_response"
     assert sessions_error.code == "invalid_response"
+
+
+def test_agents(monkeypatch) -> None:
+    run_modes(monkeypatch, case_agents_run_streams_and_resumes_with_from)
+    run_modes(monkeypatch, case_agents_resume_a_body_that_ended_without_an_exit_event)
+    run_modes(monkeypatch, case_agents_send_resumes_the_session_and_returns_its_run)
+    run_modes(monkeypatch, case_agents_pass_cwd_and_a_resumed_session_and_do_not_look_the_session_up)
+    run_modes(monkeypatch, case_agents_interrupt_and_list_sessions)
+    run_modes(monkeypatch, case_agents_raise_not_found_for_a_missing_run_or_session)
+    run_modes(monkeypatch, case_agents_reject_an_answer_that_is_not_the_contract)

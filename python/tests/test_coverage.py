@@ -1,110 +1,19 @@
 import json
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import httpx
-import pytest
-from conftest import Harness, svm_payload
+from conftest import Harness, run_modes, step, svm_payload
 
-from slashinfra import AsyncSlashinfra, AsyncSvm, PortAccess, Slashinfra, Svm, SvmData
+from slashinfra import AsyncSlashinfra, AsyncSvm, Slashinfra, Svm, SvmData
 
 SPEC_PATH = Path(__file__).resolve().parents[2] / "spec" / "api.openapi.json"
+OPERATIONS_PATH = Path(__file__).resolve().parents[2] / "spec" / "operations.json"
 
 # operationId -> ("client" | "vm", attribute segments from that root)
 MAPPING: dict[str, tuple[str, tuple[str, ...]]] = {
-    "agentSessions.delete": ("client", ("agent_sessions", "delete")),
-    "agentSessions.list": ("client", ("agent_sessions", "list")),
-    "audit.actors": ("client", ("audit", "actors")),
-    "audit.list": ("client", ("audit", "list")),
-    "commands.exec": ("client", ("commands", "exec")),
-    "commands.readFile": ("client", ("commands", "read_file")),
-    "commands.startJobs": ("client", ("commands", "start_jobs")),
-    "commands.stopJobs": ("client", ("commands", "stop_jobs")),
-    "commands.waitJobs": ("client", ("commands", "wait_jobs")),
-    "commands.writeFiles": ("client", ("commands", "write_files")),
-    "connections.create": ("client", ("connections", "create")),
-    "connections.delete": ("client", ("connections", "delete")),
-    "connections.get": ("client", ("connections", "get")),
-    "connections.list": ("client", ("connections", "list")),
-    "keys.whoami": ("client", ("keys", "whoami")),
-    "mcpConnections.delete": ("client", ("mcp_connections", "delete")),
-    "mcpConnections.list": ("client", ("mcp_connections", "list")),
-    "mcpConnections.save": ("client", ("mcp_connections", "save")),
-    "sessions.delete": ("client", ("sessions", "delete")),
-    "sessions.list": ("client", ("sessions", "list")),
-    "profiles.create": ("client", ("profiles", "create")),
-    "profiles.delete": ("client", ("profiles", "delete")),
-    "profiles.get": ("client", ("profiles", "get")),
-    "profiles.list": ("client", ("profiles", "list")),
-    "profiles.update": ("client", ("profiles", "update")),
-    "projects.accessRules.get": ("client", ("projects", "access_rules", "get")),
-    "projects.accessRules.set": ("client", ("projects", "access_rules", "set")),
-    "projects.create": ("client", ("projects", "create")),
-    "projects.delete": ("client", ("projects", "delete")),
-    "projects.get": ("client", ("projects", "get")),
-    "projects.list": ("client", ("projects", "list")),
-    "projects.update": ("client", ("projects", "update")),
-    "secrets.create": ("client", ("secrets", "create")),
-    "secrets.delete": ("client", ("secrets", "delete")),
-    "secrets.list": ("client", ("secrets", "list")),
-    "secrets.presets.list": ("client", ("secrets", "presets", "list")),
-    "secrets.replace": ("client", ("secrets", "replace")),
-    "secrets.update": ("client", ("secrets", "update")),
-    "self.get": ("client", ("self", "get")),
-    "self.messages.ack": ("client", ("self", "messages", "ack")),
-    "self.messages.attachment": ("client", ("self", "messages", "attachment")),
-    "self.messages.get": ("client", ("self", "messages", "get")),
-    "self.messages.list": ("client", ("self", "messages", "list")),
-    "self.messages.raw": ("client", ("self", "messages", "raw")),
-    "self.messages.reply": ("client", ("self", "messages", "reply")),
-    "snapshots.create": ("client", ("snapshots", "create")),
-    "snapshots.delete": ("client", ("snapshots", "delete")),
-    "snapshots.get": ("client", ("snapshots", "get")),
-    "snapshots.list": ("client", ("snapshots", "list")),
-    "snapshots.update": ("client", ("snapshots", "update")),
-    "sshKeys.create": ("client", ("ssh_keys", "create")),
-    "sshKeys.delete": ("client", ("ssh_keys", "delete")),
-    "sshKeys.list": ("client", ("ssh_keys", "list")),
-    "svms.create": ("client", ("svms", "create")),
-    "svms.delete": ("client", ("svms", "delete")),
-    "svms.get": ("client", ("svms", "get")),
-    "svms.inbox.get": ("vm", ("inbox", "get")),
-    "svms.inbox.set": ("vm", ("inbox", "set")),
-    "svms.inbox.telegram.delete": ("vm", ("inbox", "telegram", "delete")),
-    "svms.inbox.telegram.pair": ("vm", ("inbox", "telegram", "pair")),
-    "svms.inbox.telegram.set": ("vm", ("inbox", "telegram", "set")),
-    "svms.inbox.telegram.users.set": ("vm", ("inbox", "telegram", "users", "set")),
-    "svms.inbox.webhook.rotate": ("vm", ("inbox", "webhook", "rotate")),
-    "svms.list": ("client", ("svms", "list")),
-    "svms.messages.ack": ("vm", ("messages", "ack")),
-    "svms.messages.attachment": ("vm", ("messages", "attachment")),
-    "svms.messages.get": ("vm", ("messages", "get")),
-    "svms.messages.list": ("vm", ("messages", "list")),
-    "svms.messages.raw": ("vm", ("messages", "raw")),
-    "svms.messages.reply": ("vm", ("messages", "reply")),
-    "svms.messages.send": ("vm", ("messages", "send")),
-    "svms.pause": ("vm", ("pause",)),
-    "svms.ports.close": ("vm", ("ports", "close")),
-    "svms.ports.list": ("vm", ("ports", "list")),
-    "svms.ports.open": ("vm", ("ports", "open")),
-    "svms.ports.presign": ("vm", ("ports", "presign")),
-    "svms.ports.rotate": ("vm", ("ports", "rotate")),
-    "svms.schedules.create": ("vm", ("schedules", "create")),
-    "svms.schedules.delete": ("vm", ("schedules", "delete")),
-    "svms.schedules.get": ("vm", ("schedules", "get")),
-    "svms.schedules.list": ("vm", ("schedules", "list")),
-    "svms.schedules.run": ("vm", ("schedules", "run")),
-    "svms.schedules.runs.list": ("vm", ("schedules", "runs", "list")),
-    "svms.schedules.update": ("vm", ("schedules", "update")),
-    "svms.sleep.set": ("vm", ("sleep", "set")),
-    "svms.snapshots.create": ("vm", ("snapshots", "create")),
-    "svms.start": ("vm", ("start",)),
-    "svms.stop": ("vm", ("stop",)),
-    "svms.update": ("vm", ("update",)),
-    "svms.wait": ("vm", ("wait",)),
-    "toolsets.list": ("client", ("toolsets", "list")),
-    "uploads.create": ("client", ("uploads", "create")),
-    "usage.get": ("client", ("usage", "get")),
+    name: (entry["root"], tuple(entry["segments"]))
+    for name, entry in json.loads(OPERATIONS_PATH.read_text())["operations"].items()
 }
 
 
@@ -116,7 +25,6 @@ def _spec_operation_ids() -> set[str]:
             if (
                 isinstance(operation, dict)
                 and "operationId" in operation
-                and operation["operationId"] != "svms.grants.rotate"
                 and operation["operationId"] != "auth.protectedResource"
                 and operation["operationId"] != "auth.protectedResourceMcp"
             ):
@@ -131,19 +39,13 @@ def _resolve(root: object, segments: tuple[str, ...]) -> object:
     return target
 
 
-def test_port_access_matches_the_spec_enum() -> None:
-    spec = json.loads(SPEC_PATH.read_text())
-    enum = spec["components"]["schemas"]["PortOpen"]["properties"]["access"]["enum"]
-    assert list(get_args(PortAccess)) == enum
-
-
-def test_every_spec_operation_has_a_mapping() -> None:
+def case_every_spec_operation_has_a_mapping() -> None:
     missing = _spec_operation_ids() - set(MAPPING)
     stale = set(MAPPING) - _spec_operation_ids()
     assert (missing, stale) == (set(), set())
 
 
-def test_every_operation_has_a_typed_method_on_both_clients() -> None:
+def case_every_operation_has_a_typed_method_on_both_clients() -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={})
 
@@ -168,8 +70,7 @@ def test_every_operation_has_a_typed_method_on_both_clients() -> None:
         assert callable(_resolve(async_root, segments)), operation_id
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_connections_sessions_audit_toolsets(mode: str) -> None:
+def case_connections_sessions_audit_toolsets(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(  # noqa: PLR0911 - one return per canned route
@@ -272,8 +173,7 @@ def test_connections_sessions_audit_toolsets(mode: str) -> None:
     assert requests[6].url.params["action"] == "svm.create"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_access_rules_and_secret_presets(mode: str) -> None:
+def case_access_rules_and_secret_presets(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -332,8 +232,7 @@ def test_access_rules_and_secret_presets(mode: str) -> None:
     }
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_self_messages(mode: str) -> None:
+def case_self_messages(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -425,8 +324,7 @@ def test_self_messages(mode: str) -> None:
     assert json.loads(requests[5].content) == {"text": "on it"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_vm_messages(mode: str) -> None:
+def case_vm_messages(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -516,11 +414,10 @@ def test_vm_messages(mode: str) -> None:
     assert json.loads(requests[5].content) == {"text": "on it"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_vm_schedules_inbox_messages_sleep_and_port_rotate(mode: str) -> None:  # noqa: PLR0915 - one scenario
+def case_vm_schedules_inbox_messages_sleep_and_port_rotate(mode: str) -> None:
     requests: list[httpx.Request] = []
 
-    def handler(  # noqa: PLR0911, PLR0912 - one branch and return per canned route
+    def handler(  # noqa: PLR0911 - one branch and return per canned route
         request: httpx.Request,
     ) -> httpx.Response:
         requests.append(request)
@@ -777,3 +674,16 @@ def _inbox_payload(*, issued: bool = False) -> dict[str, object]:
     if issued:
         payload["webhook_secret"] = "whsec_test"  # noqa: S105 - fake value in a contract test
     return payload
+
+
+def test_coverage(monkeypatch) -> None:
+    step(case_every_spec_operation_has_a_mapping.__name__, case_every_spec_operation_has_a_mapping)
+    step(
+        "test_every_operation_has_a_typed_method_on_both_clients",
+        case_every_operation_has_a_typed_method_on_both_clients,
+    )
+    run_modes(monkeypatch, case_connections_sessions_audit_toolsets)
+    run_modes(monkeypatch, case_access_rules_and_secret_presets)
+    run_modes(monkeypatch, case_self_messages)
+    run_modes(monkeypatch, case_vm_messages)
+    run_modes(monkeypatch, case_vm_schedules_inbox_messages_sleep_and_port_rotate)

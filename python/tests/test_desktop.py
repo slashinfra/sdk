@@ -3,7 +3,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Harness, sse_response, svm_payload
+from conftest import Harness, run_modes, sse_response, svm_payload
 
 from slashinfra import SlashinfraError
 
@@ -25,8 +25,7 @@ def _args(request: httpx.Request) -> list[str]:
     return request.url.params.get_list("arg")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_desktop_start_stop_and_link(mode: str) -> None:
+def case_desktop_start_stop_and_link(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -74,8 +73,7 @@ def test_desktop_start_stop_and_link(mode: str) -> None:
     assert json.loads(presign.content) == {"ttl_s": 3600}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_desktop_input_argv(mode: str) -> None:
+def case_desktop_input_argv(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -142,8 +140,7 @@ def test_desktop_input_argv(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_desktop_validation_and_failure(mode: str) -> None:
+def case_desktop_validation_and_failure(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -179,8 +176,7 @@ def test_desktop_validation_and_failure(mode: str) -> None:
     assert raised.value.summary == "desktop: not started; run desktop start"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_desktop_screenshot_round_trip(mode: str) -> None:
+def case_desktop_screenshot_round_trip(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -232,8 +228,7 @@ class _FakeAsyncChromium:
         return self._seen["browser"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_browser_cdp_mcp_stop_and_connect(mode: str) -> None:
+def case_browser_cdp_mcp_stop_and_connect(mode: str) -> None:
     requests: list[httpx.Request] = []
     seen: dict[str, Any] = {"browser": object()}
 
@@ -297,3 +292,11 @@ def test_browser_cdp_mcp_stop_and_connect(mode: str) -> None:
     version = [request for request in requests if request.url.path == "/json/version"]
     assert len(version) == 1
     assert version[0].headers["x-si-authorization"] == "Bearer si_test"
+
+
+def test_desktop(monkeypatch) -> None:
+    run_modes(monkeypatch, case_desktop_start_stop_and_link)
+    run_modes(monkeypatch, case_desktop_input_argv)
+    run_modes(monkeypatch, case_desktop_validation_and_failure)
+    run_modes(monkeypatch, case_desktop_screenshot_round_trip)
+    run_modes(monkeypatch, case_browser_cdp_mcp_stop_and_connect)

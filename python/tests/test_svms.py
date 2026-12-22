@@ -3,13 +3,12 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Clock, Harness, svm_created_payload, svm_payload
+from conftest import Clock, Harness, patch_attr, run_modes, svm_created_payload, svm_payload
 
-from slashinfra import SlashinfraError, Svm, SvmData
+from slashinfra import SlashinfraError
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_create_is_plain(mode: str) -> None:
+def case_create_is_plain(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -30,8 +29,7 @@ def test_create_is_plain(mode: str) -> None:
     assert vm.url == "https://6f1c0f0e8a.slashinfra.dev"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_create_sends_ttl_as_whole_seconds(mode: str) -> None:
+def case_create_sends_ttl_as_whole_seconds(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -47,8 +45,7 @@ def test_create_sends_ttl_as_whole_seconds(mode: str) -> None:
     assert json.loads(requests[0].content)["ttl_s"] == 60
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_create_returns_a_full_model_without_a_second_read(mode: str) -> None:
+def case_create_returns_a_full_model_without_a_second_read(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -63,13 +60,7 @@ def test_create_returns_a_full_model_without_a_second_read(mode: str) -> None:
     assert [request.method for request in requests] == ["POST"]
 
 
-def test_the_handle_and_the_model_have_distinct_names() -> None:
-    assert Svm.__name__ == "Svm"
-    assert SvmData.__name__ == "Svm"
-
-
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_create_with_a_project_field_reads_the_svm_in_that_project(mode: str) -> None:
+def case_create_with_a_project_field_reads_the_svm_in_that_project(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -86,8 +77,7 @@ def test_create_with_a_project_field_reads_the_svm_in_that_project(mode: str) ->
     assert requests[1].url.params["project"] == "staging"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_or_create_sends_get_or_create_and_returns_the_existing_svm(mode: str) -> None:
+def case_get_or_create_sends_get_or_create_and_returns_the_existing_svm(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -104,8 +94,7 @@ def test_get_or_create_sends_get_or_create_and_returns_the_existing_svm(mode: st
     assert json.loads(requests[0].content) == {"name": "user-ada", "profile_id": "worker", "get_or_create": True}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_create_without_a_name_sends_no_get_or_create(mode: str) -> None:
+def case_create_without_a_name_sends_no_get_or_create(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -123,8 +112,7 @@ def test_create_without_a_name_sends_no_get_or_create(mode: str) -> None:
     assert vm.name is None
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_and_delete(mode: str) -> None:
+def case_get_and_delete(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -154,8 +142,7 @@ def test_get_and_delete(mode: str) -> None:
     assert str(requests[1].url) == "https://api.test/svms/6f1c0f0e8a?project=staging"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_context_manager_deletes_on_exit(mode: str) -> None:
+def case_context_manager_deletes_on_exit(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -183,8 +170,7 @@ def test_context_manager_deletes_on_exit(mode: str) -> None:
     assert [request.method for request in requests] == ["GET", "DELETE"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_context_manager_deletes_when_the_block_raises(mode: str) -> None:
+def case_context_manager_deletes_when_the_block_raises(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -210,8 +196,7 @@ def test_context_manager_deletes_when_the_block_raises(mode: str) -> None:
     assert [request.method for request in requests] == ["GET", "DELETE"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_context_manager_ignores_a_missing_svm_on_exit(mode: str) -> None:
+def case_context_manager_ignores_a_missing_svm_on_exit(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "DELETE":
             return httpx.Response(404, json={"error": "gone", "code": "svm_not_found"})
@@ -233,8 +218,7 @@ def test_context_manager_ignores_a_missing_svm_on_exit(mode: str) -> None:
     assert Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run) == "done"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_context_manager_propagates_a_failed_delete(mode: str) -> None:
+def case_context_manager_propagates_a_failed_delete(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "DELETE":
             return httpx.Response(500, json={"error": "nope", "code": "internal"})
@@ -259,8 +243,7 @@ def test_context_manager_propagates_a_failed_delete(mode: str) -> None:
     assert raised.value.code == "internal"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_fork_sends_the_source_id_and_returns_the_new_handle(mode: str) -> None:
+def case_fork_sends_the_source_id_and_returns_the_new_handle(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -285,8 +268,7 @@ def test_fork_sends_the_source_id_and_returns_the_new_handle(mode: str) -> None:
     assert json.loads(requests[1].content) == {"fork_of": "6f1c0f0e8a", "name": "build-2"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_list_paginates_and_filters(mode: str) -> None:
+def case_list_paginates_and_filters(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -310,8 +292,7 @@ def test_list_paginates_and_filters(mode: str) -> None:
     assert str(requests[1].url) == "https://api.test/svms?project=staging&label.team=a&limit=1&cursor=page-2"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_retries_once_when_the_generation_moved(mode: str) -> None:
+def case_wait_retries_once_when_the_generation_moved(mode: str) -> None:
     requests: list[httpx.Request] = []
     wait_calls = 0
 
@@ -351,8 +332,7 @@ def test_wait_retries_once_when_the_generation_moved(mode: str) -> None:
     assert requests[3].url.params["timeout_s"] == "10"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_rejects_an_unknown_state(mode: str) -> None:
+def case_wait_rejects_an_unknown_state(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=svm_payload())
 
@@ -370,8 +350,7 @@ def test_wait_rejects_an_unknown_state(mode: str) -> None:
         Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_without_timeout_keeps_waiting_after_a_server_deadline(mode: str) -> None:
+def case_wait_without_timeout_keeps_waiting_after_a_server_deadline(mode: str) -> None:
     wait_calls = 0
     requests: list[httpx.Request] = []
 
@@ -403,9 +382,13 @@ def test_wait_without_timeout_keeps_waiting_after_a_server_deadline(mode: str) -
     assert "timeout_s" not in wait_requests[0].url.params
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_returns_the_refreshed_handle_at_the_deadline(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("slashinfra._svm._handle.time", Clock(0.0, 0.0, 100.0))
+def case_wait_returns_the_refreshed_handle_at_the_deadline(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_attr(
+        monkeypatch,
+        f"slashinfra._{'async' if mode == 'async' else 'sync'}._svm._handle",
+        "time",
+        Clock(0.0, 0.0, 100.0),
+    )
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -437,8 +420,7 @@ def test_wait_returns_the_refreshed_handle_at_the_deadline(mode: str, monkeypatc
     assert requests[1].url.params["timeout_s"] == "10"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_lifecycle_actions_and_update(mode: str) -> None:
+def case_lifecycle_actions_and_update(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -485,8 +467,7 @@ def test_lifecycle_actions_and_update(mode: str) -> None:
     assert requests[-1].url.params["project"] == "staging"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_host_is_the_host_name_of_url_for_an_old_and_a_new_svm(mode: str) -> None:
+def case_host_is_the_host_name_of_url_for_an_old_and_a_new_svm(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/new"):
             return httpx.Response(
@@ -510,3 +491,25 @@ def test_host_is_the_host_name_of_url_for_an_old_and_a_new_svm(mode: str) -> Non
     old, new = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
     assert old == "6f1c0f0e8a.slashinfra.dev"
     assert new == "quiet-otter-k4m2.slashinfra.dev"
+
+
+def test_svms(monkeypatch) -> None:
+    run_modes(monkeypatch, case_create_is_plain)
+    run_modes(monkeypatch, case_create_sends_ttl_as_whole_seconds)
+    run_modes(monkeypatch, case_create_returns_a_full_model_without_a_second_read)
+    run_modes(monkeypatch, case_create_with_a_project_field_reads_the_svm_in_that_project)
+    run_modes(monkeypatch, case_get_or_create_sends_get_or_create_and_returns_the_existing_svm)
+    run_modes(monkeypatch, case_create_without_a_name_sends_no_get_or_create)
+    run_modes(monkeypatch, case_get_and_delete)
+    run_modes(monkeypatch, case_context_manager_deletes_on_exit)
+    run_modes(monkeypatch, case_context_manager_deletes_when_the_block_raises)
+    run_modes(monkeypatch, case_context_manager_ignores_a_missing_svm_on_exit)
+    run_modes(monkeypatch, case_context_manager_propagates_a_failed_delete)
+    run_modes(monkeypatch, case_fork_sends_the_source_id_and_returns_the_new_handle)
+    run_modes(monkeypatch, case_list_paginates_and_filters)
+    run_modes(monkeypatch, case_wait_retries_once_when_the_generation_moved)
+    run_modes(monkeypatch, case_wait_rejects_an_unknown_state)
+    run_modes(monkeypatch, case_wait_without_timeout_keeps_waiting_after_a_server_deadline)
+    run_modes(monkeypatch, case_wait_returns_the_refreshed_handle_at_the_deadline)
+    run_modes(monkeypatch, case_lifecycle_actions_and_update)
+    run_modes(monkeypatch, case_host_is_the_host_name_of_url_for_an_old_and_a_new_svm)

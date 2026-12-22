@@ -3,7 +3,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import ChunkStream, Harness, svm_payload, with_svm
+from conftest import ChunkStream, Harness, run_modes, svm_payload, with_svm
 
 from slashinfra import PreconditionFailedError, SlashinfraError
 
@@ -18,8 +18,7 @@ def handler_for(requests: list[httpx.Request], response: httpx.Response) -> http
     return httpx.MockTransport(handler)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_read_read_bytes_and_get(mode: str) -> None:
+def case_read_read_bytes_and_get(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -58,8 +57,7 @@ def test_read_read_bytes_and_get(mode: str) -> None:
     assert requests[0].headers.get("Accept") == "*/*"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_write_sends_bytes_and_conditionals(mode: str) -> None:
+def case_write_sends_bytes_and_conditionals(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -95,8 +93,7 @@ def test_write_sends_bytes_and_conditionals(mode: str) -> None:
     assert requests[2].content == b"io"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_write_412_is_precondition_failed(mode: str) -> None:
+def case_write_412_is_precondition_failed(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -125,8 +122,7 @@ def test_write_412_is_precondition_failed(mode: str) -> None:
     assert (raised.value.status, raised.value.code) == (412, "precondition_failed")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_list_asks_for_json_and_parses_entries(mode: str) -> None:
+def case_list_asks_for_json_and_parses_entries(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -153,8 +149,7 @@ def test_list_asks_for_json_and_parses_entries(mode: str) -> None:
     assert requests[0].headers["Accept"] == "application/json"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_watch_streams_events(mode: str) -> None:
+def case_watch_streams_events(mode: str) -> None:
     chunks = [
         b'data: {"path":"/home/user/out/a.txt","kind":"cre',
         b'ated"}\n\ndata: {"path":"/home/user/out/a.txt","kind":"modified"}\n\n',
@@ -176,8 +171,7 @@ def test_watch_streams_events(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_read_error_uses_the_svm_error_header(mode: str) -> None:
+def case_read_error_uses_the_svm_error_header(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -190,3 +184,12 @@ def test_read_error_uses_the_svm_error_header(mode: str) -> None:
         Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
 
     assert raised.value.code == "not_found"
+
+
+def test_files(monkeypatch) -> None:
+    run_modes(monkeypatch, case_read_read_bytes_and_get)
+    run_modes(monkeypatch, case_write_sends_bytes_and_conditionals)
+    run_modes(monkeypatch, case_write_412_is_precondition_failed)
+    run_modes(monkeypatch, case_list_asks_for_json_and_parses_entries)
+    run_modes(monkeypatch, case_watch_streams_events)
+    run_modes(monkeypatch, case_read_error_uses_the_svm_error_header)

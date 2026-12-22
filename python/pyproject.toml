@@ -38,6 +38,7 @@ dev = [
   "pytest-cov==7.1.0",
   "ruff==0.17.6",
   "ty==1.2.0",
+  "unasync==0.6.0",
 ]
 
 [tool.uv]
@@ -82,7 +83,7 @@ convention = "google"
 "src/slashinfra/_fields.py" = ["E501", "RUF001", "RUF002", "RUF003", "ERA001"]
 "src/slashinfra/_models.py" = ["E501", "RUF001", "RUF002", "RUF003", "ERA001", "S105"]
 "src/slashinfra/_*.py" = ["D"]
-"tests/**" = ["D", "S101", "ANN", "PLR2004"]
+"tests/**" = ["D", "S101", "ANN", "PLR2004", "E501", "PLR0912", "PLR0915"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

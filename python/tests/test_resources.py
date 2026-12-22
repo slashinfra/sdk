@@ -2,12 +2,10 @@ import json
 from typing import Any
 
 import httpx
-import pytest
-from conftest import Harness
+from conftest import Harness, run_modes
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_projects_list_and_create(mode: str) -> None:
+def case_projects_list_and_create(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -38,8 +36,7 @@ def test_projects_list_and_create(mode: str) -> None:
     assert json.loads(requests[1].content) == {"name": "staging"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_projects_get_update_delete(mode: str) -> None:
+def case_projects_get_update_delete(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -75,8 +72,7 @@ def test_projects_get_update_delete(mode: str) -> None:
     assert json.loads(requests[1].content) == {"name": "stage"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_profiles_create_and_update_use_the_project(mode: str) -> None:
+def case_profiles_create_and_update_use_the_project(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -100,8 +96,7 @@ def test_profiles_create_and_update_use_the_project(mode: str) -> None:
     assert json.loads(requests[0].content) == {"name": "worker", "toolsets": ["node"], "project": "staging"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_profiles_list_get_update_delete(mode: str) -> None:
+def case_profiles_list_get_update_delete(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -141,8 +136,7 @@ def test_profiles_list_get_update_delete(mode: str) -> None:
     assert requests[2].method == "PUT"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_secrets_flows(mode: str) -> None:
+def case_secrets_flows(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -190,8 +184,7 @@ def test_secrets_flows(mode: str) -> None:
     assert json.loads(requests[2].content) == {"value": "sk-new"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_ssh_keys_create_and_list(mode: str) -> None:
+def case_ssh_keys_create_and_list(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -219,8 +212,7 @@ def test_ssh_keys_create_and_list(mode: str) -> None:
     assert json.loads(requests[0].content) == {"public_key": "ssh-ed25519 AAAA ada@laptop", "name": "laptop"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_usage_get_encodes_from_and_to(mode: str) -> None:
+def case_usage_get_encodes_from_and_to(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -237,8 +229,7 @@ def test_usage_get_encodes_from_and_to(mode: str) -> None:
     )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_snapshots_list_get_update_delete(mode: str) -> None:
+def case_snapshots_list_get_update_delete(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -374,8 +365,7 @@ def _usage_payload() -> dict[str, object]:
     }
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_audit_actors(mode: str) -> None:
+def case_audit_actors(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -408,8 +398,7 @@ def test_audit_actors(mode: str) -> None:
     assert [(request.method, request.url.path) for request in requests] == [("GET", "/audit/actors")]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_audit_list_resource(mode: str) -> None:
+def case_audit_list_resource(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -433,8 +422,7 @@ def test_audit_list_resource(mode: str) -> None:
     assert "resource" not in requests[1].url.params
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_sessions(mode: str) -> None:
+def case_sessions(mode: str) -> None:
     requests: list[httpx.Request] = []
     session = {
         "id": "grt_6f1c0f0e8a",
@@ -472,8 +460,7 @@ def test_sessions(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_mcp_connections(mode: str) -> None:
+def case_mcp_connections(mode: str) -> None:
     requests: list[httpx.Request] = []
     connection = {
         "id": "mcp_6f1c0f0e8a",
@@ -535,3 +522,18 @@ def test_mcp_connections(mode: str) -> None:
         "access": "full",
         "projects": ["proj_6f1c0f0e8a"],
     }
+
+
+def test_resources(monkeypatch) -> None:
+    run_modes(monkeypatch, case_projects_list_and_create)
+    run_modes(monkeypatch, case_projects_get_update_delete)
+    run_modes(monkeypatch, case_profiles_create_and_update_use_the_project)
+    run_modes(monkeypatch, case_profiles_list_get_update_delete)
+    run_modes(monkeypatch, case_secrets_flows)
+    run_modes(monkeypatch, case_ssh_keys_create_and_list)
+    run_modes(monkeypatch, case_usage_get_encodes_from_and_to)
+    run_modes(monkeypatch, case_snapshots_list_get_update_delete)
+    run_modes(monkeypatch, case_audit_actors)
+    run_modes(monkeypatch, case_audit_list_resource)
+    run_modes(monkeypatch, case_sessions)
+    run_modes(monkeypatch, case_mcp_connections)

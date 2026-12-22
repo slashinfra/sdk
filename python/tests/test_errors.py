@@ -3,7 +3,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Harness, svm_payload, with_svm
+from conftest import Harness, modes, run_modes, step, svm_payload, with_svm
 from pydantic import ValidationError
 
 from slashinfra import (
@@ -18,19 +18,7 @@ from slashinfra import (
 )
 
 
-@pytest.mark.parametrize(
-    ("status", "error_class"),
-    [
-        (401, AuthenticationError),
-        (403, PermissionDeniedError),
-        (404, NotFoundError),
-        (409, ConflictError),
-        (412, PreconditionFailedError),
-        (429, RateLimitError),
-    ],
-)
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_api_errors_map_to_subclasses(mode: str, status: int, error_class: type[SlashinfraError]) -> None:
+def case_api_errors_map_to_subclasses(mode: str, status: int, error_class: type[SlashinfraError]) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(status, json={"error": "nope", "code": "some_code"})
 
@@ -50,14 +38,13 @@ def test_api_errors_map_to_subclasses(mode: str, status: int, error_class: type[
     assert not hasattr(raised.value, "message")
 
 
-def test_error_fields_are_keyword_only() -> None:
+def case_error_fields_are_keyword_only() -> None:
     untyped: Any = SlashinfraError
     with pytest.raises(TypeError):
         untyped(0, "invalid_response", "x", "fix")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_invalid_response_is_a_client_error(mode: str) -> None:
+def case_invalid_response_is_a_client_error(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"}, text="<html>login</html>")
 
@@ -74,16 +61,7 @@ def test_invalid_response_is_a_client_error(mode: str) -> None:
     assert raised.value.docs == "https://slashinfra.com/docs/reference/sdks"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-@pytest.mark.parametrize(
-    ("location", "expected"),
-    [
-        ("https://login.example.com/sso?next=/svms", "The API answered with a redirect to https://login.example.com."),
-        ("/login", "The API answered with a redirect to https://api.test."),
-        (None, "The API answered with a redirect (HTTP 302) to no valid address."),
-    ],
-)
-def test_redirect_is_unexpected_redirect(mode: str, location: str | None, expected: str) -> None:
+def case_redirect_is_unexpected_redirect(mode: str, location: str | None, expected: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -108,8 +86,7 @@ def test_redirect_is_unexpected_redirect(mode: str, location: str | None, expect
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_model_mismatch_is_invalid_response(mode: str) -> None:
+def case_model_mismatch_is_invalid_response(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"id": "6f1c0f0e8a"})
 
@@ -123,8 +100,7 @@ def test_model_mismatch_is_invalid_response(mode: str) -> None:
     assert isinstance(raised.value.__cause__, ValidationError)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_error_body_is_capped_at_200_characters(mode: str) -> None:
+def case_error_body_is_capped_at_200_characters(mode: str) -> None:
     body = "x" * 300
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -139,8 +115,7 @@ def test_error_body_is_capped_at_200_characters(mode: str) -> None:
     assert len(str(raised.value)) < len(body)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_api_error_carries_the_fix(mode: str) -> None:
+def case_api_error_carries_the_fix(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             409,
@@ -155,8 +130,7 @@ def test_api_error_carries_the_fix(mode: str) -> None:
     assert raised.value.fix == "pick another name"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_rendered_error_with_fix_prevent_and_docs(mode: str) -> None:
+def case_rendered_error_with_fix_prevent_and_docs(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             409,
@@ -182,8 +156,7 @@ def test_rendered_error_with_fix_prevent_and_docs(mode: str) -> None:
     )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_rendered_error_with_only_a_code_uses_the_fallback_docs(mode: str) -> None:
+def case_rendered_error_with_only_a_code_uses_the_fallback_docs(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error": "Nope.", "code": "some_code"})
 
@@ -195,8 +168,7 @@ def test_rendered_error_with_only_a_code_uses_the_fallback_docs(mode: str) -> No
     assert str(raised.value) == ("Nope. (some_code)\n  docs: https://slashinfra.com/docs/reference/errors#some_code")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_rendered_error_with_field_and_ref(mode: str) -> None:
+def case_rendered_error_with_field_and_ref(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             409,
@@ -224,8 +196,7 @@ def test_rendered_error_with_field_and_ref(mode: str) -> None:
     )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_missing_api_key_error(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_missing_api_key_error(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SI_API_KEY", raising=False)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -236,19 +207,18 @@ def test_missing_api_key_error(mode: str, monkeypatch: pytest.MonkeyPatch) -> No
 
     error = raised.value
     assert (error.status, error.code, error.summary) == (0, "api_key_missing", "No API key was found.")
-    assert error.fix == "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass api_key."
+    assert error.fix == "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass the client option."
     assert error.prevent == "Keep the key in a secret store or SI_API_KEY, never in code."
     assert error.docs == "https://slashinfra.com/docs/platform/api-keys"
     assert str(error) == (
         "No API key was found. (api_key_missing)\n"
-        "  fix: Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass api_key.\n"
+        "  fix: Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass the client option.\n"
         "  prevent: Keep the key in a secret store or SI_API_KEY, never in code.\n"
         "  docs: https://slashinfra.com/docs/platform/api-keys"
     )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_unauthorized_fix_is_overridden(mode: str) -> None:
+def case_unauthorized_fix_is_overridden(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             401,
@@ -271,8 +241,7 @@ def test_unauthorized_fix_is_overridden(mode: str) -> None:
     assert raised.value.docs == "https://slashinfra.com/docs/platform/api-keys"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_retry_after_header_becomes_retry_after(mode: str) -> None:
+def case_retry_after_header_becomes_retry_after(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             429,
@@ -288,8 +257,7 @@ def test_retry_after_header_becomes_retry_after(mode: str) -> None:
     assert raised.value.retry_after == 2.5
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_api_text_error_keeps_the_body(mode: str) -> None:
+def case_api_text_error_keeps_the_body(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(503, text="the server is stopping")
 
@@ -300,13 +268,12 @@ def test_api_text_error_keeps_the_body(mode: str) -> None:
 
     assert (raised.value.status, raised.value.code, raised.value.summary) == (
         503,
-        "unknown_error",
+        "unavailable",
         "the server is stopping",
     )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_svm_text_error_maps_through_x_si_error(mode: str) -> None:
+def case_svm_text_error_maps_through_x_si_error(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -326,8 +293,7 @@ def test_svm_text_error_maps_through_x_si_error(mode: str) -> None:
     assert raised.value.summary == "svm: /home/user/missing: No such file or directory"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_svm_json_error_maps_to_permission_denied(mode: str) -> None:
+def case_svm_json_error_maps_to_permission_denied(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -346,10 +312,9 @@ def test_svm_json_error_maps_to_permission_denied(mode: str) -> None:
     assert (raised.value.status, raised.value.code, raised.value.summary) == (403, "forbidden", "outside the grant")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_svm_error_without_header_reads_the_code_suffix(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_svm_error_without_header_reads_the_code_suffix(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps: list[float] = []
-    monkeypatch.setattr("slashinfra._client.time.sleep", sleeps.append)
+    monkeypatch.setattr("slashinfra._wait.time.sleep", sleeps.append)
 
     async def fake_sleep(delay: float) -> None:
         sleeps.append(delay)
@@ -370,10 +335,9 @@ def test_svm_error_without_header_reads_the_code_suffix(mode: str, monkeypatch: 
     assert (raised.value.status, raised.value.code, raised.value.summary) == (400, "bad_request", "invalid cwd")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_connection_failure_after_retries(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_connection_failure_after_retries(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps: list[float] = []
-    monkeypatch.setattr("slashinfra._client.time.sleep", sleeps.append)
+    monkeypatch.setattr("slashinfra._wait.time.sleep", sleeps.append)
 
     async def fake_sleep(delay: float) -> None:
         sleeps.append(delay)
@@ -393,8 +357,57 @@ def test_connection_failure_after_retries(mode: str, monkeypatch: pytest.MonkeyP
     assert raised.value.code == "network_error"
     assert raised.value.summary == "The API could not be reached: connection reset."
     assert raised.value.fix == "Check the network and any proxy, then retry."
-    assert raised.value.prevent == "Raise max_retries for unstable networks."
+    assert raised.value.prevent == "Raise the client's retry limit for unstable networks."
     assert raised.value.docs == "https://slashinfra.com/docs/reference/sdks#retries-and-timeouts"
     assert "connection reset" in str(raised.value)
     assert len(requests) == 3
     assert len(sleeps) == 2
+
+
+def test_errors(monkeypatch) -> None:
+    for status, error_class in [
+        (401, AuthenticationError),
+        (403, PermissionDeniedError),
+        (404, NotFoundError),
+        (409, ConflictError),
+        (412, PreconditionFailedError),
+        (429, RateLimitError),
+    ]:
+        modes(
+            monkeypatch,
+            "test_api_errors_map_to_subclasses",
+            lambda mode, _, status=status, error_class=error_class: case_api_errors_map_to_subclasses(
+                mode, status, error_class
+            ),
+        )
+    step(case_error_fields_are_keyword_only.__name__, case_error_fields_are_keyword_only)
+    run_modes(monkeypatch, case_invalid_response_is_a_client_error)
+    for location, expected in [
+        (
+            "https://login.example.com/sso?next=/svms",
+            "The API answered with a redirect to https://login.example.com.",
+        ),
+        ("/login", "The API answered with a redirect to https://api.test."),
+        (None, "The API answered with a redirect (HTTP 302) to no valid address."),
+    ]:
+        modes(
+            monkeypatch,
+            "test_redirect_is_unexpected_redirect",
+            lambda mode, _, location=location, expected=expected: case_redirect_is_unexpected_redirect(
+                mode, location, expected
+            ),
+        )
+    run_modes(monkeypatch, case_model_mismatch_is_invalid_response)
+    run_modes(monkeypatch, case_error_body_is_capped_at_200_characters)
+    run_modes(monkeypatch, case_api_error_carries_the_fix)
+    run_modes(monkeypatch, case_rendered_error_with_fix_prevent_and_docs)
+    run_modes(monkeypatch, case_rendered_error_with_only_a_code_uses_the_fallback_docs)
+    run_modes(monkeypatch, case_rendered_error_with_field_and_ref)
+    run_modes(monkeypatch, case_missing_api_key_error)
+    run_modes(monkeypatch, case_unauthorized_fix_is_overridden)
+    run_modes(monkeypatch, case_retry_after_header_becomes_retry_after)
+    run_modes(monkeypatch, case_api_text_error_keeps_the_body)
+    run_modes(monkeypatch, case_svm_text_error_maps_through_x_si_error)
+    run_modes(monkeypatch, case_svm_json_error_maps_to_permission_denied)
+    run_modes(monkeypatch, case_svm_error_without_header_reads_the_code_suffix)
+    run_modes(monkeypatch, case_connection_failure_after_retries)

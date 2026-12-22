@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Harness, oauth_handler, sse_response, svm_payload
+from conftest import Harness, oauth_handler, run_modes, sse_response, step, svm_payload
 
 from slashinfra import AsyncSlashinfra, AsyncSvm, NotFoundError, SlashinfraError, SvmData
 
@@ -35,8 +35,7 @@ def _args(request: httpx.Request) -> list[str]:
     return request.url.params.get_list("arg")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_terminals_create_list_get_and_drive(mode: str) -> None:
+def case_terminals_create_list_get_and_drive(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -112,8 +111,7 @@ def test_terminals_create_list_get_and_drive(mode: str) -> None:
     assert all(request.url.path == "/usr/local/bin/terminal" for request in requests)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_terminals_create_string_command_uses_bash_c(mode: str) -> None:
+def case_terminals_create_string_command_uses_bash_c(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -140,8 +138,7 @@ def test_terminals_create_string_command_uses_bash_c(mode: str) -> None:
     assert _args(requests[0]) == ["new", "--", "/bin/bash", "-c", "npm run dev"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_terminals_not_found_and_failure(mode: str) -> None:
+def case_terminals_not_found_and_failure(mode: str) -> None:
     def handler_missing(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -182,8 +179,7 @@ def test_terminals_not_found_and_failure(mode: str) -> None:
     assert raised.value.summary == "terminal: name taken"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_grants_terminal_mints_get_only_grant(mode: str) -> None:
+def case_grants_terminal_mints_get_only_grant(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -244,7 +240,7 @@ async def _read_client_frame(
     return opcode, payload
 
 
-def test_async_attach_streams_bytes_against_a_local_server() -> None:
+def case_async_attach_streams_bytes_against_a_local_server() -> None:
     async def scenario() -> tuple[dict[str, Any], bytes]:
         received: dict[str, Any] = {"frames": []}
         done = asyncio.Event()
@@ -317,7 +313,7 @@ def test_async_attach_streams_bytes_against_a_local_server() -> None:
     assert frames[-1][0] == 8
 
 
-def test_async_attach_refuses_a_dead_server() -> None:
+def case_async_attach_refuses_a_dead_server() -> None:
     async def scenario() -> None:
         async def noop(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             writer.close()
@@ -345,3 +341,15 @@ def test_async_attach_refuses_a_dead_server() -> None:
         asyncio.run(scenario())
 
     assert raised.value.code == "network_error"
+
+
+def test_terminals(monkeypatch) -> None:
+    run_modes(monkeypatch, case_terminals_create_list_get_and_drive)
+    run_modes(monkeypatch, case_terminals_create_string_command_uses_bash_c)
+    run_modes(monkeypatch, case_terminals_not_found_and_failure)
+    run_modes(monkeypatch, case_grants_terminal_mints_get_only_grant)
+    step(
+        "test_async_attach_streams_bytes_against_a_local_server",
+        case_async_attach_streams_bytes_against_a_local_server,
+    )
+    step(case_async_attach_refuses_a_dead_server.__name__, case_async_attach_refuses_a_dead_server)

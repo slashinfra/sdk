@@ -3,12 +3,10 @@ import time
 from typing import Any
 
 import httpx
-import pytest
-from conftest import Harness, svm_payload
+from conftest import Harness, run_modes, svm_payload
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_ports_open_puts_the_access(mode: str) -> None:
+def case_ports_open_puts_the_access(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -45,8 +43,7 @@ def test_ports_open_puts_the_access(mode: str) -> None:
     assert json.loads(requests[0].content) == {"access": "public"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_ports_list_close_and_presign(mode: str) -> None:
+def case_ports_list_close_and_presign(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -105,8 +102,7 @@ def test_ports_list_close_and_presign(mode: str) -> None:
     assert json.loads(requests[3].content) == {}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_presign_ttl_is_sent_as_whole_seconds(mode: str) -> None:
+def case_presign_ttl_is_sent_as_whole_seconds(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -139,8 +135,7 @@ def test_presign_ttl_is_sent_as_whole_seconds(mode: str) -> None:
     assert json.loads(requests[0].content) == {"ttl_s": 61}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_grants_create_through_token_exchange(mode: str) -> None:
+def case_grants_create_through_token_exchange(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -180,8 +175,7 @@ def test_grants_create_through_token_exchange(mode: str) -> None:
     assert [request.url.path for request in requests] == ["/svms/user-ada"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_grants_revoke_uses_the_grant_token(mode: str) -> None:
+def case_grants_revoke_uses_the_grant_token(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -208,8 +202,7 @@ def test_grants_revoke_uses_the_grant_token(mode: str) -> None:
     assert [request.url.path for request in requests] == ["/svms/user-ada"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_svm_snapshots_create(mode: str) -> None:
+def case_svm_snapshots_create(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -256,3 +249,12 @@ def _snapshot_payload() -> dict[str, object]:
         "progress": None,
         "image": None,
     }
+
+
+def test_ports_grants(monkeypatch) -> None:
+    run_modes(monkeypatch, case_ports_open_puts_the_access)
+    run_modes(monkeypatch, case_ports_list_close_and_presign)
+    run_modes(monkeypatch, case_presign_ttl_is_sent_as_whole_seconds)
+    run_modes(monkeypatch, case_grants_create_through_token_exchange)
+    run_modes(monkeypatch, case_grants_revoke_uses_the_grant_token)
+    run_modes(monkeypatch, case_svm_snapshots_create)

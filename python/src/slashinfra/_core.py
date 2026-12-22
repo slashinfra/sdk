@@ -22,10 +22,9 @@ if TYPE_CHECKING:
 from pydantic import BaseModel, ValidationError
 
 from ._errors import SlashinfraError, make_error, network_error
+from ._shared import API_VERSION, JOB_LOG_DIR, STATUS_CODES
 
-API_VERSION = "2026-12-10"
 VERSION = version("slashinfra")
-DEFAULT_BASE_URL = "https://api.slashinfra.com"
 
 _UNAUTHORIZED = 401
 _TOO_MANY_REQUESTS = 429
@@ -366,7 +365,7 @@ def api_error(status: int, body: bytes, headers: Mapping[str, str] | None = None
     data = _error_data(body)
     return make_error(
         status,
-        _body_text(data, "code") or "unknown_error",
+        _body_text(data, "code") or STATUS_CODES.get(status) or "http_error",
         clip_body(_body_text(data, "error") or message),
         fix=_body_text(data, "fix"),
         prevent=_body_text(data, "prevent"),
@@ -391,7 +390,7 @@ def svm_error(status: int, headers: Mapping[str, str], body: bytes) -> Slashinfr
         message = f"HTTP {status}"
     return make_error(
         status,
-        code or "unknown_error",
+        code or STATUS_CODES.get(status) or "http_error",
         clip_body(message),
         fix=_body_text(data, "fix"),
         prevent=_body_text(data, "prevent"),
@@ -477,10 +476,6 @@ def can_retry(method: str, *, create_by_name: bool = False) -> bool:
     if create_by_name:
         return True
     return method.upper() in _RETRY_METHODS
-
-
-def is_retryable_status(status: int) -> bool:
-    return status in _RETRY_STATUSES
 
 
 def can_retry_status(
@@ -643,7 +638,7 @@ def parse_job_id(body: str, location: str | None) -> int:
     if match is not None:
         return int(match.group(0))
     if location is not None:
-        match = re.search(r"/var/log/jobs/(\d+)\.log", location)
+        match = re.search(rf"{re.escape(JOB_LOG_DIR)}/(\d+)\.log", location)
         if match is not None:
             return int(match.group(1))
     raise SlashinfraError(0, "invalid_response", "The job start did not report a job number.")

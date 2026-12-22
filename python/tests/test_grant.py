@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import sse_response
+from conftest import run_modes, sse_response
 
 from slashinfra import PermissionDeniedError
 from slashinfra.grant import AsyncSvm, Svm
@@ -70,8 +70,7 @@ def assert_grant_request(request: httpx.Request) -> None:
     assert request.url.params.get("si_access") is None
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_from_grant_parses_the_origin_and_refuses_bad_urls(mode: str) -> None:
+def case_from_grant_parses_the_origin_and_refuses_bad_urls(mode: str) -> None:
     cls: Any = Svm if mode == "sync" else AsyncSvm
     if mode == "sync":
         http: Any = httpx.Client(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))
@@ -96,8 +95,7 @@ def test_from_grant_parses_the_origin_and_refuses_bad_urls(mode: str) -> None:
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_sends_the_grant_header_and_a_clean_url(mode: str) -> None:
+def case_exec_sends_the_grant_header_and_a_clean_url(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -112,8 +110,7 @@ def test_exec_sends_the_grant_header_and_a_clean_url(mode: str) -> None:
     assert_grant_request(requests[0])
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_file_read_uses_the_same_grant_transport(mode: str) -> None:
+def case_file_read_uses_the_same_grant_transport(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -128,8 +125,7 @@ def test_file_read_uses_the_same_grant_transport(mode: str) -> None:
     assert_grant_request(requests[0])
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_jobs_start_and_list_use_the_same_grant_transport(mode: str) -> None:
+def case_jobs_start_and_list_use_the_same_grant_transport(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -160,8 +156,7 @@ def test_jobs_start_and_list_use_the_same_grant_transport(mode: str) -> None:
     assert_grant_request(requests[1])
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_a_403_maps_to_permission_denied(mode: str) -> None:
+def case_a_403_maps_to_permission_denied(mode: str) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             403,
@@ -173,3 +168,11 @@ def test_a_403_maps_to_permission_denied(mode: str) -> None:
         run(mode, handler, lambda vm: vm.files.read("/root/secret"))
 
     assert (raised.value.status, raised.value.code) == (403, "permission_denied")
+
+
+def test_grant(monkeypatch) -> None:
+    run_modes(monkeypatch, case_from_grant_parses_the_origin_and_refuses_bad_urls)
+    run_modes(monkeypatch, case_exec_sends_the_grant_header_and_a_clean_url)
+    run_modes(monkeypatch, case_file_read_uses_the_same_grant_transport)
+    run_modes(monkeypatch, case_jobs_start_and_list_use_the_same_grant_transport)
+    run_modes(monkeypatch, case_a_403_maps_to_permission_denied)

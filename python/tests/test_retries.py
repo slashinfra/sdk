@@ -4,14 +4,14 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Harness, sse_response, svm_created_payload, svm_payload, with_svm
+from conftest import Harness, run_modes, sse_response, svm_created_payload, svm_payload, with_svm
 
 from slashinfra import RateLimitError, SlashinfraError
 
 
 def patch_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     sleeps: list[float] = []
-    monkeypatch.setattr("slashinfra._client.time.sleep", sleeps.append)
+    monkeypatch.setattr("slashinfra._wait.time.sleep", sleeps.append)
 
     async def fake_sleep(delay: float) -> None:
         sleeps.append(delay)
@@ -20,8 +20,7 @@ def patch_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return sleeps
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_429_is_retried_with_retry_after(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_get_429_is_retried_with_retry_after(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     responses = [429, 200]
 
@@ -40,8 +39,7 @@ def test_get_429_is_retried_with_retry_after(mode: str, monkeypatch: pytest.Monk
     assert sleeps == [0.0]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_503_uses_exponential_backoff(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_get_503_uses_exponential_backoff(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     monkeypatch.setattr("slashinfra._core.jitter", lambda: 1.0)
     responses = [503, 200]
@@ -59,8 +57,7 @@ def test_get_503_uses_exponential_backoff(mode: str, monkeypatch: pytest.MonkeyP
     assert sleeps == [0.5]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_retry_after_is_capped_at_thirty_seconds(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_retry_after_is_capped_at_thirty_seconds(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     responses = [429, 200]
 
@@ -77,8 +74,7 @@ def test_retry_after_is_capped_at_thirty_seconds(mode: str, monkeypatch: pytest.
     assert sleeps == [30.0]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_retries_stop_after_the_configured_count(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_retries_stop_after_the_configured_count(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     requests: list[httpx.Request] = []
 
@@ -95,8 +91,7 @@ def test_retries_stop_after_the_configured_count(mode: str, monkeypatch: pytest.
     assert len(sleeps) == 2
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_exec_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     patch_sleeps(monkeypatch)
     svm_requests: list[httpx.Request] = []
 
@@ -116,8 +111,7 @@ def test_exec_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> No
     assert len(svm_requests) == 1
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_watch_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_watch_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     svm_requests: list[httpx.Request] = []
 
@@ -138,8 +132,7 @@ def test_watch_is_never_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> N
     assert sleeps == []
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_or_create_is_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_get_or_create_is_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     posts = 0
 
@@ -161,8 +154,7 @@ def test_get_or_create_is_retried(mode: str, monkeypatch: pytest.MonkeyPatch) ->
     assert sleeps == [0.0]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_plain_create_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_plain_create_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     requests: list[httpx.Request] = []
 
@@ -180,8 +172,7 @@ def test_plain_create_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch)
     assert sleeps == []
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_create_without_a_name_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_create_without_a_name_is_not_retried(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     posts = 0
 
@@ -199,8 +190,7 @@ def test_create_without_a_name_is_not_retried(mode: str, monkeypatch: pytest.Mon
     assert sleeps == []
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_429_is_retried_on_a_post_patch_or_exec(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_429_is_retried_on_a_post_patch_or_exec(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     posts = 0
 
@@ -252,8 +242,7 @@ def test_429_is_retried_on_a_post_patch_or_exec(mode: str, monkeypatch: pytest.M
     assert sleeps == [0.0, 0.0, 0.0]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_patch_is_not_retried_on_a_503(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_patch_is_not_retried_on_a_503(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     requests: list[httpx.Request] = []
 
@@ -270,8 +259,7 @@ def test_patch_is_not_retried_on_a_503(mode: str, monkeypatch: pytest.MonkeyPatc
     assert sleeps == []
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_429_stops_after_five_tries(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_429_stops_after_five_tries(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = patch_sleeps(monkeypatch)
     requests: list[httpx.Request] = []
 
@@ -286,3 +274,18 @@ def test_429_stops_after_five_tries(mode: str, monkeypatch: pytest.MonkeyPatch) 
 
     assert len(requests) == 5
     assert sleeps == [0.0] * 4
+
+
+def test_retries(monkeypatch) -> None:
+    run_modes(monkeypatch, case_get_429_is_retried_with_retry_after)
+    run_modes(monkeypatch, case_get_503_uses_exponential_backoff)
+    run_modes(monkeypatch, case_retry_after_is_capped_at_thirty_seconds)
+    run_modes(monkeypatch, case_retries_stop_after_the_configured_count)
+    run_modes(monkeypatch, case_exec_is_never_retried)
+    run_modes(monkeypatch, case_watch_is_never_retried)
+    run_modes(monkeypatch, case_get_or_create_is_retried)
+    run_modes(monkeypatch, case_plain_create_is_not_retried)
+    run_modes(monkeypatch, case_create_without_a_name_is_not_retried)
+    run_modes(monkeypatch, case_429_is_retried_on_a_post_patch_or_exec)
+    run_modes(monkeypatch, case_patch_is_not_retried_on_a_503)
+    run_modes(monkeypatch, case_429_stops_after_five_tries)

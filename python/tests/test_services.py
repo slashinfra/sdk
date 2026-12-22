@@ -3,7 +3,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Clock, Harness, sse_response, svm_payload
+from conftest import Clock, Harness, patch_attr, run_modes, sse_response, svm_payload
 
 from slashinfra import SlashinfraError
 
@@ -48,8 +48,7 @@ class _Clock:
         self.now += seconds
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_add_sends_the_exact_argv_and_reads_the_service(mode: str) -> None:
+def case_services_add_sends_the_exact_argv_and_reads_the_service(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -120,8 +119,7 @@ def test_services_add_sends_the_exact_argv_and_reads_the_service(mode: str) -> N
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_add_string_command_uses_bash_c(mode: str) -> None:
+def case_services_add_string_command_uses_bash_c(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -150,8 +148,7 @@ def test_services_add_string_command_uses_bash_c(mode: str) -> None:
     assert _args(requests[1]) == ["add", "web", "--", "/bin/bash", "-c", "npm start | tee log"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_list_get_change_remove_and_logs(mode: str) -> None:
+def case_services_list_get_change_remove_and_logs(mode: str) -> None:
     requests: list[httpx.Request] = []
     state = {"value": "running"}
 
@@ -230,8 +227,7 @@ def test_services_list_get_change_remove_and_logs(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_failure_surfaces_the_svc_message(mode: str) -> None:
+def case_services_failure_surfaces_the_svc_message(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -258,18 +254,19 @@ def test_services_failure_surfaces_the_svc_message(mode: str) -> None:
 
 def _patch_clock(monkeypatch: pytest.MonkeyPatch, mode: str) -> _Clock:
     clock = _Clock()
-    monkeypatch.setattr("slashinfra._svm._services.time", clock)
+    patch_attr(monkeypatch, f"slashinfra._{'async' if mode == 'async' else 'sync'}._svm._services", "time", clock)
+    if mode == "sync":
+        patch_attr(monkeypatch, "slashinfra._wait", "time", clock)
     if mode == "async":
 
         async def sleep(seconds: float) -> None:
             clock.advance(seconds)
 
-        monkeypatch.setattr("slashinfra._svm._services.asyncio.sleep", sleep)
+        monkeypatch.setattr("slashinfra._wait.asyncio.sleep", sleep)
     return clock
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_add_with_the_same_definition_keeps_the_running_service(mode: str) -> None:
+def case_services_add_with_the_same_definition_keeps_the_running_service(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -300,8 +297,7 @@ def test_services_add_with_the_same_definition_keeps_the_running_service(mode: s
     assert [_args(request) for request in requests] == [["ls", "--json"]]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_add_with_other_arguments_replaces_the_service(mode: str) -> None:
+def case_services_add_with_other_arguments_replaces_the_service(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -357,8 +353,7 @@ def test_services_add_with_other_arguments_replaces_the_service(mode: str) -> No
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_add_waits_for_the_port(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_services_add_waits_for_the_port(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_clock(monkeypatch, mode)
     requests: list[httpx.Request] = []
     states = ["starting", "starting", "running"]
@@ -390,8 +385,7 @@ def test_services_add_waits_for_the_port(mode: str, monkeypatch: pytest.MonkeyPa
     assert [_args(request)[0] for request in requests] == ["ls", "add", "get", "get", "get"]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_add_wait_timeout(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def case_services_add_wait_timeout(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_clock(monkeypatch, mode)
     requests: list[httpx.Request] = []
 
@@ -432,8 +426,7 @@ def test_services_add_wait_timeout(mode: str, monkeypatch: pytest.MonkeyPatch) -
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_services_reject_an_invalid_document(mode: str) -> None:
+def case_services_reject_an_invalid_document(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -455,8 +448,7 @@ def test_services_reject_an_invalid_document(mode: str) -> None:
     assert raised.value.code == "invalid_response"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_ports_share_opens_and_presigns(mode: str) -> None:
+def case_ports_share_opens_and_presigns(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -505,8 +497,7 @@ def test_ports_share_opens_and_presigns(mode: str) -> None:
     assert json.loads(api_requests[2].content) == {"ttl_s": 3600}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_ports_share_public_has_no_expiry(mode: str) -> None:
+def case_ports_share_public_has_no_expiry(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -541,8 +532,7 @@ def test_ports_share_public_has_no_expiry(mode: str) -> None:
     assert json.loads(api_requests[1].content) == {"access": "public"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_jobs_run_returns_exit_code_and_logs(mode: str) -> None:
+def case_jobs_run_returns_exit_code_and_logs(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -575,9 +565,10 @@ def test_jobs_run_returns_exit_code_and_logs(mode: str) -> None:
     assert requests[2].url.path == "/var/log/jobs/7.log"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_jobs_run_timeout_returns_none_and_partial_logs(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("slashinfra._svm._jobs.time", Clock(0.0, 0.0, 100.0))
+def case_jobs_run_timeout_returns_none_and_partial_logs(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_attr(
+        monkeypatch, f"slashinfra._{'async' if mode == 'async' else 'sync'}._svm._jobs", "time", Clock(0.0, 0.0, 100.0)
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
@@ -602,3 +593,19 @@ def test_jobs_run_timeout_returns_none_and_partial_logs(mode: str, monkeypatch: 
 
     assert result.exit_code is None
     assert result.logs == "partial\n"
+
+
+def test_services(monkeypatch) -> None:
+    run_modes(monkeypatch, case_services_add_sends_the_exact_argv_and_reads_the_service)
+    run_modes(monkeypatch, case_services_add_string_command_uses_bash_c)
+    run_modes(monkeypatch, case_services_list_get_change_remove_and_logs)
+    run_modes(monkeypatch, case_services_failure_surfaces_the_svc_message)
+    run_modes(monkeypatch, case_services_add_with_the_same_definition_keeps_the_running_service)
+    run_modes(monkeypatch, case_services_add_with_other_arguments_replaces_the_service)
+    run_modes(monkeypatch, case_services_add_waits_for_the_port)
+    run_modes(monkeypatch, case_services_add_wait_timeout)
+    run_modes(monkeypatch, case_services_reject_an_invalid_document)
+    run_modes(monkeypatch, case_ports_share_opens_and_presigns)
+    run_modes(monkeypatch, case_ports_share_public_has_no_expiry)
+    run_modes(monkeypatch, case_jobs_run_returns_exit_code_and_logs)
+    run_modes(monkeypatch, case_jobs_run_timeout_returns_none_and_partial_logs)

@@ -7,58 +7,10 @@ from typing import TYPE_CHECKING, ClassVar
 if TYPE_CHECKING:
     from slashinfra import _models
 
-_CLIENT_ERRORS: dict[str, tuple[str | None, str | None, str]] = {
-    "api_key_missing": (
-        "Set SI_API_KEY to a key from https://console.slashinfra.com/keys, or pass api_key.",
-        "Keep the key in a secret store or SI_API_KEY, never in code.",
-        "https://slashinfra.com/docs/platform/api-keys",
-    ),
-    "old_api_key": (
-        "Create a new key at https://console.slashinfra.com/keys and set SI_API_KEY to it.",
-        "Create keys in the console; a key is shown once.",
-        "https://slashinfra.com/docs/platform/api-keys",
-    ),
-    "network_error": (
-        "Check the network and any proxy, then retry.",
-        "Raise max_retries for unstable networks.",
-        "https://slashinfra.com/docs/reference/sdks#retries-and-timeouts",
-    ),
-    "invalid_response": (
-        "Retry; if it repeats, update the SDK.",
-        "Keep the SDK up to date.",
-        "https://slashinfra.com/docs/reference/sdks",
-    ),
-    "stream_ended": (
-        "Stream the session again: it resumes from the last event.",
-        None,
-        "https://slashinfra.com/docs/platform/agent-sessions",
-    ),
-    "agent_failed": (
-        "Read the agent's terminal output for the cause.",
-        None,
-        "https://slashinfra.com/docs/platform/agent-sessions",
-    ),
-    "agent_session": (
-        "Read the agent's terminal output for the cause.",
-        None,
-        "https://slashinfra.com/docs/platform/agent-sessions",
-    ),
-    "aborted": (None, None, "https://slashinfra.com/docs/reference/sdks"),
-    "invalid_signature": (
-        "Verify with the secret returned when the webhook was set or last rotated, and the raw request body.",
-        "Store the webhook secret when you set the webhook; rotate it with vm.inbox.webhook.rotate() if it leaks.",
-        "https://slashinfra.com/docs/platform/email",
-    ),
-    "unexpected_redirect": (
-        "Check SI_BASE_URL: an access gate or another server answered instead of the SlashInfra API.",
-        None,
-        "https://slashinfra.com/docs/reference/sdks",
-    ),
-}
+from ._shared import CLIENT_ERRORS, FIX_OVERRIDES
 
-_FIX_OVERRIDES: dict[str, str] = {
-    "unauthorized": "Set SI_API_KEY to a valid key from https://console.slashinfra.com/keys.",
-}
+_CLIENT_ERRORS = CLIENT_ERRORS
+_FIX_OVERRIDES = FIX_OVERRIDES
 
 
 def _render_error(  # noqa: PLR0913, PLR0917 - one argument per rendered line

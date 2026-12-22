@@ -11,16 +11,13 @@ Example:
 from ._agents import (
     AgentDone,
     AgentEvent,
-    AgentRun,
     AgentRunResult,
     AgentSessionInfo,
     AgentStatus,
     AgentText,
     AgentTool,
-    AsyncAgentRun,
-    AsyncSvmAgents,
-    SvmAgents,
 )
+from ._async._agents import AsyncAgentRun, AsyncSvmAgents
 from ._client import AsyncSlashinfra, Slashinfra
 from ._core import VERSION as __version__  # noqa: N811 - public API
 from ._core import JobInfo, JobResult
@@ -229,6 +226,7 @@ from ._svm import (
     TerminalStream,
     WatchEvent,
 )
+from ._sync._agents import AgentRun, SvmAgents
 from ._webhooks import WebhookSignatureError, verify_webhook
 
 __all__ = [

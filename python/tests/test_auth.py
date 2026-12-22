@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 import pytest
-from conftest import svm_payload, whoami_payload
+from conftest import modes_dir, run_modes, svm_payload, whoami_payload
 
 from slashinfra import AsyncSlashinfra, AuthenticationError, Grant, Slashinfra, SlashinfraError
 
@@ -172,8 +172,7 @@ def run_client(
     return asyncio.run(go())
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_discovery_client_credentials_and_renewal_once_below_sixty_seconds(
+def case_discovery_client_credentials_and_renewal_once_below_sixty_seconds(
     mode: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     base = 1_800_000_000.0
@@ -224,8 +223,7 @@ def test_discovery_client_credentials_and_renewal_once_below_sixty_seconds(
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_old_api_key_is_refused_before_any_request(mode: str) -> None:
+def case_old_api_key_is_refused_before_any_request(mode: str) -> None:
     server = FakeServer()
     with pytest.raises(AuthenticationError) as raised:
         run_client(mode, server, lambda si: si.whoami(), api_key="si_legacykey")
@@ -234,8 +232,7 @@ def test_old_api_key_is_refused_before_any_request(mode: str) -> None:
     assert server.requests == []
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_machines_token_is_cached_across_two_calls(mode: str) -> None:
+def case_machines_token_is_cached_across_two_calls(mode: str) -> None:
     server = FakeServer()
 
     def run(si: Any) -> object:
@@ -270,8 +267,7 @@ def test_machines_token_is_cached_across_two_calls(mode: str) -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:  # noqa: PLR0915 - one scenario
+def case_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:
     server = FakeServer()
 
     def run(si: Any) -> object:
@@ -376,8 +372,7 @@ def test_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:  # noqa: 
     assert during == 0  # no token or exchange request before invalid_ttl
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_workload_identity_program_jwt_bearer_grant(mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def case_workload_identity_program_jwt_bearer_grant(mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("SI_API_KEY", raising=False)
     identity = tmp_path / "si-identity"
     log = tmp_path / "args.txt"
@@ -420,8 +415,7 @@ def test_workload_identity_program_jwt_bearer_grant(mode: str, monkeypatch: pyte
     assert host_request.headers["Authorization"] == "Bearer workload-slashinfra.dev"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_workload_identity_refuses_a_narrowed_grant(mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def case_workload_identity_refuses_a_narrowed_grant(mode: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("SI_API_KEY", raising=False)
     identity = tmp_path / "si-identity"
     identity.write_text('#!/bin/sh\nprintf "workload-assertion\\n"\n')
@@ -455,8 +449,7 @@ def test_workload_identity_refuses_a_narrowed_grant(mode: str, monkeypatch: pyte
     assert run_client(mode, server, run, api_key=None) == ("grant_needs_api_key", 0)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_first_exec_on_a_second_svm_makes_no_auth_request(mode: str) -> None:
+def case_first_exec_on_a_second_svm_makes_no_auth_request(mode: str) -> None:
     server = FakeServer()
 
     def run(si: Any) -> object:
@@ -487,8 +480,7 @@ def test_first_exec_on_a_second_svm_makes_no_auth_request(mode: str) -> None:
     assert {request.headers["Authorization"] for request in host_requests} == {"Bearer machines-1"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_twenty_parallel_first_execs_make_one_auth_request(mode: str) -> None:
+def case_twenty_parallel_first_execs_make_one_auth_request(mode: str) -> None:
     server = FakeServer()
     count = 20
 
@@ -509,8 +501,7 @@ def test_twenty_parallel_first_execs_make_one_auth_request(mode: str) -> None:
     assert len(machines) == 1
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_port_host_does_not_get_the_machines_token(mode: str) -> None:
+def case_port_host_does_not_get_the_machines_token(mode: str) -> None:
     server = FakeServer()
     port_origin = "https://3000-6f1c0f0e8a.slashinfra.dev"
 
@@ -530,8 +521,7 @@ def test_port_host_does_not_get_the_machines_token(mode: str) -> None:
     assert dict(form_of(exchanges[0]))["resource"] == port_origin
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_machines_token_is_refreshed_once_after_401_invalid_token(mode: str) -> None:
+def case_machines_token_is_refreshed_once_after_401_invalid_token(mode: str) -> None:
     server = FakeServer()
     host_calls = 0
 
@@ -576,3 +566,26 @@ def test_machines_token_is_refreshed_once_after_401_invalid_token(mode: str) -> 
     assert len(machines) == 2
     host_requests = [request for request in server.requests if str(request.url).startswith(ORIGIN)]
     assert host_requests[-1].headers["Authorization"] == "Bearer machines-2"
+
+
+def test_auth(monkeypatch, tmp_path) -> None:
+    run_modes(monkeypatch, case_discovery_client_credentials_and_renewal_once_below_sixty_seconds)
+    run_modes(monkeypatch, case_old_api_key_is_refused_before_any_request)
+    run_modes(monkeypatch, case_machines_token_is_cached_across_two_calls)
+    run_modes(monkeypatch, case_grant_create_shape_invalid_ttl_and_revoke)
+    modes_dir(
+        monkeypatch,
+        tmp_path,
+        "test_workload_identity_program_jwt_bearer_grant",
+        case_workload_identity_program_jwt_bearer_grant,
+    )
+    modes_dir(
+        monkeypatch,
+        tmp_path,
+        "test_workload_identity_refuses_a_narrowed_grant",
+        case_workload_identity_refuses_a_narrowed_grant,
+    )
+    run_modes(monkeypatch, case_first_exec_on_a_second_svm_makes_no_auth_request)
+    run_modes(monkeypatch, case_twenty_parallel_first_execs_make_one_auth_request)
+    run_modes(monkeypatch, case_port_host_does_not_get_the_machines_token)
+    run_modes(monkeypatch, case_machines_token_is_refreshed_once_after_401_invalid_token)

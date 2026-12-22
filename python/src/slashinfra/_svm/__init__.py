@@ -2,36 +2,30 @@
 
 from __future__ import annotations
 
-from ._desktop import AsyncSvmBrowser, AsyncSvmDesktop, SvmBrowser, SvmDesktop
-from ._files import AsyncSvmFiles, SvmFiles
-from ._grants import AsyncSvmGrants, SvmGrants
-from ._handle import AsyncSvm, Svm
-from ._inbox import (
+from slashinfra._async._svm import (
+    AsyncJob,
+    AsyncSvm,
+    AsyncSvmBrowser,
+    AsyncSvmDesktop,
+    AsyncSvmFiles,
+    AsyncSvmGrants,
     AsyncSvmInbox,
     AsyncSvmInboxTelegram,
     AsyncSvmInboxTelegramUsers,
     AsyncSvmInboxWebhook,
+    AsyncSvmJobs,
     AsyncSvmMessages,
-    SvmInbox,
-    SvmInboxTelegram,
-    SvmInboxTelegramUsers,
-    SvmInboxWebhook,
-    SvmMessages,
-)
-from ._jobs import AsyncJob, AsyncSvmJobs, Job, SvmJobs
-from ._ports import AsyncSvmPorts, SvmPorts
-from ._schedules import AsyncSvmScheduleRuns, AsyncSvmSchedules, SvmScheduleRuns, SvmSchedules
-from ._services import AsyncSvmServices, SvmServices
-from ._sleep import AsyncSvmSleep, SvmSleep
-from ._snapshots import AsyncSvmSnapshots, SvmSnapshots
-from ._terminals import (
+    AsyncSvmPorts,
+    AsyncSvmScheduleRuns,
+    AsyncSvmSchedules,
+    AsyncSvmServices,
+    AsyncSvmSleep,
+    AsyncSvmSnapshots,
     AsyncSvmTerminals,
     AsyncTerminal,
-    SvmTerminals,
-    Terminal,
-    TerminalStream,
 )
-from ._types import (
+from slashinfra._svm_stream import TerminalStream
+from slashinfra._svm_types import (
     BrowserEndpoint,
     CursorPosition,
     DirEntry,
@@ -49,6 +43,28 @@ from ._types import (
     ServiceState,
     TerminalInfo,
     WatchEvent,
+)
+from slashinfra._sync._svm import (
+    Job,
+    Svm,
+    SvmBrowser,
+    SvmDesktop,
+    SvmFiles,
+    SvmGrants,
+    SvmInbox,
+    SvmInboxTelegram,
+    SvmInboxTelegramUsers,
+    SvmInboxWebhook,
+    SvmJobs,
+    SvmMessages,
+    SvmPorts,
+    SvmScheduleRuns,
+    SvmSchedules,
+    SvmServices,
+    SvmSleep,
+    SvmSnapshots,
+    SvmTerminals,
+    Terminal,
 )
 
 __all__ = [

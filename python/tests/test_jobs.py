@@ -2,7 +2,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Clock, Harness, svm_payload, with_svm
+from conftest import Clock, Harness, patch_attr, run_modes, svm_payload, with_svm
 
 from slashinfra import NotFoundError
 
@@ -13,8 +13,7 @@ JOB_LIST = (
 )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_start_script_sends_body_and_parses_the_number(mode: str) -> None:
+def case_start_script_sends_body_and_parses_the_number(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -34,8 +33,7 @@ def test_start_script_sends_body_and_parses_the_number(mode: str) -> None:
     assert requests[0].content == b"npm run build"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_start_with_a_key_and_argv(mode: str) -> None:
+def case_start_with_a_key_and_argv(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -54,8 +52,7 @@ def test_start_with_a_key_and_argv(mode: str) -> None:
     assert requests[0].content == b""
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_start_falls_back_to_the_location_header(mode: str) -> None:
+def case_start_falls_back_to_the_location_header(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -67,8 +64,7 @@ def test_start_falls_back_to_the_location_header(mode: str) -> None:
     assert Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run).id == 9
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_list_parses_the_tab_separated_rows(mode: str) -> None:
+def case_list_parses_the_tab_separated_rows(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -89,8 +85,7 @@ def test_list_parses_the_tab_separated_rows(mode: str) -> None:
     assert jobs[0].command == "npm run build"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_returns_a_job_or_raises_not_found(mode: str) -> None:
+def case_get_returns_a_job_or_raises_not_found(mode: str) -> None:
     responses = [
         httpx.Response(200, text=JOB_LIST, headers={"x-exit-code": "0"}),
         httpx.Response(200, text="job: no job 99\n", headers={"x-exit-code": "127"}),
@@ -114,8 +109,7 @@ def test_get_returns_a_job_or_raises_not_found(mode: str) -> None:
     assert Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run).id == 3
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_get_of_a_missing_job_raises_not_found(mode: str) -> None:
+def case_get_of_a_missing_job_raises_not_found(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -135,8 +129,7 @@ def test_get_of_a_missing_job_raises_not_found(mode: str) -> None:
         Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_polls_while_the_server_reports_a_timeout(mode: str) -> None:
+def case_wait_polls_while_the_server_reports_a_timeout(mode: str) -> None:
     requests: list[httpx.Request] = []
     responses = [
         httpx.Response(200, text="timeout", headers={"x-timeout": "1", "x-exit-code": "124"}),
@@ -169,9 +162,10 @@ def test_wait_polls_while_the_server_reports_a_timeout(mode: str) -> None:
     assert requests[0].url.params["timeout"] == "25"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_returns_running_at_the_deadline(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("slashinfra._svm._jobs.time", Clock(0.0, 0.0, 100.0))
+def case_wait_returns_running_at_the_deadline(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_attr(
+        monkeypatch, f"slashinfra._{'async' if mode == 'async' else 'sync'}._svm._jobs", "time", Clock(0.0, 0.0, 100.0)
+    )
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -200,8 +194,7 @@ def test_wait_returns_running_at_the_deadline(mode: str, monkeypatch: pytest.Mon
     assert requests[0].url.params["timeout"] == "10"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_wait_parses_a_killed_job(mode: str) -> None:
+def case_wait_parses_a_killed_job(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.test":
             return httpx.Response(200, json=svm_payload())
@@ -224,8 +217,7 @@ def test_wait_parses_a_killed_job(mode: str) -> None:
     assert (result.exit_code, result.state) == (137, "oom")
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_logs_and_kill(mode: str) -> None:
+def case_logs_and_kill(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -259,3 +251,16 @@ def test_logs_and_kill(mode: str) -> None:
     assert logs == "built\n"
     assert requests[0].url.path == "/var/log/jobs/3.log"
     assert requests[1].url.params.get_list("arg") == ["kill", "3"]
+
+
+def test_jobs(monkeypatch) -> None:
+    run_modes(monkeypatch, case_start_script_sends_body_and_parses_the_number)
+    run_modes(monkeypatch, case_start_with_a_key_and_argv)
+    run_modes(monkeypatch, case_start_falls_back_to_the_location_header)
+    run_modes(monkeypatch, case_list_parses_the_tab_separated_rows)
+    run_modes(monkeypatch, case_get_returns_a_job_or_raises_not_found)
+    run_modes(monkeypatch, case_get_of_a_missing_job_raises_not_found)
+    run_modes(monkeypatch, case_wait_polls_while_the_server_reports_a_timeout)
+    run_modes(monkeypatch, case_wait_returns_running_at_the_deadline)
+    run_modes(monkeypatch, case_wait_parses_a_killed_job)
+    run_modes(monkeypatch, case_logs_and_kill)

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import inspect
 import os
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
@@ -14,6 +16,48 @@ from slashinfra import AsyncSlashinfra, Slashinfra
 os.environ.setdefault("SI_TEST_SVM_IDENTITY_PATH", str(Path(__file__).with_name("missing-si-identity")))
 
 T = TypeVar("T")
+
+
+def patch_attr(monkeypatch, path: str, name: str, value: object) -> None:
+    monkeypatch.setattr(importlib.import_module(path), name, value)
+
+
+def step(name: str, fn: Callable[[], object]) -> None:
+    try:
+        fn()
+    except Exception as error:
+        raise AssertionError(f"step failed: {name}") from error  # noqa: TRY003 - the step name is the failure message
+
+
+def run_modes(monkeypatch, *cases: Callable[..., object]) -> None:
+    for fn in cases:
+        for mode in ("sync", "async"):
+            with monkeypatch.context() as m:
+                step(f"{getattr(fn, '__name__', 'case')} [{mode}]", partial(_run_case, fn, mode, m))
+
+
+def modes(monkeypatch, name: str, fn: Callable[[str, Any], object]) -> None:
+    for mode in ("sync", "async"):
+        with monkeypatch.context() as m:
+            step(f"{name} [{mode}]", partial(fn, mode, m))
+
+
+def modes_dir(monkeypatch, tmp_path: Path, name: str, fn: Callable[[str, Any, Path], object]) -> None:
+    for mode in ("sync", "async"):
+        with monkeypatch.context() as m:
+            local = tmp_path / f"{name} [{mode}]"
+            local.mkdir(parents=True, exist_ok=True)
+            step(f"{name} [{mode}]", partial(fn, mode, m, local))
+
+
+def _run_case(fn: Callable[..., object], mode: str, m: Any) -> object:
+    return fn(mode, m) if _takes_monkeypatch(fn) else fn(mode)
+
+
+def _takes_monkeypatch(fn: Callable[..., object]) -> bool:
+    parameters = inspect.signature(fn).parameters
+    return len(parameters) >= 2 and list(parameters)[1] == "monkeypatch"
+
 
 Handler = Callable[[httpx.Request], httpx.Response]
 

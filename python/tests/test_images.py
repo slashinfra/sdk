@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Harness, sse_response, svm_payload, with_svm
+from conftest import Harness, modes_dir, run_modes, sse_response, step, svm_payload, with_svm
 
 from slashinfra import Slashinfra, Snapshot, SnapshotFailedError
 
@@ -43,8 +43,7 @@ def _snapshot(**overrides: object) -> dict[str, object]:
     return record
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_snapshot_from_image_waits_and_creates_svm(mode: str) -> None:
+def case_snapshot_from_image_waits_and_creates_svm(mode: str) -> None:
     requests: list[httpx.Request] = []
     polls: list[str] = []
 
@@ -88,8 +87,7 @@ def test_snapshot_from_image_waits_and_creates_svm(mode: str) -> None:
     assert json.loads(posts[0].content) == {"name": "db", "snapshot": "postgres-17-a1b2"}
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_snapshot_reuse_ready_skips_polling(mode: str) -> None:
+def case_snapshot_reuse_ready_skips_polling(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -103,8 +101,7 @@ def test_snapshot_reuse_ready_skips_polling(mode: str) -> None:
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_snapshot_failure_and_timeout(mode: str) -> None:
+def case_snapshot_failure_and_timeout(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/snapshots":
             return httpx.Response(202, json={**_snapshot(state="creating"), "reused": False})
@@ -138,8 +135,7 @@ def test_snapshot_failure_and_timeout(mode: str) -> None:
         Harness(mode, timeout_handler, api_key="si_key_test.secret", base_url="https://api.test").run(run_timeout)
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_snapshot_archive_upload(mode: str) -> None:
+def case_snapshot_archive_upload(mode: str) -> None:
     content = b"\x01\x02\x03\x04"
     digest = hashlib.sha256(content).hexdigest()
     requests: list[httpx.Request] = []
@@ -187,8 +183,7 @@ def test_snapshot_archive_upload(mode: str) -> None:
         )
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_exec_user_and_jobs_options(mode: str) -> None:
+def case_exec_user_and_jobs_options(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -225,8 +220,7 @@ def test_exec_user_and_jobs_options(mode: str) -> None:
     assert job.url.params["user"] == "postgres"
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_files_upload_dir_and_download_dir(mode: str, tmp_path: Any) -> None:
+def case_files_upload_dir_and_download_dir(mode: str, tmp_path: Any) -> None:
     local = tmp_path / "local"
     local.mkdir()
     (local / "a.txt").write_text("hello")
@@ -277,8 +271,7 @@ def test_files_upload_dir_and_download_dir(mode: str, tmp_path: Any) -> None:
     assert stat.S_IMODE((out / "sub").stat().st_mode) == 0o750
 
 
-@pytest.mark.parametrize("mode", ["sync", "async"])
-def test_connection_registry_create(mode: str) -> None:
+def case_connection_registry_create(mode: str) -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -311,7 +304,7 @@ def test_connection_registry_create(mode: str) -> None:
     assert json.loads(requests[0].content)["auth"] == "basic"
 
 
-def test_client_reads_si_config_dir_api_url(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+def case_client_reads_si_config_dir_api_url(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     (tmp_path / "config.json").write_text('{"api_url": "https://config.test/"}')
     monkeypatch.setenv("SI_CONFIG_DIR", str(tmp_path))
     monkeypatch.delenv("SI_BASE_URL", raising=False)
@@ -344,3 +337,24 @@ def test_client_reads_si_config_dir_api_url(monkeypatch: pytest.MonkeyPatch, tmp
     si.snapshots.list()
     si.close()
     assert any(str(request.url).startswith("https://config.test/snapshots") for request in requests)
+
+
+def test_images(monkeypatch, tmp_path) -> None:
+    run_modes(monkeypatch, case_snapshot_from_image_waits_and_creates_svm)
+    run_modes(monkeypatch, case_snapshot_reuse_ready_skips_polling)
+    run_modes(monkeypatch, case_snapshot_failure_and_timeout)
+    run_modes(monkeypatch, case_snapshot_archive_upload)
+    run_modes(monkeypatch, case_exec_user_and_jobs_options)
+    modes_dir(
+        monkeypatch,
+        tmp_path,
+        "test_files_upload_dir_and_download_dir",
+        lambda mode, _, local: case_files_upload_dir_and_download_dir(mode, local),
+    )
+    run_modes(monkeypatch, case_connection_registry_create)
+    with monkeypatch.context() as m:
+        local = tmp_path / "test_client_reads_si_config_dir_api_url"
+        local.mkdir(parents=True, exist_ok=True)
+        step(
+            "test_client_reads_si_config_dir_api_url", lambda: lambda: case_client_reads_si_config_dir_api_url(m, local)
+        )
