@@ -2,7 +2,7 @@
 name: si
 description: "Use before any si command or slashinfra task: create and reach cloud SVMs (microVMs), run commands, copy files, open ports, run coding agents, snapshot and fork. Gives every si command in one read, so you never walk --help."
 metadata:
-  version: 0.11.0
+  version: 0.11.1
 ---
 
 # si
