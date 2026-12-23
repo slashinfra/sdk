@@ -34,6 +34,8 @@ class ConnectionsMixin:
                 if state.get('project_refused'):
                     return 403, {}, error_body('forbidden_permission')
                 return 200, {}, {'id': 'proj_x', 'name': 'default', 'created_ms': 0, 'default_profile': {'id': 'prof_agents', 'name': 'agents'}}
+            if method == 'GET' and base == '/profiles':
+                return 200, {}, [profile_row('agents'), profile_row('web-team', id='prof_web')]
             if method == 'GET' and base == '/profiles/prof_agents':
                 return 200, {}, profile_row('agents')
             if method == 'POST' and base == '/connections':
@@ -351,6 +353,14 @@ class ConnectionsMixin:
             self.assertEqual(cleared.stdout, b'')
             self.assertEqual(json.loads(requests[-1][2]), {'default_profile': None})
             self.assertEqual(requests[-1][1], '/projects/default')
+
+        with self.subTest(step='profile ls and show name the default profile'):
+            listed = self.run_cli('profile', 'ls').stdout.decode().splitlines()
+            self.assertEqual([line.split()[1:3] for line in listed[1:]], [['agents', 'yes'], ['web-team', 'node,']])
+            self.assertIn('default:     yes', self.run_cli('profile', 'show', 'prof_agents').stdout.decode())
+            state['project_refused'] = True
+            self.assertNotIn('default:', self.run_cli('profile', 'show', 'prof_agents').stdout.decode())
+            state['project_refused'] = False
 
         with self.subTest(step='the default profile is applied by the CLI and named on stderr'):
             requests.clear()

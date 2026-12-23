@@ -29,16 +29,18 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
                 if rows.is_empty() {
                     eprintln!("no profiles; run si profile create <name>");
                 } else {
+                    let default = default_profile(&connection, project)?;
                     table(
                         &[
-                            "id", "name", "toolsets", "env", "inbox", "senders", "filter",
-                            "domains", "updated",
+                            "id", "name", "default", "toolsets", "env", "inbox", "senders",
+                            "filter", "domains", "updated",
                         ],
                         rows.iter()
                             .map(|row| {
                                 vec![
                                     text(row, "id"),
                                     text(row, "name"),
+                                    default_text(default.as_ref(), row).to_owned(),
                                     toolsets_text(row),
                                     count_of(row, "env").to_string(),
                                     inbox_text(row),
@@ -65,6 +67,11 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
             } else {
                 println!("id:          {}", text(&body, "id"));
                 println!("name:        {}", text(&body, "name"));
+                let default = default_profile(&connection, project)?;
+                let default = default_text(default.as_ref(), &body);
+                if !default.is_empty() {
+                    println!("default:     {default}");
+                }
                 println!("toolsets:    {}", toolsets_text(&body));
                 println!("env:         {}", env_text(&body));
                 println!("inbox:       {}", inbox_text(&body));
@@ -361,6 +368,14 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
 
 fn path(profile: &str) -> String {
     format!("/profiles/{}", encode(profile))
+}
+
+/// "yes" for the default profile of the project; empty otherwise, also for a key that may not read the project.
+fn default_text(default: Option<&(String, String)>, profile: &Value) -> &'static str {
+    match default {
+        Some((id, _)) if *id == text(profile, "id") => "yes",
+        _ => "",
+    }
 }
 
 /// The default profile of the project and its display name, or None when the project has none.
