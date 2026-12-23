@@ -159,7 +159,7 @@ export interface paths {
     put?: never;
     /**
      * Start a connection
-     * @description Starts a connection flow for one provider: OAuth2 gets an authorize URL built with PKCE, and the GitHub App gets its install URL. The provider sends the person back to `GET /connections/callback`, which stores the connection.
+     * @description Starts a connection: an OAuth2 provider or own OAuth app answers an authorize URL built with PKCE, a pasted API token answers 201 with the connection, and the GitHub App answers its install URL. The provider sends the person back to `GET /connections/callback`, which holds the result until the person finishes it in the console.
      */
     post: operations["connections.create"];
     delete?: never;
@@ -7137,6 +7137,8 @@ export interface operations {
        * @description `unknown_provider`: This provider is not supported.
        *     `provider_unavailable`: This provider is not available.
        *     `connection_failed`: The connection could not be completed.
+       *     `bad_request`: The request is not valid.
+       *     `invalid_name`: The name is not valid.
        */
       400: {
         headers: {
@@ -7168,8 +7170,20 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `connection_exists`: The project already has a connection for this host. */
+      /**
+       * @description `connection_exists`: The project already has a connection for this host.
+       *     `name_taken`: This name is already used.
+       */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `provider_refused`: The provider refused these credentials. */
+      422: {
         headers: {
           [name: string]: unknown;
         };
