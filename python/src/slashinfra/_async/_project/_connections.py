@@ -1,0 +1,148 @@
+"""The connections of one project, without a `project` option."""
+
+from __future__ import annotations
+
+import builtins
+from typing import TYPE_CHECKING, Protocol, Unpack
+
+from slashinfra import _models
+
+if TYPE_CHECKING:
+    from slashinfra import _fields
+
+
+class AsyncProjectConnections(Protocol):
+    """The connections of one project, for AsyncProjectClient.
+
+    Example:
+        >>> [connection.name for connection in await acme.connections.list()]
+        ['github']
+    """
+
+    async def list(self, *, provider: str | None = None) -> builtins.list[_models.Connection]:
+        """Return the connections of the view's project.
+
+        Args:
+            provider: Keep only the connections of this provider id.
+
+        Returns:
+            The connections of the project.
+
+        Example:
+            >>> [connection.name for connection in await acme.connections.list()]
+            ['github']
+        """
+        ...
+
+    async def create(
+        self,
+        **fields: Unpack[_fields.ConnectionCreate],  # ty: ignore[invalid-type-form]
+    ) -> _models.ConnectionAuthorization | _models.ConnectionTailscaleAuthorization | _models.Connection:
+        """Start a connection in the view's project.
+
+        Args:
+            **fields: The create fields, such as `provider`.
+
+        Returns:
+            The authorization answer or the created connection.
+
+        Example:
+            >>> await acme.connections.create(provider="github")
+        """
+        ...
+
+    async def get(self, ref: str) -> _models.ConnectionDetail:
+        """Return one connection of the view's project.
+
+        Args:
+            ref: The connection id or its name in the project.
+
+        Returns:
+            The connection detail.
+
+        Example:
+            >>> await acme.connections.get("github")
+        """
+        ...
+
+    async def update(
+        self,
+        ref: str,
+        **fields: Unpack[_fields.ConnectionUpdate],
+    ) -> _models.Connection:
+        """Rename a connection of the view's project.
+
+        Args:
+            ref: The connection id or its name in the project.
+            **fields: The new `name`.
+
+        Returns:
+            The renamed connection.
+
+        Example:
+            >>> (await acme.connections.update("github", name="work-github")).name
+            'work-github'
+        """
+        ...
+
+    async def delete(self, ref: str) -> None:
+        """Delete a connection of the view's project.
+
+        Args:
+            ref: The connection id or its name in the project.
+
+        Example:
+            >>> await acme.connections.delete("github")
+        """
+        ...
+
+    async def reconnect(
+        self, ref: str
+    ) -> _models.ConnectionAuthorization | _models.ConnectionTailscaleAuthorization | _models.Connection:
+        """Reconnect a connection of the view's project.
+
+        Args:
+            ref: The connection id or its name in the project.
+
+        Returns:
+            The authorization answer or the reconnected connection.
+
+        Example:
+            >>> await acme.connections.reconnect("github")
+        """
+        ...
+
+    async def uses(
+        self,
+        ref: str,
+        *,
+        cursor: str | None = None,
+    ) -> _models.ConnectionUses:
+        """Return one page of the SVMs and profiles that use a connection.
+
+        Args:
+            ref: The connection id or its name in the project.
+            cursor: The `next_cursor` of the previous page.
+
+        Returns:
+            One page of uses.
+
+        Example:
+            >>> await acme.connections.uses("github")
+        """
+        ...
+
+    async def wait(self, id: str, timeout: float) -> _models.ConnectionDetail:
+        """Wait until the redirect flow of a connection finishes.
+
+        Args:
+            id: The connection id that the flow started.
+            timeout: The longest wait in seconds.
+
+        Returns:
+            The finished connection detail.
+
+        Example:
+            >>> await acme.connections.wait("conn_6f1c0f0e8a", 120)
+        """
+        ...

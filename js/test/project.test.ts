@@ -13,6 +13,13 @@ const SHARED = operations.operations;
 
 const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "agentSessions.list": (view) => view.agentSessions.list(),
+  "connections.create": (view) => view.connections.create({ provider: "github" }),
+  "connections.delete": (view) => view.connections.delete("github"),
+  "connections.get": (view) => view.connections.get("github"),
+  "connections.list": (view) => view.connections.list(),
+  "connections.reconnect": (view) => view.connections.reconnect("github"),
+  "connections.update": (view) => view.connections.update("github", { name: "work-github" }),
+  "connections.uses": (view) => view.connections.uses("github"),
   "commands.exec": (view) => view.commands.exec({ svms: ["build-1"], script: "true" }),
   "commands.readFile": (view) =>
     view.commands.readFile({ svm: "build-1", path: "/home/user/notes.txt" }),
@@ -186,16 +193,7 @@ it("runs the project scenarios", async () => {
   await step("does not expose organization-wide resources or global catalogs", async () => {
     const { view } = client();
 
-    for (const name of [
-      "projects",
-      "sshKeys",
-      "keys",
-      "toolsets",
-      "self",
-      "audit",
-      "connections",
-      "whoami",
-    ]) {
+    for (const name of ["projects", "sshKeys", "keys", "toolsets", "self", "audit", "whoami"]) {
       expect(name in view, name).toBe(false);
     }
     expect("presets" in view.secrets).toBe(false);

@@ -152,7 +152,7 @@ it("runs the coverage scenarios", async () => {
       "GET /toolsets",
       "GET /whoami",
     ]);
-    expect(await requests[0]?.json()).toEqual({ provider: "github" });
+    expect(await requests[0]?.json()).toEqual({ provider: "github", project: "staging" });
     const audit = new URL(requests[6]?.url ?? "");
     expect(audit.searchParams.get("limit")).toBe("2");
     expect(audit.searchParams.get("action")).toBe("svm.create");

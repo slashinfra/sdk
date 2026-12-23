@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { Slashinfra } from "../src/index.js";
+import { Slashinfra, TimeoutError } from "../src/index.js";
 import { empty, json, recordingFetch, step } from "./helpers.js";
 
 function client(handler: (request: Request) => Response) {
@@ -216,5 +216,197 @@ it("runs the resources scenarios", async () => {
       access: "full",
       projects: ["proj_6f1c0f0e8a"],
     });
+  });
+  await step(
+    "lists, gets, creates, updates, reconnects, uses, finishes and deletes connections",
+    async () => {
+      const connection = {
+        id: "conn_6f1c0f0e8a",
+        project: "proj_6f1c0f0e8a",
+        name: "github",
+        provider: "github",
+        account: "acme",
+        status: "active",
+        created_ms: 1767225600000,
+      };
+      const detail = {
+        ...connection,
+        secret_id: "connection:conn_6f1c0f0e8a",
+        secret_injections: [],
+        env: {},
+      };
+      const authorization = { id: "conn_6f1c0f0e8a", authorize_url: "https://github.com/login" };
+      const provider = {
+        id: "github",
+        label: "GitHub",
+        kind: "github",
+        hosts: ["github.com"],
+        setup: "github",
+      };
+      const uses = {
+        uses: [{ kind: "svm", id: "6f1c0f0e8a", name: "api" }],
+        next_cursor: null,
+      };
+      const { si, requests } = client((request) => {
+        const path = new URL(request.url).pathname;
+        if (request.method === "DELETE") {
+          return empty(204);
+        }
+        if (path === "/connection-providers") {
+          return json([provider]);
+        }
+        if (path === "/connections" && request.method === "POST") {
+          return json(authorization);
+        }
+        if (path === "/connections") {
+          return json([connection]);
+        }
+        if (path.endsWith("/finish")) {
+          return json(connection);
+        }
+        if (path.endsWith("/reconnect")) {
+          return json(authorization);
+        }
+        if (path.endsWith("/uses")) {
+          return json(uses);
+        }
+        if (path === "/connections/conn_6f1c0f0e8a" && request.method === "GET") {
+          return json(detail);
+        }
+        if (path === "/connections/github" && request.method === "PATCH") {
+          return json({ ...connection, name: "work-github" });
+        }
+        return json({});
+      });
+
+      const connections = await si.connections.list({ provider: "github" });
+      const providers = await si.connections.providers();
+      const created = await si.connections.create({ provider: "github" });
+      const got = await si.connections.get("conn_6f1c0f0e8a");
+      const updated = await si.connections.update("github", { name: "work-github" });
+      const reconnected = await si.connections.reconnect("github");
+      const used = await si.connections.uses("github");
+      const finished = await si.connections.finish("conn_6f1c0f0e8a", { code: "code-1" });
+      const waited = await si.connections.wait("conn_6f1c0f0e8a", 1);
+      await si.connections.delete("github");
+
+      expect(connections[0]?.provider).toBe("github");
+      expect(providers[0]?.id).toBe("github");
+      expect("authorize_url" in created && created.authorize_url).toBe("https://github.com/login");
+      expect(got.id).toBe("conn_6f1c0f0e8a");
+      expect(updated.name).toBe("work-github");
+      expect("authorize_url" in reconnected && reconnected.authorize_url).toBe(
+        "https://github.com/login",
+      );
+      expect(used.uses[0]?.name).toBe("api");
+      expect(finished.id).toBe("conn_6f1c0f0e8a");
+      expect(waited.account).toBe("acme");
+      expect(requests.map(shape)).toEqual([
+        "GET /connections",
+        "GET /connection-providers",
+        "POST /connections",
+        "GET /connections/conn_6f1c0f0e8a",
+        "PATCH /connections/github",
+        "POST /connections/github/reconnect",
+        "GET /connections/github/uses",
+        "POST /connections/conn_6f1c0f0e8a/finish",
+        "GET /connections/conn_6f1c0f0e8a",
+        "DELETE /connections/github",
+      ]);
+      const first = new URL(requests[0]?.url ?? "");
+      expect(first.searchParams.get("project")).toBe("staging");
+      expect(first.searchParams.get("provider")).toBe("github");
+      expect(await requests[2]?.json()).toEqual({ provider: "github", project: "staging" });
+      expect(new URL(requests[4]?.url ?? "").searchParams.get("project")).toBe("staging");
+      expect(await requests[7]?.json()).toEqual({ code: "code-1" });
+    },
+  );
+  await step(
+    "raises TimeoutError from connections.wait when the connection does not finish",
+    async () => {
+      const recorder = recordingFetch(() =>
+        json({ error: "This connection does not exist.", code: "connection_not_found" }, 404),
+      );
+      const si = new Slashinfra({
+        apiKey: "si_key_test.secret",
+        baseUrl: "https://api.test",
+        fetch: recorder.fetch,
+      });
+
+      await expect(si.connections.wait("conn_missing", 0)).rejects.toBeInstanceOf(TimeoutError);
+      expect(recorder.requests).toHaveLength(0);
+    },
+  );
+  await step("creates tailscale and pasted-token connections from the contract", async () => {
+    const setup = {
+      id: "conn_6f1c0f0e8a",
+      setup: {
+        issuer: "https://api.tailscale.com",
+        subject: "connection:conn_6f1c0f0e8a",
+        scope: "auth_keys",
+        tag: "tag:slashinfra",
+        url: "https://login.tailscale.com/a/abc",
+      },
+    };
+    const connection = {
+      id: "conn_6f1c0f0e8b",
+      provider: "token",
+      account: "stripe",
+      status: "active",
+      created_ms: 1767225600000,
+    };
+    const recorder = recordingFetch(async (request) => {
+      const body: unknown = await request.json();
+      const provider =
+        typeof body === "object" && body !== null && "provider" in body ? body.provider : undefined;
+      return provider === "tailscale" ? json(setup) : json(connection, 201);
+    });
+    const si = new Slashinfra({
+      apiKey: "si_key_test.secret",
+      baseUrl: "https://api.test",
+      fetch: recorder.fetch,
+    });
+
+    const tailscale = await si.connections.create({ provider: "tailscale", tag: "tag:slashinfra" });
+    const token = await si.connections.create({
+      provider: "token",
+      service: "stripe",
+      name: "stripe",
+      token: "sk_test",
+    });
+
+    expect("setup" in tailscale && tailscale.setup.scope).toBe("auth_keys");
+    expect("provider" in token && token.provider).toBe("token");
+    expect(recorder.requests).toHaveLength(2);
+  });
+  await step("sends profile from_svm, default and connections without github", async () => {
+    const { si, requests } = client(() =>
+      json({
+        id: "prof_6f1c0f0e8a",
+        project: "proj_6f1c0f0e8a",
+        name: "web-team",
+        created_ms: 1,
+        updated_ms: 1,
+      }),
+    );
+
+    await si.profiles.create({
+      name: "web-team",
+      from_svm: "6f1c0f0e8a",
+      default: true,
+      connections: ["github", { connection: "linear" }],
+    });
+
+    expect(await requests[0]?.json()).toEqual({
+      name: "web-team",
+      from_svm: "6f1c0f0e8a",
+      default: true,
+      connections: ["github", { connection: "linear" }],
+      project: "staging",
+    });
+    expect(() =>
+      // @ts-expect-error github is removed from profiles
+      si.profiles.create({ name: "bad", github: "conn_6f1c0f0e8a" }),
+    ).toThrow(TypeError);
   });
 }, 60_000);

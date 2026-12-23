@@ -297,4 +297,54 @@ it("runs the svm scenarios", async () => {
     expect(new URL(requests[0]?.url ?? "").searchParams.get("timeout_s")).toBe("1");
     expect(new URL(requests[1]?.url ?? "").pathname).toBe("/svms/6f1c0f0e8a");
   });
+  await step("attaches and detaches connections through the handle", async () => {
+    const { vm, requests } = await createVm(() =>
+      json({
+        ...svmData(),
+        ports: [],
+        permissions: [],
+        connections: [
+          { connection: "github", name: "github", provider: "github", status: "active" },
+        ],
+      }),
+    );
+
+    const added = await vm.connections.add("github");
+    const removed = await vm.connections.remove("github");
+
+    expect(added.connections?.[0]?.status).toBe("active");
+    expect(removed.connections?.[0]?.connection).toBe("github");
+    expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual(
+      ["PUT /svms/6f1c0f0e8a/connections/github", "DELETE /svms/6f1c0f0e8a/connections/github"],
+    );
+    expect(new URL(requests[0]?.url ?? "").searchParams.get("project")).toBe("proj_6f1c0f0e8a");
+  });
+  await step("sends connections on create and refuses github", async () => {
+    const requests: Request[] = [];
+    const { recordingFetch } = await import("./helpers.js");
+    const recorder = recordingFetch((request) => {
+      requests.push(request);
+      if (request.method === "POST") {
+        return json({ id: "6f1c0f0e8a", name: "api", host: "6f1c0f0e8a.slashinfra.dev" }, 201);
+      }
+      return json(svmData({ name: "api", connections: [] }));
+    });
+    const { Slashinfra } = await import("../src/index.js");
+    const si = new Slashinfra({
+      apiKey: "si_key_test.secret",
+      baseUrl: "https://api.test",
+      fetch: recorder.fetch,
+    });
+
+    await si.svms.create({ name: "api", connections: ["github", { connection: "linear" }] });
+
+    expect(await requests[0]?.json()).toEqual({
+      name: "api",
+      connections: ["github", { connection: "linear" }],
+    });
+    await expect(
+      // @ts-expect-error github is removed from svms.create
+      si.svms.create({ name: "api", github: "conn_6f1c0f0e8a" }),
+    ).rejects.toThrow(TypeError);
+  });
 }, 60_000);

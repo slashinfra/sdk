@@ -9,7 +9,16 @@ import { SshKeys } from "./ssh-keys.js";
 import { AgentSessions, type AgentSessionList } from "./agent-sessions.js";
 import { Audit } from "./audit.js";
 import { Commands, type ProjectCommands } from "./commands.js";
-import { Connections } from "./connections.js";
+import {
+  Connections,
+  type Connection,
+  type ConnectionCreate,
+  type ConnectionCreateAnswer,
+  type ConnectionDetail,
+  type ConnectionReconnected,
+  type ConnectionUpdate,
+  type ConnectionUses,
+} from "./connections.js";
 import { Keys, type Whoami } from "./keys.js";
 import { McpConnections } from "./mcp-connections.js";
 import { Sessions } from "./sessions.js";
@@ -248,6 +257,29 @@ interface ProjectProfiles {
   delete(ref: string, options?: { signal?: AbortSignal }): Promise<void>;
 }
 
+type WithoutProject<T> = T extends unknown ? Omit<T, "project"> : never;
+
+/**
+ * The connections of a {@link ProjectClient}'s project.
+ */
+interface ProjectConnections {
+  list(options?: { provider?: string; signal?: AbortSignal }): Promise<Connection[]>;
+  get(ref: string, options?: { signal?: AbortSignal }): Promise<ConnectionDetail>;
+  create(
+    body: WithoutProject<ConnectionCreate>,
+    options?: { signal?: AbortSignal },
+  ): Promise<ConnectionCreateAnswer | Connection>;
+  update(
+    ref: string,
+    body: ConnectionUpdate,
+    options?: { signal?: AbortSignal },
+  ): Promise<Connection>;
+  delete(ref: string, options?: { signal?: AbortSignal }): Promise<void>;
+  reconnect(ref: string, options?: { signal?: AbortSignal }): Promise<ConnectionReconnected>;
+  uses(ref: string, options?: { cursor?: string; signal?: AbortSignal }): Promise<ConnectionUses>;
+  wait(id: string, timeout: number): Promise<ConnectionDetail>;
+}
+
 /**
  * The usage of a {@link ProjectClient}'s project.
  */
@@ -288,6 +320,9 @@ export class ProjectClient {
   /** The profiles of the project. */
   readonly profiles: ProjectProfiles;
 
+  /** The connections of the project. */
+  readonly connections: ProjectConnections;
+
   /** The snapshots of the project. */
   readonly snapshots: Snapshots;
 
@@ -315,6 +350,7 @@ export class ProjectClient {
   constructor(client: HttpClient, project: string) {
     this.svms = new Svms(client, project);
     this.profiles = new Profiles(client, project);
+    this.connections = new Connections(client, project);
     this.snapshots = new Snapshots(client, project);
     this.uploads = new Uploads(client, project);
     this.secrets = new Secrets(client, project);

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 from slashinfra._async._resources import (
     AsyncAgentSessions,
     AsyncCommands,
+    AsyncConnections,
     AsyncProfiles,
     AsyncSecrets,
     AsyncSnapshots,
@@ -19,6 +20,7 @@ from ._access_rules import AsyncProjectAccessRules
 from ._agent_sessions import AsyncProjectAgentSessions
 from ._bound import _AsyncBound
 from ._commands import AsyncProjectCommands
+from ._connections import AsyncProjectConnections
 from ._profiles import AsyncProjectProfiles
 from ._secrets import AsyncProjectSecrets
 from ._snapshots import AsyncProjectSnapshots
@@ -46,6 +48,7 @@ class AsyncProjectClient:
 
     svms: AsyncProjectSvms
     profiles: AsyncProjectProfiles
+    connections: AsyncProjectConnections
     snapshots: AsyncProjectSnapshots
     uploads: AsyncProjectUploads
     secrets: AsyncProjectSecrets
@@ -58,6 +61,7 @@ class AsyncProjectClient:
         bound = cast("AsyncSlashinfra", _AsyncBound(client, project))
         self.svms = cast("AsyncProjectSvms", AsyncSvms(bound))
         self.profiles = cast("AsyncProjectProfiles", AsyncProfiles(bound))
+        self.connections = cast("AsyncProjectConnections", AsyncConnections(bound))
         self.snapshots = cast("AsyncProjectSnapshots", AsyncSnapshots(bound))
         self.uploads = cast("AsyncProjectUploads", AsyncUploads(bound))
         self.secrets = cast("AsyncProjectSecrets", AsyncSecrets(bound))

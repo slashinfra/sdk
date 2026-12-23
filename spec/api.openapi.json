@@ -1782,6 +1782,11 @@
                 ],
                 "type": "string"
               },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
               "provider": {
                 "const": "token",
                 "type": "string"
@@ -1852,6 +1857,11 @@
                 "examples": [
                   "own-app"
                 ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
                 "minLength": 1,
                 "type": "string"
               },
@@ -1941,6 +1951,11 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
               "provider": {
                 "const": "oauth_app",
                 "type": "string"
@@ -1994,6 +2009,11 @@
               },
               "name": {
                 "description": "The connection name; the service id when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
                 "minLength": 1,
                 "type": "string"
               },
@@ -2051,6 +2071,11 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
               "provider": {
                 "const": "mcp",
                 "type": "string"
@@ -2081,6 +2106,16 @@
                   true
                 ],
                 "type": "boolean"
+              },
+              "name": {
+                "description": "The connection name, unique in its project; `tailscale` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
               },
               "provider": {
                 "const": "tailscale",
@@ -10568,7 +10603,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si org connection add github"
+            "source": "si connection add github"
           },
           {
             "label": "curl",
@@ -12323,7 +12358,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si org profile ls --project staging"
+            "source": "si profile ls --project staging"
           },
           {
             "label": "curl",
@@ -12462,7 +12497,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si org profile create dev --env DEBUG=1 --allow-domain api.example.com"
+            "source": "si profile create dev --env DEBUG=1 --allow-domain api.example.com"
           },
           {
             "label": "curl",
@@ -12564,7 +12599,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si org profile rm dev"
+            "source": "si profile rm dev"
           },
           {
             "label": "curl",
@@ -12664,7 +12699,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si org profile show dev"
+            "source": "si profile show dev"
           },
           {
             "label": "curl",
@@ -12832,7 +12867,7 @@
           {
             "label": "CLI",
             "lang": "bash",
-            "source": "si org profile update dev --env DEBUG=0 --filter"
+            "source": "si profile update dev --env DEBUG=0 --egress-filter"
           },
           {
             "label": "curl",

@@ -509,6 +509,13 @@ class ConnectionAuthorization(BaseModel):
 class ConnectionCreate1(BaseModel):
     auth: Literal["basic"]
     host: Annotated[str, Field(description="The registry host.", examples=["ghcr.io"], min_length=1)]
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
     project: Annotated[
         str | None,
@@ -529,6 +536,13 @@ class ConnectionCreate2(BaseModel):
             min_length=1,
         ),
     ]
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
     project: Annotated[
         str | None,
@@ -546,6 +560,13 @@ class ConnectionCreate2(BaseModel):
 class ConnectionCreate3(BaseModel):
     auth: Literal["gcp"]
     host: Annotated[str, Field(description="The GCP registry host.", examples=["europe-docker.pkg.dev"], min_length=1)]
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     key: Annotated[str, Field(description="The service-account JSON key.", min_length=1)]
     name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
     project: Annotated[
@@ -568,6 +589,13 @@ class ConnectionCreate4(BaseModel):
         str | None, Field(description="The header that carries the token.", examples=["authorization"], min_length=1)
     ] = None
     hosts: Annotated[list[Host] | None, Field(description="The exact hosts that the token is injected into.")] = None
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[
         str, Field(description="The connection name, unique in its project.", examples=["stripe"], min_length=1)
     ]
@@ -596,6 +624,13 @@ class ConnectionCreate5(BaseModel):
         str | None, Field(description="The header that carries the token.", examples=["authorization"], min_length=1)
     ] = None
     hosts: Annotated[list[Host], Field(description="The exact hosts that the token is injected into.")]
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[
         str, Field(description="The connection name, unique in its project.", examples=["own-app"], min_length=1)
     ]
@@ -617,6 +652,13 @@ class ConnectionCreate6(BaseModel):
         str | None, Field(description="The header that carries the token.", examples=["authorization"], min_length=1)
     ] = None
     hosts: Annotated[list[Host], Field(description="The exact hosts that the token is injected into.")]
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     issuer: Annotated[
         str, Field(description="An OAuth issuer whose RFC 8414 metadata names the endpoints.", min_length=1)
     ]
@@ -635,6 +677,13 @@ class ConnectionCreate7(BaseModel):
     client_secret: Annotated[
         str, Field(description="The OAuth client secret; sealed in the vault and never answered.", min_length=1)
     ]
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[
         str | None, Field(description="The connection name; the service id when omitted.", min_length=1)
     ] = None
@@ -659,6 +708,13 @@ class ConnectionCreate8(BaseModel):
     client_secret: Annotated[
         str | None, Field(description="The OAuth client secret, when the server needs one.", min_length=1)
     ] = None
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[
         str | None, Field(description="The connection name; the server host when omitted.", min_length=1)
     ] = None
@@ -668,6 +724,13 @@ class ConnectionCreate8(BaseModel):
 
 
 class ConnectionCreate9(BaseModel):
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     provider: Literal["tailscale"]
     tag: Annotated[
         str | None, Field(description="The tailnet tag of the connection.", examples=["tag:slashinfra"], min_length=1)
@@ -675,6 +738,13 @@ class ConnectionCreate9(BaseModel):
 
 
 class ConnectionCreate10(BaseModel):
+    install: Annotated[
+        bool | None,
+        Field(
+            description="Start at GitHub's install page, to add an account that does not have the app yet.",
+            examples=[True],
+        ),
+    ] = None
     name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
     project: Annotated[
         str | None,
@@ -754,6 +824,70 @@ class SecretInjection(BaseModel):
     ]
 
 
+class ConnectionFinish(BaseModel):
+    code: Annotated[str, Field(description="The single-use code from the callback URL fragment.", min_length=1)]
+    installation_id: Annotated[
+        str | None,
+        Field(
+            description="The GitHub installation to use from the preview list when there are two or more.",
+            examples=["42"],
+            min_length=1,
+        ),
+    ] = None
+    name: Annotated[
+        str | None,
+        Field(
+            description="The connection name, unique in its project; the name chosen at the start when omitted.",
+            min_length=1,
+        ),
+    ] = None
+    preview: Annotated[
+        bool | None,
+        Field(description="When true, answers the held result without creating the connection.", examples=[True]),
+    ] = None
+
+
+class ConnectionProvider(BaseModel):
+    aliases: list[str] | None = None
+    docs_url: Annotated[
+        str | None, Field(description="The provider documentation URL.", examples=["https://linear.app/docs"])
+    ] = None
+    hosts: list[str]
+    id: Annotated[str, Field(description="The provider id.", examples=["linear"])]
+    kind: Annotated[str, Field(description="The provider kind of the catalog.", examples=["oauth2"])]
+    label: Annotated[str, Field(description="The display name of the provider.", examples=["Linear"])]
+    logo: Annotated[
+        str | None, Field(description="SVG path data of the provider mark on a 24 grid.", examples=["M2 2h20v20H2z"])
+    ] = None
+    popular: Annotated[
+        bool | None, Field(description="Whether the provider is shown among the popular services.", examples=[True])
+    ] = None
+    setup: Annotated[str, Field(description="The setup kind that chooses the connection form.", examples=["oauth2"])]
+
+
+class ConnectionRepositories(BaseModel):
+    all: Annotated[
+        bool,
+        Field(
+            description="True when every repository of the GitHub installation is allowed, for a personal account owner.",
+            examples=[False],
+        ),
+    ]
+    count: Annotated[int, Field(description="How many repositories the connection may use.", examples=[12])]
+
+
+class ConnectionTailscaleFinish(BaseModel):
+    client_id: Annotated[str, Field(description="The Tailscale OAuth client id that checks the setup.", min_length=1)]
+    tag: Annotated[
+        str,
+        Field(
+            description="The Tailscale tag that the network connection registers.",
+            examples=["tag:slashinfra"],
+            min_length=1,
+        ),
+    ]
+
+
 class ConnectionTailscaleSetup(BaseModel):
     issuer: Annotated[
         str,
@@ -772,6 +906,12 @@ class ConnectionTailscaleSetup(BaseModel):
     ]
 
 
+class ConnectionUpdate(BaseModel):
+    name: Annotated[
+        str, Field(description="The new name under the SVM name rules.", examples=["work-github"], min_length=1)
+    ]
+
+
 class Kind2(StrEnum):
     svm = "svm"
     profile = "profile"
@@ -781,6 +921,11 @@ class ConnectionUsedByItem(BaseModel):
     id: Annotated[str, Field(description="The SVM id, or the profile id.", examples=["6f1c0f0e8a"])]
     kind: Annotated[Kind2, Field(description="Whether the user is an SVM or a profile.", examples=["svm"])]
     name: Annotated[str, Field(description="The name of the SVM or profile.", examples=["api"])]
+
+
+class ConnectionUses(BaseModel):
+    next_cursor: Annotated[str | None, Field(description="Send it as `cursor` to read the next page.", examples=[None])]
+    uses: Annotated[list[ConnectionUsedByItem], Field(description="The users on this page.")]
 
 
 class ErrorCode(StrEnum):
@@ -1129,8 +1274,19 @@ class PortPresign(BaseModel):
     ] = None
 
 
+class ConnectionHost(BaseModel):
+    connection: Annotated[str, Field(description="The connection that allows the host.", examples=["conn_6f1c0f0e8a"])]
+    host: Annotated[str, Field(description="A host that an attached connection allows.", examples=["github.com"])]
+
+
 class Egress(BaseModel):
     allowed_domains: list[str]
+    connection_hosts: Annotated[
+        list[ConnectionHost] | None,
+        Field(
+            description="The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections."
+        ),
+    ] = None
     filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
 
 
@@ -1991,6 +2147,12 @@ class ComputeMode(StrEnum):
 
 class Egress3(BaseModel):
     allowed_domains: list[str]
+    connection_hosts: Annotated[
+        list[ConnectionHost] | None,
+        Field(
+            description="The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections."
+        ),
+    ] = None
     filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
 
 
@@ -2114,7 +2276,7 @@ class Svm(BaseModel):
     egress: Annotated[
         Egress3,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations."
+            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
         ),
     ]
     env: Annotated[
@@ -2141,7 +2303,7 @@ class Svm(BaseModel):
     github: Annotated[
         str | None,
         Field(
-            description="The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            description="The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.",
             examples=["conn_6f1c0f0e8a"],
         ),
     ]
@@ -2473,6 +2635,12 @@ class SvmCreated(BaseModel):
 
 class Egress5(BaseModel):
     allowed_domains: list[str]
+    connection_hosts: Annotated[
+        list[ConnectionHost] | None,
+        Field(
+            description="The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections."
+        ),
+    ] = None
     filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
 
 
@@ -2662,7 +2830,9 @@ class SvmUpdate(BaseModel):
     ] = None
     connections: Annotated[
         list[ConnectionAttachment] | None,
-        Field(description="The connections attached to the SVM; a patch replaces the list whole."),
+        Field(
+            description="The connections attached to the SVM, replacing the list whole; adding one needs `connections:use`, and removing one never does. A plain string or `{ connection }` is one attachment."
+        ),
     ] = None
     egress: Annotated[
         Egress6 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
@@ -2673,9 +2843,6 @@ class SvmUpdate(BaseModel):
             description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
             examples=[{"DEBUG": "1"}],
         ),
-    ] = None
-    github: Annotated[
-        str | None, Field(description="A GitHub connection id of the organization.", examples=["conn_6f1c0f0e8a"])
     ] = None
     labels: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
@@ -2718,6 +2885,12 @@ class AppliesAt(StrEnum):
 
 class Egress7(BaseModel):
     allowed_domains: list[str]
+    connection_hosts: Annotated[
+        list[ConnectionHost] | None,
+        Field(
+            description="The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections."
+        ),
+    ] = None
     filtering: Annotated[bool, Field(description="Whether domain filtering is on.", examples=[True])]
 
 
@@ -2806,7 +2979,7 @@ class SvmUpdated(BaseModel):
     egress: Annotated[
         Egress7,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations."
+            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
         ),
     ]
     env: Annotated[
@@ -2833,7 +3006,7 @@ class SvmUpdated(BaseModel):
     github: Annotated[
         str | None,
         Field(
-            description="The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            description="The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.",
             examples=["conn_6f1c0f0e8a"],
         ),
     ]
@@ -3530,6 +3703,54 @@ class CommandWriteFiles(BaseModel):
     ]
 
 
+class ConnectionFinishBody(RootModel[ConnectionFinish | ConnectionTailscaleFinish]):
+    root: Annotated[
+        ConnectionFinish | ConnectionTailscaleFinish,
+        Field(description="The finish code of a held redirect flow, or the Tailscale setup check."),
+    ]
+
+
+class ConnectionFinishInstallation(BaseModel):
+    account: Annotated[str, Field(description="The account of the installation.", examples=["octo-org"])]
+    id: Annotated[str, Field(description="The GitHub installation id.", examples=["42"])]
+    repositories: Annotated[
+        ConnectionRepositories, Field(description="The repository ceiling of a connection waiting to finish.")
+    ]
+
+
+class ConnectionFinishPreviewInstallations(BaseModel):
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    installations: Annotated[
+        list[ConnectionFinishInstallation],
+        Field(
+            description="The installations that the person reached; the finish chooses one by `installation_id`.",
+            min_length=2,
+        ),
+    ]
+    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+
+
+class ConnectionFinishPreviewSingle(BaseModel):
+    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    repositories: Annotated[
+        ConnectionRepositories, Field(description="The repository ceiling of a connection waiting to finish.")
+    ]
+
+
 class ConnectionTailscaleAuthorization(BaseModel):
     id: Annotated[
         str,
@@ -3556,6 +3777,13 @@ class Error(BaseModel):
         str | None, Field(description="The storage check that failed, when the error is a failed check.")
     ] = None
     code: Annotated[ErrorCode, Field(description="The stable code of the error, from the error catalog.")]
+    details: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], Any] | None,
+        Field(
+            description="The structured facts that the error names, such as the host of a `connection_conflict`.",
+            examples=[{"host": "github.com"}],
+        ),
+    ] = None
     error: Annotated[str, Field(description="The message of the error, from the error catalog.")]
     field: Annotated[
         str | None, Field(description="The field of the request that the error names, when it names one.")
@@ -3739,7 +3967,7 @@ class Profile(BaseModel):
     egress: Annotated[
         Egress,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations."
+            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
         ),
     ]
     env: Annotated[
@@ -4130,7 +4358,7 @@ class SvmCreate(BaseModel):
     connections: Annotated[
         list[ConnectionAttachment] | None,
         Field(
-            description="The connections attached to the SVM; a create with one needs `connections:use`, and the route ships in a later release."
+            description="The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and an empty list clears the profile list."
         ),
     ] = None
     egress: Annotated[
@@ -4162,9 +4390,6 @@ class SvmCreate(BaseModel):
             description="Return the existing SVM of the organization with the same `name` and its stored settings with 200 instead of 409 `name_taken`; it needs a name.",
             examples=[True],
         ),
-    ] = None
-    github: Annotated[
-        str | None, Field(description="A GitHub connection id of the organization.", examples=["conn_6f1c0f0e8a"])
     ] = None
     inbox: Annotated[Inbox5 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
     labels: Annotated[
@@ -4333,7 +4558,7 @@ class SvmDetail(BaseModel):
     egress: Annotated[
         Egress5,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations."
+            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
         ),
     ]
     env: Annotated[
@@ -4360,7 +4585,7 @@ class SvmDetail(BaseModel):
     github: Annotated[
         str | None,
         Field(
-            description="The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            description="The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.",
             examples=["conn_6f1c0f0e8a"],
         ),
     ]
@@ -4598,6 +4823,24 @@ class ConnectionDetail(BaseModel):
     ] = None
 
 
+class ConnectionFinishPreview(RootModel[ConnectionFinishPreviewSingle | ConnectionFinishPreviewInstallations]):
+    root: Annotated[
+        ConnectionFinishPreviewSingle | ConnectionFinishPreviewInstallations,
+        Field(
+            description="The held connection before the person finishes it: one account and repository count, or the installations to choose from."
+        ),
+    ]
+
+
+class ConnectionReconnected(RootModel[ConnectionAuthorization | ConnectionTailscaleAuthorization | Connection]):
+    root: Annotated[
+        ConnectionAuthorization | ConnectionTailscaleAuthorization | Connection,
+        Field(
+            description="The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
+        ),
+    ]
+
+
 class SnapshotCreateFromSource(BaseModel):
     name: Annotated[
         str | None,
@@ -4614,3 +4857,10 @@ class SnapshotCreateFromSource(BaseModel):
             examples=[604800],
         ),
     ] = None
+
+
+class ConnectionFinishAnswer(RootModel[Connection | ConnectionFinishPreview]):
+    root: Annotated[
+        Connection | ConnectionFinishPreview,
+        Field(description="The new connection, or the held result when `preview` was true."),
+    ]

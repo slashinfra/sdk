@@ -1,4 +1,4 @@
-"""The create fields of the project-fixed views."""
+"""The create and update fields of the project-fixed views."""
 
 from __future__ import annotations
 
@@ -15,11 +15,11 @@ ToolsetName = Literal["node", "python", "go", "rust", "java", "docker", "browser
 class SvmCreateFields(TypedDict, closed=True):
     compute_mode: NotRequired[Literal["shared", "dedicated"]]
     concurrency: NotRequired[float]
+    connections: NotRequired[list[_fields.ConnectionAttachment]]
     egress: NotRequired[_fields.Egress4]
     env: NotRequired[dict[str, str]]
     exec: NotRequired[_fields.SvmCreateExec]
     fork_of: NotRequired[str]
-    github: NotRequired[str | None]
     inbox: NotRequired[_fields.Inbox5]
     labels: NotRequired[dict[str, str]]
     memory_mib: NotRequired[Literal[2048, 4096, 8192, 16384]]
@@ -36,11 +36,28 @@ class SvmCreateFields(TypedDict, closed=True):
 
 class ProfileCreateFields(TypedDict):
     concurrency: NotRequired[float]
+    connections: NotRequired[list[_fields.ConnectionAttachment]]
+    default: NotRequired[bool]
     egress: NotRequired[_fields.Egress1]
     env: NotRequired[dict[str, str]]
-    github: NotRequired[str | None]
+    from_svm: NotRequired[str]
     inbox: NotRequired[_fields.Inbox2]
+    labels: NotRequired[dict[str, str]]
     name: str
+    readiness: NotRequired[_fields.Readiness | None]
+    secret_injections: NotRequired[list[_fields.SecretInjection2]]
+    sleep: NotRequired[_fields.SleepSet]
+    toolsets: NotRequired[list[ToolsetName] | None]
+
+
+class ProfileUpdateFields(TypedDict):
+    concurrency: NotRequired[float]
+    connections: NotRequired[list[_fields.ConnectionAttachment]]
+    egress: NotRequired[_fields.Egress1]
+    env: NotRequired[dict[str, str]]
+    inbox: NotRequired[_fields.Inbox2]
+    labels: NotRequired[dict[str, str]]
+    name: NotRequired[str]
     readiness: NotRequired[_fields.Readiness | None]
     secret_injections: NotRequired[list[_fields.SecretInjection2]]
     sleep: NotRequired[_fields.SleepSet]

@@ -8,9 +8,7 @@ from typing import TYPE_CHECKING, Protocol, Unpack
 from slashinfra import _models
 
 if TYPE_CHECKING:
-    from slashinfra import _fields
-
-    from ._types import ProfileCreateFields
+    from ._types import ProfileCreateFields, ProfileUpdateFields
 
 
 class AsyncProjectProfiles(Protocol):
@@ -63,7 +61,7 @@ class AsyncProjectProfiles(Protocol):
         """
         ...
 
-    async def update(self, ref: str, **fields: Unpack[_fields.ProfileUpdate]) -> _models.Profile:
+    async def update(self, ref: str, **fields: Unpack[ProfileUpdateFields]) -> _models.Profile:
         """Update a profile of the view's project.
 
         Args:

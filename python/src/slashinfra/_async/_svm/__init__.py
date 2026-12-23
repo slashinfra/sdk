@@ -23,6 +23,7 @@ from slashinfra._svm_types import (
     WatchEvent,
 )
 
+from ._connections import AsyncSvmConnections
 from ._desktop import AsyncSvmBrowser, AsyncSvmDesktop
 from ._files import AsyncSvmFiles
 from ._grants import AsyncSvmGrants
@@ -46,6 +47,7 @@ __all__ = [
     "AsyncJob",
     "AsyncSvm",
     "AsyncSvmBrowser",
+    "AsyncSvmConnections",
     "AsyncSvmDesktop",
     "AsyncSvmFiles",
     "AsyncSvmGrants",

@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Unpack
 import httpx
 
 from slashinfra import _core, _models
+from slashinfra._async._project._types import ProfileCreateFields, ProfileUpdateFields
 
 if TYPE_CHECKING:
-    from slashinfra import _fields
     from slashinfra._async._client import AsyncSlashinfra
 
 
@@ -42,11 +42,17 @@ class AsyncProfiles:
         """
         return _parse_profile_list(await self._client._send(_list_spec(self._client._config, project)))
 
-    async def create(self, **fields: Unpack[_fields.ProfileCreate]) -> _models.Profile:
+    async def create(
+        self,
+        *,
+        project: str | None = None,
+        **fields: Unpack[ProfileCreateFields],
+    ) -> _models.Profile:
         """Create a profile.
 
         Args:
-            **fields: The create fields, such as `name`, `env` or `toolsets`.
+            project: The project id or name; the client's project when omitted.
+            **fields: The create fields, such as `name`, `from_svm`, `default` or `connections`.
 
         Returns:
             The new profile.
@@ -55,7 +61,9 @@ class AsyncProfiles:
             >>> (await si.profiles.create(name="worker")).id
             'prof_6f1c0f0e8a'
         """
-        return _parse_profile(await self._client._send(_create_spec(self._client._config, fields)))
+        if "github" in fields:
+            raise TypeError("profiles.create takes connections, not github")  # noqa: TRY003 - public error copy
+        return _parse_profile(await self._client._send(_create_spec(self._client._config, fields, project)))
 
     async def get(self, ref: str, *, project: str | None = None) -> _models.Profile:
         """Return one profile.
@@ -78,7 +86,7 @@ class AsyncProfiles:
         ref: str,
         *,
         project: str | None = None,
-        **fields: Unpack[_fields.ProfileUpdate],
+        **fields: Unpack[ProfileUpdateFields],
     ) -> _models.Profile:
         """Update a profile.
 
@@ -94,6 +102,8 @@ class AsyncProfiles:
             >>> (await si.profiles.update("worker", name="build")).name
             'build'
         """
+        if "github" in fields:
+            raise TypeError("profiles.update takes connections, not github")  # noqa: TRY003 - public error copy
         return _parse_profile(await self._client._send(_update_spec(self._client._config, ref, project, fields)))
 
     async def delete(self, ref: str, *, project: str | None = None) -> None:
@@ -118,8 +128,11 @@ def _list_spec(config: _core.Config, project: str | None) -> _core.RequestSpec:
     return _core.api_spec(config, "GET", _profiles_path(), query=query)
 
 
-def _create_spec(config: _core.Config, fields: Mapping[str, object]) -> _core.RequestSpec:
-    body = _models.ProfileCreate.model_validate(_core.with_project(dict(fields), config))
+def _create_spec(config: _core.Config, fields: Mapping[str, object], project: str | None) -> _core.RequestSpec:
+    payload = dict(fields)
+    if project is not None:
+        payload["project"] = project
+    body = _models.ProfileCreate.model_validate(_core.with_project(payload, config))
     return _core.api_spec(config, "POST", _profiles_path(), body=body)
 
 

@@ -227,6 +227,7 @@ class ConnectionAuthorization(TypedDict):
 class ConnectionCreate1(TypedDict):
     auth: Literal["basic"]
     host: str
+    install: NotRequired[bool]
     name: NotRequired[str]
     project: NotRequired[str]
     provider: Literal["registry"]
@@ -237,6 +238,7 @@ class ConnectionCreate1(TypedDict):
 class ConnectionCreate2(TypedDict):
     auth: Literal["ecr"]
     host: str
+    install: NotRequired[bool]
     name: NotRequired[str]
     project: NotRequired[str]
     provider: Literal["registry"]
@@ -246,6 +248,7 @@ class ConnectionCreate2(TypedDict):
 class ConnectionCreate3(TypedDict):
     auth: Literal["gcp"]
     host: str
+    install: NotRequired[bool]
     key: str
     name: NotRequired[str]
     project: NotRequired[str]
@@ -259,6 +262,7 @@ class ConnectionCreate4(TypedDict):
     env: NotRequired[dict[str, str]]
     header: NotRequired[str]
     hosts: NotRequired[list[Host]]
+    install: NotRequired[bool]
     name: str
     prefix: NotRequired[str]
     provider: Literal["token"]
@@ -275,6 +279,7 @@ class ConnectionCreate5(TypedDict):
     client_secret: str
     header: NotRequired[str]
     hosts: list[Host]
+    install: NotRequired[bool]
     name: str
     provider: Literal["oauth_app"]
     scopes: list[Scope]
@@ -287,6 +292,7 @@ class ConnectionCreate6(TypedDict):
     client_secret: str
     header: NotRequired[str]
     hosts: list[Host]
+    install: NotRequired[bool]
     issuer: str
     name: str
     provider: Literal["oauth_app"]
@@ -297,6 +303,7 @@ class ConnectionCreate6(TypedDict):
 class ConnectionCreate7(TypedDict):
     client_id: str
     client_secret: str
+    install: NotRequired[bool]
     name: NotRequired[str]
     provider: Literal["oauth_app"]
     scopes: NotRequired[list[Scope]]
@@ -306,6 +313,7 @@ class ConnectionCreate7(TypedDict):
 class ConnectionCreate8(TypedDict):
     client_id: NotRequired[str]
     client_secret: NotRequired[str]
+    install: NotRequired[bool]
     name: NotRequired[str]
     provider: Literal["mcp"]
     token: NotRequired[str]
@@ -313,11 +321,13 @@ class ConnectionCreate8(TypedDict):
 
 
 class ConnectionCreate9(TypedDict):
+    install: NotRequired[bool]
     provider: Literal["tailscale"]
     tag: NotRequired[str]
 
 
 class ConnectionCreate10(TypedDict):
+    install: NotRequired[bool]
     name: NotRequired[str]
     project: NotRequired[str]
     provider: str
@@ -347,6 +357,35 @@ class SecretInjection(TypedDict):
     value_prefix: str
 
 
+class ConnectionFinish(TypedDict):
+    code: str
+    installation_id: NotRequired[str]
+    name: NotRequired[str]
+    preview: NotRequired[bool]
+
+
+class ConnectionProvider(TypedDict):
+    aliases: NotRequired[list[str]]
+    docs_url: NotRequired[str]
+    hosts: list[str]
+    id: str
+    kind: str
+    label: str
+    logo: NotRequired[str]
+    popular: NotRequired[bool]
+    setup: str
+
+
+class ConnectionRepositories(TypedDict):
+    all: bool
+    count: int
+
+
+class ConnectionTailscaleFinish(TypedDict):
+    client_id: str
+    tag: str
+
+
 class ConnectionTailscaleSetup(TypedDict):
     issuer: str
     scope: str
@@ -355,10 +394,19 @@ class ConnectionTailscaleSetup(TypedDict):
     url: str
 
 
+class ConnectionUpdate(TypedDict):
+    name: str
+
+
 class ConnectionUsedByItem(TypedDict):
     id: str
     kind: Literal["svm", "profile"]
     name: str
+
+
+class ConnectionUses(TypedDict):
+    next_cursor: str | None
+    uses: list[ConnectionUsedByItem]
 
 
 ErrorCode: TypeAlias = Literal[
@@ -605,8 +653,14 @@ class PortPresign(TypedDict):
     ttl_s: NotRequired[float]
 
 
+class ConnectionHost(TypedDict):
+    connection: str
+    host: str
+
+
 class Egress(TypedDict):
     allowed_domains: list[str]
+    connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
 
@@ -876,6 +930,7 @@ class SshKeyCreate(TypedDict):
 
 class Egress3(TypedDict):
     allowed_domains: list[str]
+    connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
 
@@ -1018,6 +1073,7 @@ class SvmCreated(TypedDict):
 
 class Egress5(TypedDict):
     allowed_domains: list[str]
+    connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
 
@@ -1105,7 +1161,6 @@ class SvmUpdate(TypedDict):
     connections: NotRequired[list[ConnectionAttachment]]
     egress: NotRequired[Egress6]
     env: NotRequired[dict[str, str]]
-    github: NotRequired[str | None]
     labels: NotRequired[dict[str, str]]
     name: NotRequired[str | None]
     readiness: NotRequired[Readiness | None]
@@ -1119,6 +1174,7 @@ class SvmUpdate(TypedDict):
 
 class Egress7(TypedDict):
     allowed_domains: list[str]
+    connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
 
@@ -1405,6 +1461,28 @@ class CommandWriteFiles(TypedDict, closed=True):
     svms: list[SvmRef]
 
 
+ConnectionFinishBody: TypeAlias = ConnectionFinish | ConnectionTailscaleFinish
+
+
+class ConnectionFinishInstallation(TypedDict):
+    account: str
+    id: str
+    repositories: ConnectionRepositories
+
+
+class ConnectionFinishPreviewInstallations(TypedDict):
+    id: str
+    installations: list[ConnectionFinishInstallation]
+    provider: str
+
+
+class ConnectionFinishPreviewSingle(TypedDict):
+    account: str
+    id: str
+    provider: str
+    repositories: ConnectionRepositories
+
+
 class ConnectionTailscaleAuthorization(TypedDict):
     id: str
     setup: ConnectionTailscaleSetup
@@ -1418,6 +1496,7 @@ class ConnectionUsedBy(TypedDict):
 class Error(TypedDict):
     check: NotRequired[str]
     code: ErrorCode
+    details: NotRequired[dict[str, Any]]
     error: str
     field: NotRequired[str]
     ref: NotRequired[str]
@@ -1600,7 +1679,6 @@ class SvmCreate(TypedDict, closed=True):
     exec: NotRequired[SvmCreateExec]
     fork_of: NotRequired[str]
     get_or_create: NotRequired[bool]
-    github: NotRequired[str | None]
     inbox: NotRequired[Inbox5]
     labels: NotRequired[dict[str, str]]
     memory_mib: NotRequired[Literal[2048, 4096, 8192, 16384]]
@@ -1735,7 +1813,16 @@ class ConnectionDetail(TypedDict):
     used_by: NotRequired[ConnectionUsedBy]
 
 
+ConnectionFinishPreview: TypeAlias = ConnectionFinishPreviewSingle | ConnectionFinishPreviewInstallations
+
+
+ConnectionReconnected: TypeAlias = ConnectionAuthorization | ConnectionTailscaleAuthorization | Connection
+
+
 class SnapshotCreateFromSource(TypedDict):
     name: NotRequired[str]
     source: SnapshotSource
     ttl_s: NotRequired[float]
+
+
+ConnectionFinishAnswer: TypeAlias = Connection | ConnectionFinishPreview

@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 from conftest import Harness, run_modes
 
 
@@ -524,11 +525,253 @@ def case_mcp_connections(mode: str) -> None:
     }
 
 
+def _connection_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "id": "conn_6f1c0f0e8a",
+        "project": "proj_6f1c0f0e8a",
+        "name": "github",
+        "provider": "github",
+        "account": "acme",
+        "status": "active",
+        "created_ms": 1767225600000,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _connection_detail_payload() -> dict[str, object]:
+    return {
+        **_connection_payload(),
+        "secret_id": "connection:conn_6f1c0f0e8a",
+        "secret_injections": [],
+        "env": {},
+    }
+
+
+def _provider_payload() -> dict[str, object]:
+    return {
+        "id": "github",
+        "label": "GitHub",
+        "kind": "github",
+        "hosts": ["github.com"],
+        "setup": "github",
+    }
+
+
+def _uses_payload() -> dict[str, object]:
+    return {
+        "uses": [{"kind": "svm", "id": "6f1c0f0e8a", "name": "api"}],
+        "next_cursor": None,
+    }
+
+
+def case_connections(mode: str) -> None:
+    requests: list[httpx.Request] = []
+    authorization = {"id": "conn_6f1c0f0e8a", "authorize_url": "https://github.com/login"}
+
+    def handler(request: httpx.Request) -> httpx.Response:  # noqa: PLR0911 - one canned route per branch
+        requests.append(request)
+        path = request.url.path
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        if path == "/connection-providers":
+            return httpx.Response(200, json=[_provider_payload()])
+        if path == "/connections" and request.method == "POST":
+            return httpx.Response(200, json=authorization)
+        if path == "/connections":
+            return httpx.Response(200, json=[_connection_payload()])
+        if path.endswith("/finish"):
+            return httpx.Response(200, json=_connection_payload())
+        if path.endswith("/reconnect"):
+            return httpx.Response(200, json=authorization)
+        if path.endswith("/uses"):
+            return httpx.Response(200, json=_uses_payload())
+        if path == "/connections/conn_6f1c0f0e8a" and request.method == "GET":
+            return httpx.Response(200, json=_connection_detail_payload())
+        if path == "/connections/github" and request.method == "PATCH":
+            return httpx.Response(200, json=_connection_payload(name="work-github"))
+        return httpx.Response(200, json=_connection_payload())
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            listed = si.connections.list(provider="github")
+            providers = si.connections.providers()
+            created = si.connections.create(provider="github")
+            detail = si.connections.get("conn_6f1c0f0e8a")
+            updated = si.connections.update("github", name="work-github")
+            reconnected = si.connections.reconnect("github")
+            uses = si.connections.uses("github")
+            finished = si.connections.finish("conn_6f1c0f0e8a", code="code-1", name="github")
+            waited = si.connections.wait("conn_6f1c0f0e8a", 1)
+            si.connections.delete("github")
+            return listed, providers, created, detail, updated, reconnected, uses, finished, waited
+
+        async def go() -> object:
+            listed = await si.connections.list(provider="github")
+            providers = await si.connections.providers()
+            created = await si.connections.create(provider="github")
+            detail = await si.connections.get("conn_6f1c0f0e8a")
+            updated = await si.connections.update("github", name="work-github")
+            reconnected = await si.connections.reconnect("github")
+            uses = await si.connections.uses("github")
+            finished = await si.connections.finish("conn_6f1c0f0e8a", code="code-1", name="github")
+            waited = await si.connections.wait("conn_6f1c0f0e8a", 1)
+            await si.connections.delete("github")
+            return listed, providers, created, detail, updated, reconnected, uses, finished, waited
+
+        return go()
+
+    results = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
+        run
+    )
+    listed, providers, created, detail, updated, reconnected, uses, finished, waited = results
+
+    assert [item.provider for item in listed] == ["github"]
+    assert [item.id for item in providers] == ["github"]
+    assert created.authorize_url == "https://github.com/login"
+    assert detail.secret_id == "connection:conn_6f1c0f0e8a"  # noqa: S105 - fake value in a contract test
+    assert updated.name == "work-github"
+    assert reconnected.authorize_url == "https://github.com/login"
+    assert [item.name for item in uses.uses] == ["api"]
+    assert finished.id == "conn_6f1c0f0e8a"
+    assert waited.account == "acme"
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/connections"),
+        ("GET", "/connection-providers"),
+        ("POST", "/connections"),
+        ("GET", "/connections/conn_6f1c0f0e8a"),
+        ("PATCH", "/connections/github"),
+        ("POST", "/connections/github/reconnect"),
+        ("GET", "/connections/github/uses"),
+        ("POST", "/connections/conn_6f1c0f0e8a/finish"),
+        ("GET", "/connections/conn_6f1c0f0e8a"),
+        ("DELETE", "/connections/github"),
+    ]
+    assert requests[0].url.params["project"] == "staging"
+    assert requests[0].url.params["provider"] == "github"
+    assert json.loads(requests[2].content) == {"provider": "github", "project": "staging"}
+    assert requests[4].url.params["project"] == "staging"
+    assert json.loads(requests[7].content) == {"code": "code-1", "name": "github"}
+
+
+def case_connections_wait_expires(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(404, json={"error": "This connection does not exist.", "code": "connection_not_found"})
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            si.connections.wait("conn_missing", 0)
+            return None
+
+        async def go() -> object:
+            await si.connections.wait("conn_missing", 0)
+            return None
+
+        return go()
+
+    with pytest.raises(TimeoutError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    assert requests == []
+
+
+def case_profiles_add_connections_from_svm_and_default(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(201, json=_profile_payload(name="web-team"))
+
+    def run(si: Any) -> object:
+        fields = {
+            "name": "web-team",
+            "from_svm": "6f1c0f0e8a",
+            "default": True,
+            "connections": ["github", {"connection": "linear"}],
+        }
+        if mode == "sync":
+            return si.profiles.create(**fields)
+
+        async def go() -> object:
+            return await si.profiles.create(**fields)
+
+        return go()
+
+    profile = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
+        run
+    )
+    assert profile.name == "web-team"
+    assert json.loads(requests[0].content) == {
+        "name": "web-team",
+        "from_svm": "6f1c0f0e8a",
+        "default": True,
+        "connections": ["github", {"connection": "linear"}],
+        "project": "staging",
+    }
+
+
+def case_connections_tailscale_and_token(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        body = json.loads(request.content)
+        if body.get("provider") == "tailscale":
+            return httpx.Response(
+                200,
+                json={
+                    "id": "conn_6f1c0f0e8a",
+                    "setup": {
+                        "issuer": "https://api.tailscale.com",
+                        "subject": "connection:conn_6f1c0f0e8a",
+                        "scope": "auth_keys",
+                        "tag": "tag:slashinfra",
+                        "url": "https://login.tailscale.com/a/abc",
+                    },
+                },
+            )
+        return httpx.Response(201, json=_connection_payload(provider="token", account="stripe"))
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            tailscale = si.connections.create(provider="tailscale", tag="tag:slashinfra")
+            token = si.connections.create(
+                provider="token",
+                service="stripe",
+                name="stripe",
+                token="sk_test",  # noqa: S106 - fake value
+            )
+            return tailscale, token
+
+        async def go() -> object:
+            tailscale = await si.connections.create(provider="tailscale", tag="tag:slashinfra")
+            token = await si.connections.create(
+                provider="token",
+                service="stripe",
+                name="stripe",
+                token="sk_test",  # noqa: S106 - fake value
+            )
+            return tailscale, token
+
+        return go()
+
+    tailscale, token = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    assert tailscale.setup.scope == "auth_keys"
+    assert token.provider == "token"
+    assert [json.loads(request.content)["provider"] for request in requests] == ["tailscale", "token"]
+
+
 def test_resources(monkeypatch) -> None:
     run_modes(monkeypatch, case_projects_list_and_create)
     run_modes(monkeypatch, case_projects_get_update_delete)
     run_modes(monkeypatch, case_profiles_create_and_update_use_the_project)
     run_modes(monkeypatch, case_profiles_list_get_update_delete)
+    run_modes(monkeypatch, case_profiles_add_connections_from_svm_and_default)
+    run_modes(monkeypatch, case_connections)
+    run_modes(monkeypatch, case_connections_wait_expires)
+    run_modes(monkeypatch, case_connections_tailscale_and_token)
     run_modes(monkeypatch, case_secrets_flows)
     run_modes(monkeypatch, case_ssh_keys_create_and_list)
     run_modes(monkeypatch, case_usage_get_encodes_from_and_to)

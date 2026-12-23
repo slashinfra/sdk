@@ -53,6 +53,9 @@ export class Profiles {
    * const profile = await si.profiles.create({ name: "dev", memory_mib: 4096 });
    */
   create(body: ProfileCreate, options?: { signal?: AbortSignal }): Promise<Profile> {
+    if ("github" in body) {
+      throw new TypeError("profiles.create takes connections, not github.");
+    }
     const next: ProfileCreate = { ...body };
     if (this.#project !== undefined) {
       next.project = this.#project;
@@ -72,6 +75,9 @@ export class Profiles {
    * await si.profiles.update("dev", { concurrency: 32 });
    */
   update(ref: string, body: ProfileUpdate, options?: { signal?: AbortSignal }): Promise<Profile> {
+    if ("github" in body) {
+      throw new TypeError("profiles.update takes connections, not github.");
+    }
     return this.#client.call<Profile>("PUT", `/profiles/${encodeURIComponent(ref)}`, {
       body,
       query: projectQuery(this.#client, this.#project),
@@ -107,7 +113,7 @@ export type Profile = components["schemas"]["Profile"];
  * @example
  * await si.profiles.create({ name: "dev", memory_mib: 4096 });
  */
-export type ProfileCreate = components["schemas"]["ProfileCreate"];
+export type ProfileCreate = Omit<components["schemas"]["ProfileCreate"], "github">;
 
 /**
  * The settings of `profiles.update`.
@@ -115,4 +121,4 @@ export type ProfileCreate = components["schemas"]["ProfileCreate"];
  * @example
  * await si.profiles.update("dev", { concurrency: 32 });
  */
-export type ProfileUpdate = components["schemas"]["ProfileUpdate"];
+export type ProfileUpdate = Omit<components["schemas"]["ProfileUpdate"], "github">;

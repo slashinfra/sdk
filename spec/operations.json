@@ -96,7 +96,7 @@
         "connections",
         "create"
       ],
-      "project": null,
+      "project": "body",
       "handle": false
     },
     "connections.delete": {
@@ -104,6 +104,15 @@
       "segments": [
         "connections",
         "delete"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "connections.finish": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "finish"
       ],
       "project": null,
       "handle": false
@@ -114,7 +123,7 @@
         "connections",
         "get"
       ],
-      "project": null,
+      "project": "query",
       "handle": false
     },
     "connections.list": {
@@ -123,7 +132,43 @@
         "connections",
         "list"
       ],
+      "project": "query",
+      "handle": false
+    },
+    "connections.providers": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "providers"
+      ],
       "project": null,
+      "handle": false
+    },
+    "connections.reconnect": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "reconnect"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "connections.update": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "update"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "connections.uses": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "uses"
+      ],
+      "project": "query",
       "handle": false
     },
     "keys.whoami": {
@@ -158,24 +203,6 @@
       "segments": [
         "mcp_connections",
         "save"
-      ],
-      "project": null,
-      "handle": false
-    },
-    "sessions.delete": {
-      "root": "client",
-      "segments": [
-        "sessions",
-        "delete"
-      ],
-      "project": null,
-      "handle": false
-    },
-    "sessions.list": {
-      "root": "client",
-      "segments": [
-        "sessions",
-        "list"
       ],
       "project": null,
       "handle": false
@@ -414,6 +441,24 @@
       "project": null,
       "handle": false
     },
+    "sessions.delete": {
+      "root": "client",
+      "segments": [
+        "sessions",
+        "delete"
+      ],
+      "project": null,
+      "handle": false
+    },
+    "sessions.list": {
+      "root": "client",
+      "segments": [
+        "sessions",
+        "list"
+      ],
+      "project": null,
+      "handle": false
+    },
     "snapshots.create": {
       "root": "client",
       "segments": [
@@ -485,6 +530,24 @@
       ],
       "project": null,
       "handle": false
+    },
+    "svms.connections.add": {
+      "root": "vm",
+      "segments": [
+        "connections",
+        "add"
+      ],
+      "project": "query",
+      "handle": true
+    },
+    "svms.connections.remove": {
+      "root": "vm",
+      "segments": [
+        "connections",
+        "remove"
+      ],
+      "project": "query",
+      "handle": true
     },
     "svms.create": {
       "root": "client",

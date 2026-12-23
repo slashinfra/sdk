@@ -1,1 +1,3 @@
 # Intended breaks of the public API since the last release. Refresh: make api-update PKG=python
+SvmCreate.github: Public object was removed
+SvmUpdate.github: Public object was removed

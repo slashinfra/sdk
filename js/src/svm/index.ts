@@ -17,6 +17,7 @@ import { SvmSnapshots } from "./snapshots.js";
 import { Browser, Desktop } from "./desktop.js";
 import { Terminals, type TerminalStream } from "./terminals.js";
 import { type ApiCalls } from "./shared.js";
+import { SvmConnections } from "./connections.js";
 
 type ForkSvm = (
   settings: Omit<SvmCreateOptions, "fork_of">,
@@ -66,6 +67,9 @@ export class Svm {
   /** Send messages into the inbox of the SVM. */
   readonly messages: SvmMessages;
 
+  /** The connections attached to the SVM. */
+  readonly connections: SvmConnections;
+
   /** The sleep policy of the SVM. */
   readonly sleep: SvmSleep;
 
@@ -112,6 +116,7 @@ export class Svm {
     this.ports = ports;
     this.grants = new Grants(client.auth, origin);
     this.snapshots = new SvmSnapshots(api);
+    this.connections = new SvmConnections(api);
     this.schedules = new SvmSchedules(api);
     this.inbox = new SvmInbox(api);
     this.messages = new SvmMessages(api);
@@ -260,6 +265,9 @@ export class Svm {
    * await vm.update({ labels: { team: "core" }, concurrency: 32 });
    */
   async update(settings: SvmUpdate, options?: { signal?: AbortSignal }): Promise<Svm> {
+    if ("github" in settings) {
+      throw new TypeError("svms.update takes connections, not github.");
+    }
     const data = await this.#call<SvmData>("PATCH", `/svms/${encodeURIComponent(this.id)}`, {
       body: settings,
       ...options,
@@ -581,7 +589,7 @@ export type SvmCreate = components["schemas"]["SvmCreate"];
  * @example
  * await svms.create({ name: "build-1", profile: "worker", ttl: 86_400 });
  */
-export interface SvmCreateOptions extends Omit<SvmCreate, "ttl_s" | "get_or_create"> {
+export interface SvmCreateOptions extends Omit<SvmCreate, "ttl_s" | "get_or_create" | "github"> {
   /** The workload profile to copy, by id or by name; shorthand for `profile_id`. */
   profile?: string;
   /** The lifetime of the SVM in seconds, rounded up to whole seconds; it lives until deleted without one. */
@@ -609,7 +617,7 @@ export type SvmGetOrCreateOptions = SvmCreateOptions & { name: string };
  * @example
  * await vm.update({ labels: { team: "core" } });
  */
-export type SvmUpdate = components["schemas"]["SvmUpdate"];
+export type SvmUpdate = Omit<components["schemas"]["SvmUpdate"], "github">;
 
 /**
  * The options of `si.svms.list`.

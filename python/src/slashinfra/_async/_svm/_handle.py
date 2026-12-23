@@ -21,6 +21,7 @@ from slashinfra._async._auth import async_authorized_spec
 from slashinfra._errors import ConflictError, NotFoundError, SlashinfraError
 
 from ._base import _AsyncSvmBase
+from ._connections import AsyncSvmConnections
 from ._desktop import AsyncSvmBrowser, AsyncSvmDesktop
 from ._grants import AsyncSvmGrants
 from ._inbox import AsyncSvmInbox, AsyncSvmMessages
@@ -52,6 +53,7 @@ class AsyncSvm(_AsyncSvmBase):
         self.ports = AsyncSvmPorts(self)
         self.grants = AsyncSvmGrants(self)
         self.snapshots = AsyncSvmSnapshots(self)
+        self.connections = AsyncSvmConnections(self)
         self.schedules = AsyncSvmSchedules(self)
         self.inbox = AsyncSvmInbox(self)
         self.messages = AsyncSvmMessages(self)

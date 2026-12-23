@@ -493,6 +493,99 @@ def case_host_is_the_host_name_of_url_for_an_old_and_a_new_svm(mode: str) -> Non
     assert new == "quiet-otter-k4m2.slashinfra.dev"
 
 
+def _svm_detail_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        **svm_payload(),
+        "permissions": [],
+        "ports": [],
+        "inbox": {
+            "address": "6f1c0f0e8a@slashinfra.dev",
+            "allowed_senders": None,
+            "enabled": False,
+            "new": 0,
+            "telegram": {
+                "connected": False,
+                "bot_username": None,
+                "allowed_users": [],
+                "pair_code": None,
+                "pair_expires_ms": None,
+            },
+            "wake": True,
+            "webhook_url": None,
+        },
+        "connections": [
+            {
+                "connection": "github",
+                "name": "github",
+                "provider": "github",
+                "status": "active",
+            }
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def case_create_connections_and_refuse_github(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(201, json=svm_created_payload())
+        return httpx.Response(200, json=svm_payload(name="api"))
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.svms.create(name="api", connections=["github", {"connection": "linear"}])
+
+        async def go() -> object:
+            return await si.svms.create(name="api", connections=["github", {"connection": "linear"}])
+
+        return go()
+
+    vm = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    assert vm.id == "6f1c0f0e8a"
+    assert json.loads(requests[0].content) == {
+        "name": "api",
+        "connections": ["github", {"connection": "linear"}],
+    }
+    with pytest.raises(TypeError):
+        Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+            lambda client: client.svms.create(name="api", github="conn_6f1c0f0e8a")
+        )
+
+
+def case_svm_connections_add_and_remove(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200, json=svm_payload() if request.url.path == "/svms/user-ada" else _svm_detail_payload()
+        )
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            vm = si.svms.get("user-ada")
+            return vm.connections.add("github"), vm.connections.remove("github")
+
+        async def go() -> object:
+            vm = await si.svms.get("user-ada")
+            return await vm.connections.add("github"), await vm.connections.remove("github")
+
+        return go()
+
+    added, removed = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    assert (added.connections or [])[0].status == "active"
+    assert (removed.connections or [])[0].connection == "github"
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/svms/user-ada"),
+        ("PUT", "/svms/6f1c0f0e8a/connections/github"),
+        ("DELETE", "/svms/6f1c0f0e8a/connections/github"),
+    ]
+
+
 def test_svms(monkeypatch) -> None:
     run_modes(monkeypatch, case_create_is_plain)
     run_modes(monkeypatch, case_create_sends_ttl_as_whole_seconds)
@@ -512,4 +605,6 @@ def test_svms(monkeypatch) -> None:
     run_modes(monkeypatch, case_wait_without_timeout_keeps_waiting_after_a_server_deadline)
     run_modes(monkeypatch, case_wait_returns_the_refreshed_handle_at_the_deadline)
     run_modes(monkeypatch, case_lifecycle_actions_and_update)
+    run_modes(monkeypatch, case_create_connections_and_refuse_github)
+    run_modes(monkeypatch, case_svm_connections_add_and_remove)
     run_modes(monkeypatch, case_host_is_the_host_name_of_url_for_an_old_and_a_new_svm)

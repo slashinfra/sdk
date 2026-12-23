@@ -1,6 +1,8 @@
+import { NotFoundError, TimeoutError } from "../errors.js";
 import type { HttpClient } from "../http.js";
 import type { components } from "../generated/api.js";
-import { withSignal } from "./shared.js";
+import { sleep } from "../transport.js";
+import { projectQuery, withSignal } from "./shared.js";
 
 /**
  * The connections of the organization, such as GitHub.
@@ -11,22 +13,47 @@ import { withSignal } from "./shared.js";
  */
 export class Connections {
   readonly #client: HttpClient;
+  readonly #project: string | undefined;
 
   /**
    * @internal
    */
-  constructor(client: HttpClient) {
+  constructor(client: HttpClient, project?: string) {
     this.#client = client;
+    this.#project = project;
   }
 
   /**
-   * List the connections, newest first.
+   * List the connections of a project, newest first.
    *
    * @example
-   * for (const connection of await si.connections.list()) console.log(connection.provider);
+   * for (const connection of await si.connections.list({ provider: "github" })) {
+   *   console.log(connection.name, connection.status);
+   * }
    */
-  list(options?: { signal?: AbortSignal }): Promise<Connection[]> {
+  list(options?: {
+    project?: string;
+    provider?: string;
+    signal?: AbortSignal;
+  }): Promise<Connection[]> {
+    const query = projectQuery(this.#client, this.#project ?? options?.project);
+    if (options?.provider !== undefined) {
+      query.provider = options.provider;
+    }
     return this.#client.call<Connection[]>("GET", "/connections", {
+      query,
+      ...withSignal(options?.signal),
+    });
+  }
+
+  /**
+   * List the providers that this deployment offers.
+   *
+   * @example
+   * for (const provider of await si.connections.providers()) console.log(provider.id);
+   */
+  providers(options?: { signal?: AbortSignal }): Promise<ConnectionProvider[]> {
+    return this.#client.call<ConnectionProvider[]>("GET", "/connection-providers", {
       ...withSignal(options?.signal),
     });
   }
@@ -41,9 +68,15 @@ export class Connections {
   create(
     body: ConnectionCreate,
     options?: { signal?: AbortSignal },
-  ): Promise<ConnectionAuthorization | Connection> {
-    return this.#client.call<ConnectionAuthorization | Connection>("POST", "/connections", {
-      body,
+  ): Promise<ConnectionCreateAnswer | Connection> {
+    const next: Record<string, unknown> = { ...body };
+    if (this.#project !== undefined) {
+      next.project = this.#project;
+    } else if (next.project === undefined && this.#client.project !== undefined) {
+      next.project = this.#client.project;
+    }
+    return this.#client.call<ConnectionCreateAnswer | Connection>("POST", "/connections", {
+      body: next,
       ...withSignal(options?.signal),
     });
   }
@@ -55,10 +88,53 @@ export class Connections {
    * const detail = await si.connections.get("conn_6f1c0f0e8a");
    * console.log(detail.secret_injections.length);
    */
-  get(id: string, options?: { signal?: AbortSignal }): Promise<ConnectionDetail> {
-    return this.#client.call<ConnectionDetail>("GET", `/connections/${encodeURIComponent(id)}`, {
+  get(
+    ref: string,
+    options?: { project?: string; signal?: AbortSignal },
+  ): Promise<ConnectionDetail> {
+    return this.#client.call<ConnectionDetail>("GET", `/connections/${encodeURIComponent(ref)}`, {
+      query: projectQuery(this.#client, this.#project ?? options?.project),
       ...withSignal(options?.signal),
     });
+  }
+
+  /**
+   * Rename a connection.
+   *
+   * @example
+   * await si.connections.update("github", { name: "work-github" });
+   */
+  update(
+    ref: string,
+    body: ConnectionUpdate,
+    options?: { project?: string; signal?: AbortSignal },
+  ): Promise<Connection> {
+    return this.#client.call<Connection>("PATCH", `/connections/${encodeURIComponent(ref)}`, {
+      body,
+      query: projectQuery(this.#client, this.#project ?? options?.project),
+      ...withSignal(options?.signal),
+    });
+  }
+
+  /**
+   * Finish a redirect flow the callback held for the signed-in person.
+   *
+   * @example
+   * await si.connections.finish("conn_6f1c0f0e8a", { code: "..." });
+   */
+  finish(
+    id: string,
+    body: ConnectionFinishBody,
+    options?: { signal?: AbortSignal },
+  ): Promise<ConnectionFinishAnswer> {
+    return this.#client.call<ConnectionFinishAnswer>(
+      "POST",
+      `/connections/${encodeURIComponent(id)}/finish`,
+      {
+        body,
+        ...withSignal(options?.signal),
+      },
+    );
   }
 
   /**
@@ -67,10 +143,85 @@ export class Connections {
    * @example
    * await si.connections.delete("conn_6f1c0f0e8a");
    */
-  async delete(id: string, options?: { signal?: AbortSignal }): Promise<void> {
-    await this.#client.call<void>("DELETE", `/connections/${encodeURIComponent(id)}`, {
+  async delete(ref: string, options?: { project?: string; signal?: AbortSignal }): Promise<void> {
+    await this.#client.call<void>("DELETE", `/connections/${encodeURIComponent(ref)}`, {
+      query: projectQuery(this.#client, this.#project ?? options?.project),
       ...withSignal(options?.signal),
     });
+  }
+
+  /**
+   * Start the provider flow again for the same connection id.
+   *
+   * @example
+   * const pending = await si.connections.reconnect("github");
+   * console.log(pending.authorize_url);
+   */
+  reconnect(
+    ref: string,
+    options?: { project?: string; signal?: AbortSignal },
+  ): Promise<ConnectionReconnected> {
+    return this.#client.call<ConnectionReconnected>(
+      "POST",
+      `/connections/${encodeURIComponent(ref)}/reconnect`,
+      {
+        query: projectQuery(this.#client, this.#project ?? options?.project),
+        ...withSignal(options?.signal),
+      },
+    );
+  }
+
+  /**
+   * List one page of the SVMs and profiles that use a connection.
+   *
+   * @example
+   * const page = await si.connections.uses("github");
+   * console.log(page.uses.length);
+   */
+  uses(
+    ref: string,
+    options?: { project?: string; cursor?: string; signal?: AbortSignal },
+  ): Promise<ConnectionUses> {
+    const query = projectQuery(this.#client, this.#project ?? options?.project);
+    if (options?.cursor !== undefined) {
+      query.cursor = options.cursor;
+    }
+    return this.#client.call<ConnectionUses>(
+      "GET",
+      `/connections/${encodeURIComponent(ref)}/uses`,
+      {
+        query,
+        ...withSignal(options?.signal),
+      },
+    );
+  }
+
+  /**
+   * Wait until the redirect flow of a connection finishes.
+   *
+   * @example
+   * const connection = await si.connections.wait("conn_6f1c0f0e8a", 120);
+   * console.log(connection.account);
+   */
+  async wait(id: string, timeout: number): Promise<ConnectionDetail> {
+    if (!(timeout > 0)) {
+      throw new TimeoutError(`connection ${id} did not finish within ${timeout} s.`);
+    }
+    const deadline = Date.now() + timeout * 1_000;
+    while (true) {
+      try {
+        return await this.get(id);
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) {
+          throw error;
+        }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw new TimeoutError(`connection ${id} did not finish within ${timeout} s.`);
+        }
+        await sleep(Math.min(1_000, remaining));
+      }
+    }
   }
 }
 
@@ -93,12 +244,91 @@ export type Connection = components["schemas"]["Connection"];
 export type ConnectionAuthorization = components["schemas"]["ConnectionAuthorization"];
 
 /**
+ * The answer of a create for a Tailscale setup.
+ *
+ * @example
+ * const pending = await si.connections.create({ provider: "tailscale" });
+ * console.log(pending.setup.url);
+ */
+export type ConnectionTailscaleAuthorization =
+  components["schemas"]["ConnectionTailscaleAuthorization"];
+
+/**
+ * The answer of `connections.create` for a redirect flow or a Tailscale setup.
+ *
+ * @example
+ * const pending = await si.connections.create({ provider: "github" });
+ * console.log(pending.authorize_url);
+ */
+export type ConnectionCreateAnswer = components["schemas"]["ConnectionCreateAnswer"];
+
+/**
  * The settings of `connections.create`.
  *
  * @example
  * await si.connections.create({ provider: "github" });
  */
 export type ConnectionCreate = components["schemas"]["ConnectionCreate"];
+
+/**
+ * The settings of `connections.update`.
+ *
+ * @example
+ * await si.connections.update("github", { name: "work-github" });
+ */
+export type ConnectionUpdate = components["schemas"]["ConnectionUpdate"];
+
+/**
+ * The answer of `connections.reconnect`: an authorization answer or the connection.
+ *
+ * @example
+ * const pending = await si.connections.reconnect("github");
+ * console.log(pending);
+ */
+export type ConnectionReconnected = components["schemas"]["ConnectionReconnected"];
+
+/**
+ * The options of `connections.finish`.
+ *
+ * @example
+ * await si.connections.finish("conn_6f1c0f0e8a", { code: "...", name: "work" });
+ */
+export type ConnectionFinish = components["schemas"]["ConnectionFinish"];
+
+/**
+ * The body of `connections.finish`: a redirect code or a Tailscale setup check.
+ *
+ * @example
+ * await si.connections.finish("conn_6f1c0f0e8a", { code: "..." });
+ */
+export type ConnectionFinishBody = components["schemas"]["ConnectionFinishBody"];
+
+/**
+ * The answer of `connections.finish`: the new connection or its preview.
+ *
+ * @example
+ * const finished = await si.connections.finish("conn_6f1c0f0e8a", { code: "..." });
+ * console.log(finished);
+ */
+export type ConnectionFinishAnswer = components["schemas"]["ConnectionFinishAnswer"];
+
+/**
+ * One held redirect result before the person finishes it.
+ *
+ * @example
+ * const preview = await si.connections.finish("conn_6f1c0f0e8a", { code: "...", preview: true });
+ * console.log(preview);
+ */
+export type ConnectionFinishPreview = components["schemas"]["ConnectionFinishPreview"];
+
+/**
+ * One page of the SVMs and profiles that use a connection.
+ *
+ * @example
+ * const page = await si.connections.uses("github");
+ * console.log(page.next_cursor);
+ */
+export type ConnectionUses = components["schemas"]["ConnectionUses"];
 
 /**
  * One connection with the rules that attach it to an SVM.
@@ -108,3 +338,21 @@ export type ConnectionCreate = components["schemas"]["ConnectionCreate"];
  * console.log(detail.secret_injections.length);
  */
 export type ConnectionDetail = components["schemas"]["ConnectionDetail"];
+
+/**
+ * One provider that the deployment offers.
+ *
+ * @example
+ * const providers = await si.connections.providers();
+ * console.log(providers[0]?.id);
+ */
+export type ConnectionProvider = components["schemas"]["ConnectionProvider"];
+
+/**
+ * One connection attached to an SVM or a profile: a connection id or name, or
+ * `{ connection }`.
+ *
+ * @example
+ * await si.svms.create({ name: "api", connections: ["github", { connection: "linear" }] });
+ */
+export type ConnectionAttachment = components["schemas"]["ConnectionAttachment"];

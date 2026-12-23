@@ -26,6 +26,13 @@ MAPPING: dict[str, tuple[str, ...]] = {
 
 CALLS: dict[str, Callable[[Any], object]] = {
     "agentSessions.list": lambda view: view.agent_sessions.list(),
+    "connections.create": lambda view: view.connections.create(provider="github"),
+    "connections.delete": lambda view: view.connections.delete("github"),
+    "connections.get": lambda view: view.connections.get("github"),
+    "connections.list": lambda view: view.connections.list(),
+    "connections.reconnect": lambda view: view.connections.reconnect("github"),
+    "connections.update": lambda view: view.connections.update("github", name="work-github"),
+    "connections.uses": lambda view: view.connections.uses("github"),
     "commands.exec": lambda view: view.commands.exec(["build-1"], "true"),
     "commands.readFile": lambda view: view.commands.read_file("build-1", "/home/user/notes.txt"),
     "commands.startJobs": lambda view: view.commands.start_jobs(["build-1"], "true"),
@@ -203,7 +210,6 @@ def case_view_has_no_organization_wide_resource(mode: str) -> None:
             "toolsets",
             "self",
             "audit",
-            "connections",
             "whoami",
         ]:
             assert not hasattr(view, name), name

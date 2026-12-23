@@ -49,9 +49,20 @@ export type {
 } from "./api/commands.js";
 export type {
   Connection,
+  ConnectionAttachment,
   ConnectionAuthorization,
   ConnectionCreate,
+  ConnectionCreateAnswer,
   ConnectionDetail,
+  ConnectionFinish,
+  ConnectionFinishAnswer,
+  ConnectionFinishBody,
+  ConnectionFinishPreview,
+  ConnectionProvider,
+  ConnectionReconnected,
+  ConnectionTailscaleAuthorization,
+  ConnectionUpdate,
+  ConnectionUses,
 } from "./api/connections.js";
 export type { KeyWhoami, PersonWhoami, SvmWhoami, Whoami } from "./api/keys.js";
 export type {

@@ -311,14 +311,14 @@ type Profile = components["schemas"]["Profile"];
  * @example
  * await si.profiles.create({ name: "dev", memory_mib: 4096 });
  */
-type ProfileCreate = components["schemas"]["ProfileCreate"];
+type ProfileCreate = Omit<components["schemas"]["ProfileCreate"], "github">;
 /**
  * The settings of `profiles.update`.
  *
  * @example
  * await si.profiles.update("dev", { concurrency: 32 });
  */
-type ProfileUpdate = components["schemas"]["ProfileUpdate"];
+type ProfileUpdate = Omit<components["schemas"]["ProfileUpdate"], "github">;
 /**
  * The secrets of the client's project.
  *
@@ -929,16 +929,29 @@ declare class Connections {
   /**
    * @internal
    */
-  constructor(client: HttpClient);
+  constructor(client: HttpClient, project?: string);
   /**
-   * List the connections, newest first.
+   * List the connections of a project, newest first.
    *
    * @example
-   * for (const connection of await si.connections.list()) console.log(connection.provider);
+   * for (const connection of await si.connections.list({ provider: "github" })) {
+   *   console.log(connection.name, connection.status);
+   * }
    */
   list(options?: {
+    project?: string;
+    provider?: string;
     signal?: AbortSignal;
   }): Promise<Connection[]>;
+  /**
+   * List the providers that this deployment offers.
+   *
+   * @example
+   * for (const provider of await si.connections.providers()) console.log(provider.id);
+   */
+  providers(options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionProvider[]>;
   /**
    * Start connecting an account of a provider.
    *
@@ -948,7 +961,7 @@ declare class Connections {
    */
   create(body: ConnectionCreate, options?: {
     signal?: AbortSignal;
-  }): Promise<ConnectionAuthorization | Connection>;
+  }): Promise<ConnectionCreateAnswer | Connection>;
   /**
    * Get one connection with the rules that attach it to an SVM.
    *
@@ -956,18 +969,70 @@ declare class Connections {
    * const detail = await si.connections.get("conn_6f1c0f0e8a");
    * console.log(detail.secret_injections.length);
    */
-  get(id: string, options?: {
+  get(ref: string, options?: {
+    project?: string;
     signal?: AbortSignal;
   }): Promise<ConnectionDetail>;
+  /**
+   * Rename a connection.
+   *
+   * @example
+   * await si.connections.update("github", { name: "work-github" });
+   */
+  update(ref: string, body: ConnectionUpdate, options?: {
+    project?: string;
+    signal?: AbortSignal;
+  }): Promise<Connection>;
+  /**
+   * Finish a redirect flow the callback held for the signed-in person.
+   *
+   * @example
+   * await si.connections.finish("conn_6f1c0f0e8a", { code: "..." });
+   */
+  finish(id: string, body: ConnectionFinishBody, options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionFinishAnswer>;
   /**
    * Delete a connection.
    *
    * @example
    * await si.connections.delete("conn_6f1c0f0e8a");
    */
-  delete(id: string, options?: {
+  delete(ref: string, options?: {
+    project?: string;
     signal?: AbortSignal;
   }): Promise<void>;
+  /**
+   * Start the provider flow again for the same connection id.
+   *
+   * @example
+   * const pending = await si.connections.reconnect("github");
+   * console.log(pending.authorize_url);
+   */
+  reconnect(ref: string, options?: {
+    project?: string;
+    signal?: AbortSignal;
+  }): Promise<ConnectionReconnected>;
+  /**
+   * List one page of the SVMs and profiles that use a connection.
+   *
+   * @example
+   * const page = await si.connections.uses("github");
+   * console.log(page.uses.length);
+   */
+  uses(ref: string, options?: {
+    project?: string;
+    cursor?: string;
+    signal?: AbortSignal;
+  }): Promise<ConnectionUses>;
+  /**
+   * Wait until the redirect flow of a connection finishes.
+   *
+   * @example
+   * const connection = await si.connections.wait("conn_6f1c0f0e8a", 120);
+   * console.log(connection.account);
+   */
+  wait(id: string, timeout: number): Promise<ConnectionDetail>;
 }
 /**
  * One connection of the organization, without any token.
@@ -986,12 +1051,81 @@ type Connection = components["schemas"]["Connection"];
  */
 type ConnectionAuthorization = components["schemas"]["ConnectionAuthorization"];
 /**
+ * The answer of a create for a Tailscale setup.
+ *
+ * @example
+ * const pending = await si.connections.create({ provider: "tailscale" });
+ * console.log(pending.setup.url);
+ */
+type ConnectionTailscaleAuthorization = components["schemas"]["ConnectionTailscaleAuthorization"];
+/**
+ * The answer of `connections.create` for a redirect flow or a Tailscale setup.
+ *
+ * @example
+ * const pending = await si.connections.create({ provider: "github" });
+ * console.log(pending.authorize_url);
+ */
+type ConnectionCreateAnswer = components["schemas"]["ConnectionCreateAnswer"];
+/**
  * The settings of `connections.create`.
  *
  * @example
  * await si.connections.create({ provider: "github" });
  */
 type ConnectionCreate = components["schemas"]["ConnectionCreate"];
+/**
+ * The settings of `connections.update`.
+ *
+ * @example
+ * await si.connections.update("github", { name: "work-github" });
+ */
+type ConnectionUpdate = components["schemas"]["ConnectionUpdate"];
+/**
+ * The answer of `connections.reconnect`: an authorization answer or the connection.
+ *
+ * @example
+ * const pending = await si.connections.reconnect("github");
+ * console.log(pending);
+ */
+type ConnectionReconnected = components["schemas"]["ConnectionReconnected"];
+/**
+ * The options of `connections.finish`.
+ *
+ * @example
+ * await si.connections.finish("conn_6f1c0f0e8a", { code: "...", name: "work" });
+ */
+type ConnectionFinish = components["schemas"]["ConnectionFinish"];
+/**
+ * The body of `connections.finish`: a redirect code or a Tailscale setup check.
+ *
+ * @example
+ * await si.connections.finish("conn_6f1c0f0e8a", { code: "..." });
+ */
+type ConnectionFinishBody = components["schemas"]["ConnectionFinishBody"];
+/**
+ * The answer of `connections.finish`: the new connection or its preview.
+ *
+ * @example
+ * const finished = await si.connections.finish("conn_6f1c0f0e8a", { code: "..." });
+ * console.log(finished);
+ */
+type ConnectionFinishAnswer = components["schemas"]["ConnectionFinishAnswer"];
+/**
+ * One held redirect result before the person finishes it.
+ *
+ * @example
+ * const preview = await si.connections.finish("conn_6f1c0f0e8a", { code: "...", preview: true });
+ * console.log(preview);
+ */
+type ConnectionFinishPreview = components["schemas"]["ConnectionFinishPreview"];
+/**
+ * One page of the SVMs and profiles that use a connection.
+ *
+ * @example
+ * const page = await si.connections.uses("github");
+ * console.log(page.next_cursor);
+ */
+type ConnectionUses = components["schemas"]["ConnectionUses"];
 /**
  * One connection with the rules that attach it to an SVM.
  *
@@ -1000,6 +1134,22 @@ type ConnectionCreate = components["schemas"]["ConnectionCreate"];
  * console.log(detail.secret_injections.length);
  */
 type ConnectionDetail = components["schemas"]["ConnectionDetail"];
+/**
+ * One provider that the deployment offers.
+ *
+ * @example
+ * const providers = await si.connections.providers();
+ * console.log(providers[0]?.id);
+ */
+type ConnectionProvider = components["schemas"]["ConnectionProvider"];
+/**
+ * One connection attached to an SVM or a profile: a connection id or name, or
+ * `{ connection }`.
+ *
+ * @example
+ * await si.svms.create({ name: "api", connections: ["github", { connection: "linear" }] });
+ */
+type ConnectionAttachment = components["schemas"]["ConnectionAttachment"];
 /**
  * The API key of this client and its identity.
  *
@@ -3649,6 +3799,46 @@ interface TerminalStream extends AsyncIterable<Uint8Array> {
   /** Detach; the terminal keeps running. */
   close(): void;
 }
+/**
+ * The connections attached to one SVM.
+ *
+ * @example
+ * const detail = await vm.connections.add("github");
+ * console.log(detail.connections);
+ */
+declare class SvmConnections {
+  #private;
+  /**
+   * @internal
+   */
+  constructor(api: ApiCalls);
+  /**
+   * Attach one connection to the SVM, by id or name.
+   *
+   * @example
+   * await vm.connections.add("github");
+   */
+  add(name: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<SvmDetail$1>;
+  /**
+   * Detach one connection from the SVM, by id or name.
+   *
+   * @example
+   * await vm.connections.remove("github");
+   */
+  remove(name: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<SvmDetail$1>;
+}
+/**
+ * One SVM with its inbox, ports, connections and the permissions of its own identity.
+ *
+ * @example
+ * const detail = await vm.connections.add("github");
+ * console.log(detail.connections);
+ */
+type SvmDetail$1 = components["schemas"]["SvmDetail"];
 type ForkSvm = (settings: Omit<SvmCreateOptions, "fork_of">, options?: {
   signal?: AbortSignal;
 }) => Promise<Svm>;
@@ -3686,6 +3876,8 @@ export declare class Svm {
   readonly inbox: SvmInbox;
   /** Send messages into the inbox of the SVM. */
   readonly messages: SvmMessages;
+  /** The connections attached to the SVM. */
+  readonly connections: SvmConnections;
   /** The sleep policy of the SVM. */
   readonly sleep: SvmSleep;
   /** The supervised services of the SVM. */
@@ -3834,7 +4026,7 @@ type SvmCreate = components["schemas"]["SvmCreate"];
  * @example
  * await svms.create({ name: "build-1", profile: "worker", ttl: 86_400 });
  */
-interface SvmCreateOptions extends Omit<SvmCreate, "ttl_s" | "get_or_create"> {
+interface SvmCreateOptions extends Omit<SvmCreate, "ttl_s" | "get_or_create" | "github"> {
   /** The workload profile to copy, by id or by name; shorthand for `profile_id`. */
   profile?: string;
   /** The lifetime of the SVM in seconds, rounded up to whole seconds; it lives until deleted without one. */
@@ -3862,7 +4054,7 @@ type SvmGetOrCreateOptions = SvmCreateOptions & {
  * @example
  * await vm.update({ labels: { team: "core" } });
  */
-type SvmUpdate = components["schemas"]["SvmUpdate"];
+type SvmUpdate = Omit<components["schemas"]["SvmUpdate"], "github">;
 /**
  * The options of `si.svms.list`.
  *
@@ -4101,6 +4293,36 @@ interface ProjectProfiles {
     signal?: AbortSignal;
   }): Promise<void>;
 }
+type WithoutProject<T> = T extends unknown ? Omit<T, "project"> : never;
+/**
+ * The connections of a {@link ProjectClient}'s project.
+ */
+interface ProjectConnections {
+  list(options?: {
+    provider?: string;
+    signal?: AbortSignal;
+  }): Promise<Connection[]>;
+  get(ref: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionDetail>;
+  create(body: WithoutProject<ConnectionCreate>, options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionCreateAnswer | Connection>;
+  update(ref: string, body: ConnectionUpdate, options?: {
+    signal?: AbortSignal;
+  }): Promise<Connection>;
+  delete(ref: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
+  reconnect(ref: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionReconnected>;
+  uses(ref: string, options?: {
+    cursor?: string;
+    signal?: AbortSignal;
+  }): Promise<ConnectionUses>;
+  wait(id: string, timeout: number): Promise<ConnectionDetail>;
+}
 /**
  * The usage of a {@link ProjectClient}'s project.
  */
@@ -4140,6 +4362,8 @@ export declare class ProjectClient {
   readonly svms: ProjectSvms;
   /** The profiles of the project. */
   readonly profiles: ProjectProfiles;
+  /** The connections of the project. */
+  readonly connections: ProjectConnections;
   /** The snapshots of the project. */
   readonly snapshots: Snapshots;
   /** Archive uploads for snapshots. */
@@ -4437,4 +4661,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAuthorization, ConnectionCreate, ConnectionDetail, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAttachment, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };

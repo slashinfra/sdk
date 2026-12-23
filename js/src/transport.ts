@@ -230,7 +230,7 @@ function connectionMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The request failed.";
 }
 
-export function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) {
     return Promise.resolve();
   }

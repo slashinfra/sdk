@@ -124,6 +124,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/connection-providers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the connection providers
+     * @description Returns the providers that the deployment offers: id, label, kind, hosts and setup kind, with no client ids or secrets. An OAuth2 provider without both stored client credentials, or disabled by an operator, is left out; a pasted-key service needs no credentials.
+     */
+    get: operations["connections.providers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/connections": {
     parameters: {
       query?: never;
@@ -133,7 +153,7 @@ export interface paths {
     };
     /**
      * List connections
-     * @description Returns every OAuth connection of the organization with its provider, account and refresh state; the tokens stay in the vault and never appear in an answer. An injection rule names a connection as `connection:<id>`.
+     * @description Returns the connections of one project with their provider, account, refresh state and uses; the tokens stay in the vault and never appear in an answer. `project` is an id or name and defaults by ADR-0156; `provider` narrows the list to one provider id. An injection rule names a connection as `connection:<id>`.
      */
     get: operations["connections.list"];
     put?: never;
@@ -164,9 +184,89 @@ export interface paths {
     post?: never;
     /**
      * Delete a connection
-     * @description Deletes the connection and its tokens; an active SVM whose rules reference `connection:<id>` answers 409 `connection_in_use`, so remove those rules first. Profiles do not block the delete.
+     * @description Deletes the connection and its tokens; an active SVM that uses `connection:<id>` answers 409 `connection_in_use`, so remove those rules first. Profiles do not block the delete and lose the attachment.
      */
     delete: operations["connections.delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/connections/{id}/finish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish a connection
+     * @description Finishes the flow that the callback held for the person who started it: consumes the single-use finish code, commits the held tokens and stores or updates the connection in the project that started the flow. With two or more GitHub installations, `installation_id` chooses one from the preview and its absence answers `bad_request` without consuming anything. `name` sets the connection name at the finish; `preview: true` answers the held result without consuming anything. Only a person signed in to the console may call it.
+     */
+    post: operations["connections.finish"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/connections/{ref}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Rename a connection
+     * @description Changes the name of a connection; it changes only `name`, unique in its project under the secret name rules.
+     */
+    patch: operations["connections.update"];
+    trace?: never;
+  };
+  "/connections/{ref}/reconnect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reconnect a connection
+     * @description Starts the provider flow again for the same connection id and project and answers like a create. GitHub authorizes the App user flow again, computes the repository ceiling again and refuses another account.
+     */
+    post: operations["connections.reconnect"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/connections/{ref}/uses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the uses of a connection
+     * @description Pages through every SVM and profile that uses the connection, 50 at a time, ordered by kind and id. Send `next_cursor` back as `cursor`; an unreadable cursor answers 400 `invalid_cursor`.
+     */
+    get: operations["connections.uses"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -878,6 +978,30 @@ export interface paths {
      * @description Changes the name, environment, domain filter, secret injections, readiness, concurrency, labels or toolsets; an omitted field keeps its stored value and a given block replaces it whole. Domain, injection, readiness and concurrency changes apply at once to a running SVM and at its next wake otherwise, toolsets at its next boot (`applies_at`), and `memory_mib`, `region`, the profile, the image and the snapshot are fixed at creation.
      */
     patch: operations["svms.update"];
+    trace?: never;
+  };
+  "/svms/{ref}/connections/{connection}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Attach a connection to an SVM
+     * @description Adds one connection to an SVM without a body, by connection id or by name in the project of the SVM. Attaching needs `svms:write`, `connections:use` and, for an SVM credential, an access rule that grants `connections:use` for this target; attaching the same connection twice changes nothing. A connection in `reconnect` answers 409 `connection_not_active`, and two rules that write one header on one host answer 409 `connection_conflict` with the host in `details.host`. The new rules apply to an awake SVM at its next request.
+     */
+    put: operations["svms.connections.add"];
+    post?: never;
+    /**
+     * Detach a connection from an SVM
+     * @description Removes one connection from an SVM without a body, by connection id or by name in its project. Taking access away needs `svms:write` and never `connections:use`; detaching a connection that is not attached changes nothing. The removed rules and hosts stop at the next request of an awake SVM.
+     */
+    delete: operations["svms.connections.remove"];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/svms/{ref}/inbox": {
@@ -2306,6 +2430,11 @@ export interface components {
            * @example ghcr.io
            */
           host: string;
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description The connection name, unique in its project. */
           name?: string;
           /** @description The project id or name that owns the connection; `default` when omitted. */
@@ -2328,6 +2457,11 @@ export interface components {
            * @example 123456789012.dkr.ecr.eu-west-1.amazonaws.com
            */
           host: string;
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description The connection name, unique in its project. */
           name?: string;
           /** @description The project id or name that owns the connection; `default` when omitted. */
@@ -2345,6 +2479,11 @@ export interface components {
            * @example europe-docker.pkg.dev
            */
           host: string;
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description The service-account JSON key. */
           key: string;
           /** @description The connection name, unique in its project. */
@@ -2366,6 +2505,11 @@ export interface components {
           header?: string;
           /** @description The exact hosts that the token is injected into. */
           hosts?: string[];
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /**
            * @description The connection name, unique in its project.
            * @example stripe
@@ -2401,6 +2545,11 @@ export interface components {
           /** @description The exact hosts that the token is injected into. */
           hosts: string[];
           /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
+          /**
            * @description The connection name, unique in its project.
            * @example own-app
            */
@@ -2429,6 +2578,11 @@ export interface components {
           header?: string;
           /** @description The exact hosts that the token is injected into. */
           hosts: string[];
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description An OAuth issuer whose RFC 8414 metadata names the endpoints. */
           issuer: string;
           /**
@@ -2451,6 +2605,11 @@ export interface components {
           client_id: string;
           /** @description The OAuth client secret; sealed in the vault and never answered. */
           client_secret: string;
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description The connection name; the service id when omitted. */
           name?: string;
           /** @constant */
@@ -2468,6 +2627,11 @@ export interface components {
           client_id?: string;
           /** @description The OAuth client secret, when the server needs one. */
           client_secret?: string;
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description The connection name; the server host when omitted. */
           name?: string;
           /** @constant */
@@ -2478,6 +2642,11 @@ export interface components {
           url: string;
         }
       | {
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @constant */
           provider: "tailscale";
           /**
@@ -2487,6 +2656,11 @@ export interface components {
           tag?: string;
         }
       | {
+          /**
+           * @description Start at GitHub's install page, to add an account that does not have the app yet.
+           * @example true
+           */
+          install?: boolean;
           /** @description The connection name, unique in its project. */
           name?: string;
           /** @description The project id or name that owns the connection; `default` when omitted. */
@@ -2593,6 +2767,143 @@ export interface components {
       /** @description The SVMs and profiles that use a connection: a count and the first three. */
       used_by?: components["schemas"]["ConnectionUsedBy"];
     };
+    /** @description The finish code of the callback, an optional name and installation, and whether to preview the held result only. */
+    ConnectionFinish: {
+      /** @description The single-use code from the callback URL fragment. */
+      code: string;
+      /**
+       * @description The GitHub installation to use from the preview list when there are two or more.
+       * @example 42
+       */
+      installation_id?: string;
+      /** @description The connection name, unique in its project; the name chosen at the start when omitted. */
+      name?: string;
+      /**
+       * @description When true, answers the held result without creating the connection.
+       * @example true
+       */
+      preview?: boolean;
+    };
+    /** @description The new connection, or the held result when `preview` was true. */
+    ConnectionFinishAnswer:
+      | components["schemas"]["Connection"]
+      | components["schemas"]["ConnectionFinishPreview"];
+    /** @description The finish code of a held redirect flow, or the Tailscale setup check. */
+    ConnectionFinishBody:
+      | components["schemas"]["ConnectionFinish"]
+      | components["schemas"]["ConnectionTailscaleFinish"];
+    /** @description One installation that the person may choose to finish the connection with. */
+    ConnectionFinishInstallation: {
+      /**
+       * @description The account of the installation.
+       * @example octo-org
+       */
+      account: string;
+      /**
+       * @description The GitHub installation id.
+       * @example 42
+       */
+      id: string;
+      /** @description The repository ceiling of a connection waiting to finish. */
+      repositories: components["schemas"]["ConnectionRepositories"];
+    };
+    /** @description The held connection before the person finishes it: one account and repository count, or the installations to choose from. */
+    ConnectionFinishPreview:
+      | components["schemas"]["ConnectionFinishPreviewSingle"]
+      | components["schemas"]["ConnectionFinishPreviewInstallations"];
+    /** @description The held GitHub installations before the person chooses one: no tokens and nothing consumed. */
+    ConnectionFinishPreviewInstallations: {
+      /**
+       * @description The connection id: `conn_` and ten symbols of the SVM id alphabet.
+       * @example conn_6f1c0f0e8a
+       */
+      id: string;
+      /** @description The installations that the person reached; the finish chooses one by `installation_id`. */
+      installations: components["schemas"]["ConnectionFinishInstallation"][];
+      /**
+       * @description The provider id of the vault registry.
+       * @example github
+       */
+      provider: string;
+    };
+    /** @description The held connection before the person finishes it: no tokens and nothing consumed. */
+    ConnectionFinishPreviewSingle: {
+      /**
+       * @description The account at the provider, for display.
+       * @example ada
+       */
+      account: string;
+      /**
+       * @description The connection id: `conn_` and ten symbols of the SVM id alphabet.
+       * @example conn_6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description The provider id of the vault registry.
+       * @example github
+       */
+      provider: string;
+      /** @description The repository ceiling of a connection waiting to finish. */
+      repositories: components["schemas"]["ConnectionRepositories"];
+    };
+    /** @description One provider that the organization may connect, without credentials. */
+    ConnectionProvider: {
+      aliases?: string[];
+      /**
+       * @description The provider documentation URL.
+       * @example https://linear.app/docs
+       */
+      docs_url?: string;
+      hosts: string[];
+      /**
+       * @description The provider id.
+       * @example linear
+       */
+      id: string;
+      /**
+       * @description The provider kind of the catalog.
+       * @example oauth2
+       */
+      kind: string;
+      /**
+       * @description The display name of the provider.
+       * @example Linear
+       */
+      label: string;
+      /**
+       * @description SVG path data of the provider mark on a 24 grid.
+       * @example M2 2h20v20H2z
+       */
+      logo?: string;
+      /**
+       * @description Whether the provider is shown among the popular services.
+       * @example true
+       */
+      popular?: boolean;
+      /**
+       * @description The setup kind that chooses the connection form.
+       * @example oauth2
+       */
+      setup: string;
+    };
+    /** @description The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly. */
+    ConnectionReconnected:
+      | components["schemas"]["ConnectionAuthorization"]
+      | components["schemas"]["ConnectionTailscaleAuthorization"]
+      | components["schemas"]["Connection"];
+    /** @description The repository ceiling of a connection waiting to finish. */
+    ConnectionRepositories: {
+      /**
+       * @description True when every repository of the GitHub installation is allowed, for a personal account owner.
+       * @example false
+       */
+      all: boolean;
+      /**
+       * @description How many repositories the connection may use.
+       * @example 12
+       */
+      count: number;
+    };
     /** @description The Tailscale setup of a new network connection. */
     ConnectionTailscaleAuthorization: {
       /**
@@ -2602,6 +2913,16 @@ export interface components {
       id: string;
       /** @description The Tailscale workload identity federation settings to paste into Tailscale. */
       setup: components["schemas"]["ConnectionTailscaleSetup"];
+    };
+    /** @description The Tailscale setup check that finishes a network connection. */
+    ConnectionTailscaleFinish: {
+      /** @description The Tailscale OAuth client id that checks the setup. */
+      client_id: string;
+      /**
+       * @description The Tailscale tag that the network connection registers.
+       * @example tag:slashinfra
+       */
+      tag: string;
     };
     /** @description The Tailscale workload identity federation settings to paste into Tailscale. */
     ConnectionTailscaleSetup: {
@@ -2627,6 +2948,14 @@ export interface components {
       tag: string;
       /** @description The URL to paste the issuer, subject, scope and tag into Tailscale’s trust credentials page. */
       url: string;
+    };
+    /** @description The new name of a connection. */
+    ConnectionUpdate: {
+      /**
+       * @description The new name under the SVM name rules.
+       * @example work-github
+       */
+      name: string;
     };
     /** @description The SVMs and profiles that use a connection: a count and the first three. */
     ConnectionUsedBy: {
@@ -2657,11 +2986,30 @@ export interface components {
        */
       name: string;
     };
+    /** @description One page of the SVMs and profiles that use a connection. */
+    ConnectionUses: {
+      /**
+       * @description Send it as `cursor` to read the next page.
+       * @example null
+       */
+      next_cursor: string | null;
+      /** @description The users on this page. */
+      uses: components["schemas"]["ConnectionUsedByItem"][];
+    };
     Error: {
       /** @description The storage check that failed, when the error is a failed check. */
       check?: string;
       /** @description The stable code of the error, from the error catalog. */
       code: components["schemas"]["ErrorCode"];
+      /**
+       * @description The structured facts that the error names, such as the host of a `connection_conflict`.
+       * @example {
+       *       "host": "github.com"
+       *     }
+       */
+      details?: {
+        [key: string]: unknown;
+      };
       /** @description The message of the error, from the error catalog. */
       error: string;
       /** @description The field of the request that the error names, when it names one. */
@@ -3164,9 +3512,22 @@ export interface components {
        * @example 1767225600000
        */
       created_ms: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations. */
+      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
       egress: {
         allowed_domains: string[];
+        /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
+        connection_hosts?: {
+          /**
+           * @description The connection that allows the host.
+           * @example conn_6f1c0f0e8a
+           */
+          connection: string;
+          /**
+           * @description A host that an attached connection allows.
+           * @example github.com
+           */
+          host: string;
+        }[];
         /**
          * @description Whether domain filtering is on.
          * @example true
@@ -4516,9 +4877,22 @@ export interface components {
        * @example 51200
        */
       disk_mib: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations. */
+      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
       egress: {
         allowed_domains: string[];
+        /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
+        connection_hosts?: {
+          /**
+           * @description The connection that allows the host.
+           * @example conn_6f1c0f0e8a
+           */
+          connection: string;
+          /**
+           * @description A host that an attached connection allows.
+           * @example github.com
+           */
+          host: string;
+        }[];
         /**
          * @description Whether domain filtering is on.
          * @example true
@@ -4545,7 +4919,7 @@ export interface components {
        */
       generation: number;
       /**
-       * @description The GitHub connection whose rules cover every GitHub host of the workload, or `null`.
+       * @description The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.
        * @example conn_6f1c0f0e8a
        */
       github: string | null;
@@ -4771,7 +5145,7 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
-      /** @description The connections attached to the SVM; a create with one needs `connections:use`, and the route ships in a later release. */
+      /** @description The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and an empty list clears the profile list. */
       connections?: components["schemas"]["ConnectionAttachment"][];
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
@@ -4803,11 +5177,6 @@ export interface components {
        * @example true
        */
       get_or_create?: boolean;
-      /**
-       * @description A GitHub connection id of the organization.
-       * @example conn_6f1c0f0e8a
-       */
-      github?: string | null;
       /** @description The optional email inbox of a workload, off by default. */
       inbox?: {
         /**
@@ -5114,9 +5483,22 @@ export interface components {
        * @example 51200
        */
       disk_mib: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations. */
+      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
       egress: {
         allowed_domains: string[];
+        /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
+        connection_hosts?: {
+          /**
+           * @description The connection that allows the host.
+           * @example conn_6f1c0f0e8a
+           */
+          connection: string;
+          /**
+           * @description A host that an attached connection allows.
+           * @example github.com
+           */
+          host: string;
+        }[];
         /**
          * @description Whether domain filtering is on.
          * @example true
@@ -5143,7 +5525,7 @@ export interface components {
        */
       generation: number;
       /**
-       * @description The GitHub connection whose rules cover every GitHub host of the workload, or `null`.
+       * @description The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.
        * @example conn_6f1c0f0e8a
        */
       github: string | null;
@@ -5465,7 +5847,7 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
-      /** @description The connections attached to the SVM; a patch replaces the list whole. */
+      /** @description The connections attached to the SVM, replacing the list whole; adding one needs `connections:use`, and removing one never does. A plain string or `{ connection }` is one attachment. */
       connections?: components["schemas"]["ConnectionAttachment"][];
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
@@ -5485,11 +5867,6 @@ export interface components {
       env?: {
         [key: string]: string;
       };
-      /**
-       * @description A GitHub connection id of the organization.
-       * @example conn_6f1c0f0e8a
-       */
-      github?: string | null;
       /**
        * @description String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.
        * @example {
@@ -5615,9 +5992,22 @@ export interface components {
        * @example 51200
        */
       disk_mib: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations. */
+      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
       egress: {
         allowed_domains: string[];
+        /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
+        connection_hosts?: {
+          /**
+           * @description The connection that allows the host.
+           * @example conn_6f1c0f0e8a
+           */
+          connection: string;
+          /**
+           * @description A host that an attached connection allows.
+           * @example github.com
+           */
+          host: string;
+        }[];
         /**
          * @description Whether domain filtering is on.
          * @example true
@@ -5644,7 +6034,7 @@ export interface components {
        */
       generation: number;
       /**
-       * @description The GitHub connection whose rules cover every GitHub host of the workload, or `null`.
+       * @description The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.
        * @example conn_6f1c0f0e8a
        */
       github: string | null;
@@ -6567,6 +6957,47 @@ export interface operations {
       };
     };
   };
+  "connections.providers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every provider that this deployment offers, without client ids or secrets. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionProvider"][];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
   "connections.list": {
     parameters: {
       query?: {
@@ -6581,7 +7012,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Every connection of the organization, newest first; `[]` when there are none. */
+      /** @description Every connection of one project, newest first; `[]` when there are none. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -6604,6 +7035,18 @@ export interface operations {
        *     `forbidden_permission`: The credential does not have this permission.
        */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -6713,10 +7156,13 @@ export interface operations {
   };
   "connections.get": {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
       header?: never;
       path: {
-        /** @description The connection id, `conn_` and ten id symbols. */
+        /** @description The connection id, or its name in the `project` query or ADR-0156 project. */
         id: string;
       };
       cookie?: never;
@@ -6753,7 +7199,11 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `connection_not_found`: This connection does not exist. */
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       *     `connection_not_found`: This connection does not exist.
+       */
       404: {
         headers: {
           [name: string]: unknown;
@@ -6766,10 +7216,13 @@ export interface operations {
   };
   "connections.delete": {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
       header?: never;
       path: {
-        /** @description The connection id, `conn_` and ten id symbols. */
+        /** @description The connection id, or its name in the `project` query or ADR-0156 project. */
         id: string;
       };
       cookie?: never;
@@ -6806,7 +7259,11 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `connection_not_found`: This connection does not exist. */
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       *     `connection_not_found`: This connection does not exist.
+       */
       404: {
         headers: {
           [name: string]: unknown;
@@ -6817,6 +7274,346 @@ export interface operations {
       };
       /** @description `connection_in_use`: This connection is in use. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.finish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The connection id, `conn_` and ten id symbols. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    /** @description The finish code of a held redirect flow, or the Tailscale setup check. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionFinishBody"];
+        "application/x-www-form-urlencoded": components["schemas"]["ConnectionFinishBody"];
+        "multipart/form-data": components["schemas"]["ConnectionFinishBody"];
+      };
+    };
+    responses: {
+      /** @description The new connection, or the held result when `preview` was true. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionFinishAnswer"];
+        };
+      };
+      /**
+       * @description `bad_request`: The request is not valid.
+       *     `connection_failed`: The connection could not be completed.
+       *     `installation_unavailable`: The installation is not accessible.
+       *     `installation_too_many_repositories`: This GitHub installation has too many repositories.
+       *     `invalid_name`: The name is not valid.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       *     `finish_refused`: This connection setup cannot be finished here.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `connection_not_found`: This connection does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `installation_permissions`: The GitHub App does not have the permissions this connection needs.
+       *     `name_taken`: This name is already used.
+       */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `setup_expired`: This connection setup has expired. */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `provider_refused`: The provider refused these credentials. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.update": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The connection id, or its name in the project. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    /** @description The new name of a connection. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionUpdate"];
+        "application/x-www-form-urlencoded": components["schemas"]["ConnectionUpdate"];
+        "multipart/form-data": components["schemas"]["ConnectionUpdate"];
+      };
+    };
+    responses: {
+      /** @description One connection of the organization, which holds no token. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Connection"];
+        };
+      };
+      /** @description `invalid_name`: The name is not valid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       *     `connection_not_found`: This connection does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `name_taken`: This name is already used. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.reconnect": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The connection id, or its name in the project. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionReconnected"];
+        };
+      };
+      /** @description The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionReconnected"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       *     `connection_not_found`: This connection does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `not_available`: This is not available yet. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.uses": {
+    parameters: {
+      query?: {
+        /** @description The `next_cursor` of the previous page. */
+        cursor?: string;
+        /** @description The project id or name of a named connection; an id needs no project. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The connection id, or its name in the project. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of the SVMs and profiles that use a connection. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionUses"];
+        };
+      };
+      /** @description `invalid_cursor`: The cursor is not valid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       *     `connection_not_found`: This connection does not exist.
+       */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -9558,6 +10355,7 @@ export interface operations {
       };
       /**
        * @description `ssh_key_not_found`: This SSH key does not exist.
+       *     `connection_not_found`: This connection does not exist.
        *     `profile_not_found`: This profile does not exist.
        *     `snapshot_not_found`: This snapshot does not exist.
        *     `svm_not_found`: This SVM does not exist.
@@ -9574,6 +10372,8 @@ export interface operations {
       };
       /**
        * @description `not_supported_by_image`: The image of this SVM does not support this.
+       *     `connection_not_active`: This connection needs reconnecting.
+       *     `connection_conflict`: This connection conflicts with another rule for the same host.
        *     `svm_limit`: You have reached the limit of SVMs.
        *     `name_taken`: This name is already used.
        *     `snapshot_limit`: You have reached the limit of snapshots.
@@ -9604,15 +10404,6 @@ export interface operations {
       };
       /** @description `internal`: Something went wrong on our side. */
       500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `not_available`: This is not available yet. */
-      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -10244,7 +11035,8 @@ export interface operations {
         };
       };
       /**
-       * @description `not_found`: Nothing exists at this address.
+       * @description `connection_not_found`: This connection does not exist.
+       *     `not_found`: Nothing exists at this address.
        *     `svm_not_found`: This SVM does not exist.
        *     `secret_not_found`: This secret does not exist.
        *     `project_not_found`: This project does not exist.
@@ -10258,7 +11050,9 @@ export interface operations {
         };
       };
       /**
-       * @description `not_supported_by_image`: The image of this SVM does not support this.
+       * @description `connection_not_active`: This connection needs reconnecting.
+       *     `connection_conflict`: This connection conflicts with another rule for the same host.
+       *     `not_supported_by_image`: The image of this SVM does not support this.
        *     `name_taken`: This name is already used.
        */
       409: {
@@ -10287,8 +11081,143 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `not_available`: This is not available yet. */
-      501: {
+    };
+  };
+  "svms.connections.add": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        connection: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One SVM with its inbox, ports and the permissions of its own identity. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SvmDetail"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `connection_not_found`: This connection does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `connection_not_active`: This connection needs reconnecting.
+       *     `connection_conflict`: This connection conflicts with another rule for the same host.
+       *     `conflict`: The request conflicts with another change.
+       */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.connections.remove": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+        connection: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One SVM with its inbox, ports and the permissions of its own identity. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SvmDetail"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `connection_not_found`: This connection does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `conflict`: The request conflicts with another change. */
+      409: {
         headers: {
           [name: string]: unknown;
         };

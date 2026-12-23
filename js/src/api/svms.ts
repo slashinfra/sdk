@@ -70,6 +70,9 @@ export class Svms {
       image?: string;
       archive?: ArchiveInput;
     };
+    if ("github" in rest) {
+      throw new TypeError("svms.create takes connections, not github.");
+    }
     if (image !== undefined && archive !== undefined) {
       throw new TypeError("svms.create takes image or archive, not both.");
     }

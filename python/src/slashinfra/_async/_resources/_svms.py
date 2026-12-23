@@ -182,6 +182,8 @@ class AsyncSvms:
 async def _asource_fields(
     client: AsyncSlashinfra, image: str | None, archive: Archive | None, fields: Mapping[str, object]
 ) -> dict[str, object]:
+    if "github" in fields:
+        raise TypeError("svms.create takes connections, not github")  # noqa: TRY003 - public error copy
     if image is None and archive is None:
         return dict(fields)
     if image is not None and archive is not None:
