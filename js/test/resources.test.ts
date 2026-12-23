@@ -267,6 +267,12 @@ it("runs the resources scenarios", async () => {
         if (path.endsWith("/reconnect")) {
           return json(authorization);
         }
+        if (path.endsWith("/repositories")) {
+          return json({
+            repositories: ["api", "web"],
+            manage_url: "https://github.com/settings/installations/1",
+          });
+        }
         if (path.endsWith("/uses")) {
           return json(uses);
         }
@@ -286,6 +292,7 @@ it("runs the resources scenarios", async () => {
       const updated = await si.connections.update("github", { name: "work-github" });
       const reconnected = await si.connections.reconnect("github");
       const used = await si.connections.uses("github");
+      const reached = await si.connections.repositories("github");
       const finished = await si.connections.finish("conn_6f1c0f0e8a", { code: "code-1" });
       const waited = await si.connections.wait("conn_6f1c0f0e8a", 1);
       await si.connections.delete("github");
@@ -299,6 +306,7 @@ it("runs the resources scenarios", async () => {
         "https://github.com/login",
       );
       expect(used.uses[0]?.name).toBe("api");
+      expect(reached.repositories).toEqual(["api", "web"]);
       expect(finished.id).toBe("conn_6f1c0f0e8a");
       expect(waited.account).toBe("acme");
       expect(requests.map(shape)).toEqual([
@@ -309,6 +317,7 @@ it("runs the resources scenarios", async () => {
         "PATCH /connections/github",
         "POST /connections/github/reconnect",
         "GET /connections/github/uses",
+        "GET /connections/github/repositories",
         "POST /connections/conn_6f1c0f0e8a/finish",
         "GET /connections/conn_6f1c0f0e8a",
         "DELETE /connections/github",
@@ -318,7 +327,7 @@ it("runs the resources scenarios", async () => {
       expect(first.searchParams.get("provider")).toBe("github");
       expect(await requests[2]?.json()).toEqual({ provider: "github", project: "staging" });
       expect(new URL(requests[4]?.url ?? "").searchParams.get("project")).toBe("staging");
-      expect(await requests[7]?.json()).toEqual({ code: "code-1" });
+      expect(await requests[8]?.json()).toEqual({ code: "code-1" });
     },
   );
   await step(

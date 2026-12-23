@@ -132,6 +132,20 @@ class AsyncProjectConnections(Protocol):
         """
         ...
 
+    async def repositories(self, ref: str) -> _models.ConnectionRepositoryList:
+        """Return every repository that a GitHub connection reaches, the last pushed first.
+
+        Args:
+            ref: The connection id or its name in the project.
+
+        Returns:
+            The repository names, and `manage_url`, the page at GitHub that changes them.
+
+        Example:
+            >>> (await acme.connections.repositories("github")).repositories
+        """
+        ...
+
     async def wait(self, id: str, timeout: float) -> _models.ConnectionDetail:
         """Wait until the redirect flow of a connection finishes.
 

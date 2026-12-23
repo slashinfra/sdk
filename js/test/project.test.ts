@@ -19,6 +19,7 @@ const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "connections.list": (view) => view.connections.list(),
   "connections.reconnect": (view) => view.connections.reconnect("github"),
   "connections.update": (view) => view.connections.update("github", { name: "work-github" }),
+  "connections.repositories": (view) => view.connections.repositories("github"),
   "connections.uses": (view) => view.connections.uses("github"),
   "commands.exec": (view) => view.commands.exec({ svms: ["build-1"], script: "true" }),
   "commands.readFile": (view) =>

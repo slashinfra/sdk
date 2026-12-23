@@ -479,6 +479,9 @@ pub(super) fn run(
                 }
                 println!("status:      {}", text(&row, "status"));
                 println!("used by:     {count}");
+                if text(&row, "provider") == "github" {
+                    print_repositories(&connection, reference)?;
+                }
             }
             Ok(0)
         }
@@ -1096,6 +1099,32 @@ fn wait_for(
 
 fn pending_key(connection: &Connection, project: Option<&str>) -> String {
     format!("{}|{}", connection.base, project.unwrap_or(""))
+}
+
+/// Lists the repositories that a GitHub connection reaches. A failure is a notice: the connection itself was shown.
+fn print_repositories(connection: &Connection, reference: &str) -> Result<()> {
+    let path = connection.scoped(&format!("/connections/{}/repositories", encode(reference)));
+    let response = connection.send(Method::GET, &path, vec![])?;
+    // An API from before this route answers 404.
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(());
+    }
+    if !response.status().is_success() {
+        eprintln!("could not read the repositories from GitHub; try again in a moment");
+        return Ok(());
+    }
+    let answer: Value = response.body_json()?;
+    println!("repositories:");
+    for name in answer
+        .get("repositories")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        println!("  {name}");
+    }
+    Ok(())
 }
 
 /// Shows the Tailscale setup or stores it for a later `--client-id`, then finishes it in the same call when the id is known.

@@ -196,6 +196,35 @@ class AsyncConnections:
             await self._client._send(_reconnect_spec(self._client._config, ref, project))
         )
 
+    async def repositories(
+        self,
+        ref: str,
+        *,
+        project: str | None = None,
+    ) -> _models.ConnectionRepositoryList:
+        """Return every repository that a GitHub connection reaches, the last pushed first.
+
+        Args:
+            ref: The connection id or its name in the project.
+            project: The project id or name; the client's project when omitted.
+
+        Returns:
+            The repository names, and `manage_url`, the page at GitHub that changes them.
+
+        Example:
+            >>> (await si.connections.repositories("github")).repositories
+        """
+        return _parse_connection_repositories(
+            await self._client._send(
+                _core.api_spec(
+                    self._client._config,
+                    "GET",
+                    f"/connections/{_core.quote_path(ref)}/repositories",
+                    query=_core.project_query(self._client._config, project),
+                )
+            )
+        )
+
     async def uses(
         self,
         ref: str,
@@ -337,6 +366,10 @@ def _parse_connection_reconnected(
     response: httpx.Response,
 ) -> _models.ConnectionAuthorization | _models.ConnectionTailscaleAuthorization | _models.Connection:
     return _core.api_model(response, _models.ConnectionReconnected).root
+
+
+def _parse_connection_repositories(response: httpx.Response) -> _models.ConnectionRepositoryList:
+    return _core.api_model(response, _models.ConnectionRepositoryList)
 
 
 def _parse_connection_uses(response: httpx.Response) -> _models.ConnectionUses:

@@ -17,6 +17,7 @@ import {
   type ConnectionDetail,
   type ConnectionReconnected,
   type ConnectionUpdate,
+  type ConnectionRepositoryList,
   type ConnectionUses,
 } from "./connections.js";
 import { Keys, type Whoami } from "./keys.js";
@@ -276,6 +277,7 @@ interface ProjectConnections {
   ): Promise<Connection>;
   delete(ref: string, options?: { signal?: AbortSignal }): Promise<void>;
   reconnect(ref: string, options?: { signal?: AbortSignal }): Promise<ConnectionReconnected>;
+  repositories(ref: string, options?: { signal?: AbortSignal }): Promise<ConnectionRepositoryList>;
   uses(ref: string, options?: { cursor?: string; signal?: AbortSignal }): Promise<ConnectionUses>;
   wait(id: string, timeout: number): Promise<ConnectionDetail>;
 }

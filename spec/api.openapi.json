@@ -2778,11 +2778,9 @@
           "names": {
             "description": "The first five repository names by last push.",
             "items": {
-              "description": "A repository name, without its owner.",
               "examples": [
                 "api"
               ],
-              "minLength": 1,
               "type": "string"
             },
             "maxItems": 5,
@@ -2806,13 +2804,11 @@
             "type": "string"
           },
           "repositories": {
-            "description": "Every repository name of the connection, sorted by last push.",
+            "description": "The name of every repository of the connection, without its owner, sorted by last push.",
             "items": {
-              "description": "A repository name, without its owner.",
               "examples": [
                 "api"
               ],
-              "minLength": 1,
               "type": "string"
             },
             "type": "array"

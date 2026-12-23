@@ -482,6 +482,9 @@ class ConnectionAttachmentAnswer(BaseModel):
     connection: Annotated[str, Field(description="The connection id or name.", examples=["github"])]
     name: Annotated[str, Field(description="The connection name.", examples=["github"])]
     provider: Annotated[str, Field(description="The provider id.", examples=["github"])]
+    service: Annotated[
+        str | None, Field(description="The catalog service id when the connection is a service.", examples=["github"])
+    ] = None
     state: Annotated[
         str | None,
         Field(description="The Tailscale state when the connection is a network connection.", examples=["connected"]),
@@ -597,8 +600,8 @@ class ConnectionCreate4(BaseModel):
         ),
     ] = None
     name: Annotated[
-        str, Field(description="The connection name, unique in its project.", examples=["stripe"], min_length=1)
-    ]
+        str | None, Field(description="The connection name, unique in its project.", examples=["stripe"], min_length=1)
+    ] = None
     prefix: Annotated[
         str | None, Field(description="The prefix before the token in the header.", examples=["Bearer "])
     ] = None
@@ -800,6 +803,13 @@ class ConnectionCreate10(BaseModel):
         ),
     ]
     scopes: Annotated[list[Scope] | None, Field(description="The scopes that the redirect provider requests.")] = None
+    token: Annotated[
+        str | None,
+        Field(
+            description="A pasted API token for a catalog service that has the token way; never answered again.",
+            min_length=1,
+        ),
+    ] = None
 
 
 class ConnectionCreate(
@@ -879,7 +889,7 @@ class ConnectionFinish(BaseModel):
     name: Annotated[
         str | None,
         Field(
-            description="The connection name, unique in its project; the name chosen at the start when omitted.",
+            description="The connection name, unique in its project; when omitted the stored name or the first free name after it is saved.",
             min_length=1,
         ),
     ] = None
@@ -889,10 +899,44 @@ class ConnectionFinish(BaseModel):
     ] = None
 
 
+class Started(StrEnum):
+    you = "you"
+    automation = "automation"
+
+
+class Group(StrEnum):
+    Agent_tools = "Agent tools"
+    Code_and_CI = "Code and CI"
+    Build_and_host = "Build and host"
+    Databases = "Databases"
+    Monitoring_and_analytics = "Monitoring and analytics"
+    Communication = "Communication"
+    Marketing_and_SEO = "Marketing and SEO"
+    Work_and_design = "Work and design"
+    Business = "Business"
+
+
+class Way(StrEnum):
+    sign_in = "sign_in"
+    open = "open"
+    token = "token"
+
+
 class ConnectionProvider(BaseModel):
     aliases: list[str] | None = None
+    description: Annotated[
+        str | None,
+        Field(description="A short description of what the provider connects.", examples=["Issues and projects."]),
+    ] = None
     docs_url: Annotated[
         str | None, Field(description="The provider documentation URL.", examples=["https://linear.app/docs"])
+    ] = None
+    group: Annotated[
+        Group | None,
+        Field(
+            description="The heading of the catalog group that the provider is listed under.",
+            examples=["Work and design"],
+        ),
     ] = None
     hosts: list[str]
     id: Annotated[str, Field(description="The provider id.", examples=["linear"])]
@@ -905,17 +949,44 @@ class ConnectionProvider(BaseModel):
         bool | None, Field(description="Whether the provider is shown among the popular services.", examples=[True])
     ] = None
     setup: Annotated[str, Field(description="The setup kind that chooses the connection form.", examples=["oauth2"])]
+    url: Annotated[
+        str | None,
+        Field(
+            description="The MCP server address of the service, when it has one.",
+            examples=["https://mcp.example.com/mcp"],
+        ),
+    ] = None
+    ways: Annotated[
+        list[Way] | None,
+        Field(
+            description="How the provider is connected, sign-in first when it has both ways.",
+            examples=[["sign_in", "token"]],
+        ),
+    ] = None
 
 
 class ConnectionRepositories(BaseModel):
-    all: Annotated[
-        bool,
+    more: Annotated[
+        int,
         Field(
-            description="True when every repository of the GitHub installation is allowed, for a personal account owner.",
-            examples=[False],
+            description="How many more repositories the connection may use beyond the five names.", examples=[6], ge=0
         ),
     ]
-    count: Annotated[int, Field(description="How many repositories the connection may use.", examples=[12])]
+    names: Annotated[list[str], Field(description="The first five repository names by last push.", max_length=5)]
+
+
+class ConnectionRepositoryList(BaseModel):
+    manage_url: Annotated[
+        str,
+        Field(
+            description="The installation’s settings page at GitHub, for an organization or a person.",
+            examples=["https://github.com/organizations/octo-org/settings/installations/42"],
+        ),
+    ]
+    repositories: Annotated[
+        list[str],
+        Field(description="The name of every repository of the connection, without its owner, sorted by last push."),
+    ]
 
 
 class ConnectionTailscaleFinish(BaseModel):
@@ -1110,6 +1181,7 @@ class ErrorCode(StrEnum):
     service_busy = "service_busy"
     session_not_found = "session_not_found"
     setup_expired = "setup_expired"
+    sign_in_busy = "sign_in_busy"
     sign_in_unsupported = "sign_in_unsupported"
     size_not_allowed = "size_not_allowed"
     size_unavailable = "size_unavailable"
@@ -3776,8 +3848,11 @@ class ConnectionFinishInstallation(BaseModel):
     account: Annotated[str, Field(description="The account of the installation.", examples=["octo-org"])]
     id: Annotated[str, Field(description="The GitHub installation id.", examples=["42"])]
     repositories: Annotated[
-        ConnectionRepositories, Field(description="The repository ceiling of a connection waiting to finish.")
-    ]
+        ConnectionRepositories | None,
+        Field(
+            description="The repositories of a connection waiting to finish: the first five names by last push and how many more remain."
+        ),
+    ] = None
 
 
 class ConnectionFinishPreviewInstallations(BaseModel):
@@ -3795,7 +3870,28 @@ class ConnectionFinishPreviewInstallations(BaseModel):
             min_length=2,
         ),
     ]
+    name: Annotated[
+        str,
+        Field(
+            description="What a finish without a name saves: the stored name, or the first free name after it.",
+            examples=["github"],
+        ),
+    ]
     provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    reconnect: Annotated[
+        bool,
+        Field(
+            description="True when the connection already exists, so the finish reconnects it instead of creating one.",
+            examples=[False],
+        ),
+    ]
+    started: Annotated[
+        Started,
+        Field(
+            description="`you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.",
+            examples=["you"],
+        ),
+    ]
 
 
 class ConnectionFinishPreviewSingle(BaseModel):
@@ -3807,9 +3903,33 @@ class ConnectionFinishPreviewSingle(BaseModel):
             examples=["conn_6f1c0f0e8a"],
         ),
     ]
+    name: Annotated[
+        str,
+        Field(
+            description="What a finish without a name saves: the stored name, or the first free name after it.",
+            examples=["linear"],
+        ),
+    ]
     provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    reconnect: Annotated[
+        bool,
+        Field(
+            description="True when the connection already exists, so the finish reconnects it instead of creating one.",
+            examples=[False],
+        ),
+    ]
     repositories: Annotated[
-        ConnectionRepositories, Field(description="The repository ceiling of a connection waiting to finish.")
+        ConnectionRepositories | None,
+        Field(
+            description="The repositories of a connection waiting to finish: the first five names by last push and how many more remain."
+        ),
+    ] = None
+    started: Annotated[
+        Started,
+        Field(
+            description="`you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.",
+            examples=["you"],
+        ),
     ]
 
 
@@ -4802,6 +4922,13 @@ class Connection(BaseModel):
         str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
     ] = None
     provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    service: Annotated[
+        str | None,
+        Field(
+            description="The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
+            examples=["sentry"],
+        ),
+    ] = None
     status: Annotated[
         Status,
         Field(
@@ -4868,6 +4995,13 @@ class ConnectionDetail(BaseModel):
             description="The expanded `inject` rules of the provider, with `secret_id` set to this connection: submit them in a create or a profile."
         ),
     ]
+    service: Annotated[
+        str | None,
+        Field(
+            description="The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
+            examples=["sentry"],
+        ),
+    ] = None
     status: Annotated[
         Status,
         Field(
@@ -4892,7 +5026,7 @@ class ConnectionFinishPreview(RootModel[ConnectionFinishPreviewSingle | Connecti
     root: Annotated[
         ConnectionFinishPreviewSingle | ConnectionFinishPreviewInstallations,
         Field(
-            description="The held connection before the person finishes it: one account and repository count, or the installations to choose from."
+            description="The held connection before the person finishes it: one account with `repositories` only for GitHub, or the installations to choose from."
         ),
     ]
 
@@ -4927,5 +5061,5 @@ class SnapshotCreateFromSource(BaseModel):
 class ConnectionFinishAnswer(RootModel[Connection | ConnectionFinishPreview]):
     root: Annotated[
         Connection | ConnectionFinishPreview,
-        Field(description="The new connection, or the held result when `preview` was true."),
+        Field(description="The new or updated connection, or the held preview when `preview` was true."),
     ]

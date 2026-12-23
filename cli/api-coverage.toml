@@ -15,6 +15,7 @@
 "connections.get" = "connection show"
 "connections.list" = "connection ls"
 "connections.reconnect" = "connection reconnect"
+"connections.repositories" = "connection show"
 "connections.update" = "connection rename"
 "connections.finish" = { excluded = "only a signed-in person in the console may call it" }
 "connections.uses" = "connection show"

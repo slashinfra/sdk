@@ -592,6 +592,10 @@ def case_connections(mode: str) -> None:
             return httpx.Response(200, json=authorization)
         if path.endswith("/uses"):
             return httpx.Response(200, json=_uses_payload())
+        if path == "/connections/github/repositories":
+            return httpx.Response(
+                200, json={"repositories": ["api", "web"], "manage_url": "https://github.com/settings/installations/1"}
+            )
         if path == "/connections/conn_6f1c0f0e8a" and request.method == "GET":
             return httpx.Response(200, json=_connection_detail_payload())
         if path == "/connections/github" and request.method == "PATCH":
@@ -607,10 +611,11 @@ def case_connections(mode: str) -> None:
             updated = si.connections.update("github", name="work-github")
             reconnected = si.connections.reconnect("github")
             uses = si.connections.uses("github")
+            repositories = si.connections.repositories("github")
             finished = si.connections.finish("conn_6f1c0f0e8a", code="code-1", name="github")
             waited = si.connections.wait("conn_6f1c0f0e8a", 1)
             si.connections.delete("github")
-            return listed, providers, created, detail, updated, reconnected, uses, finished, waited
+            return listed, providers, created, detail, updated, reconnected, uses, repositories, finished, waited
 
         async def go() -> object:
             listed = await si.connections.list(provider="github")
@@ -620,17 +625,18 @@ def case_connections(mode: str) -> None:
             updated = await si.connections.update("github", name="work-github")
             reconnected = await si.connections.reconnect("github")
             uses = await si.connections.uses("github")
+            repositories = await si.connections.repositories("github")
             finished = await si.connections.finish("conn_6f1c0f0e8a", code="code-1", name="github")
             waited = await si.connections.wait("conn_6f1c0f0e8a", 1)
             await si.connections.delete("github")
-            return listed, providers, created, detail, updated, reconnected, uses, finished, waited
+            return listed, providers, created, detail, updated, reconnected, uses, repositories, finished, waited
 
         return go()
 
     results = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
         run
     )
-    listed, providers, created, detail, updated, reconnected, uses, finished, waited = results
+    listed, providers, created, detail, updated, reconnected, uses, repositories, finished, waited = results
 
     assert [item.provider for item in listed] == ["github"]
     assert [item.id for item in providers] == ["github"]
@@ -639,6 +645,7 @@ def case_connections(mode: str) -> None:
     assert updated.name == "work-github"
     assert reconnected.authorize_url == "https://github.com/login"
     assert [item.name for item in uses.uses] == ["api"]
+    assert repositories.repositories == ["api", "web"]
     assert finished.id == "conn_6f1c0f0e8a"
     assert waited.account == "acme"
     assert [(request.method, request.url.path) for request in requests] == [
@@ -649,6 +656,7 @@ def case_connections(mode: str) -> None:
         ("PATCH", "/connections/github"),
         ("POST", "/connections/github/reconnect"),
         ("GET", "/connections/github/uses"),
+        ("GET", "/connections/github/repositories"),
         ("POST", "/connections/conn_6f1c0f0e8a/finish"),
         ("GET", "/connections/conn_6f1c0f0e8a"),
         ("DELETE", "/connections/github"),
@@ -657,7 +665,7 @@ def case_connections(mode: str) -> None:
     assert requests[0].url.params["provider"] == "github"
     assert json.loads(requests[2].content) == {"provider": "github", "project": "staging"}
     assert requests[4].url.params["project"] == "staging"
-    assert json.loads(requests[7].content) == {"code": "code-1", "name": "github"}
+    assert json.loads(requests[8].content) == {"code": "code-1", "name": "github"}
 
 
 def case_connections_wait_expires(mode: str) -> None:

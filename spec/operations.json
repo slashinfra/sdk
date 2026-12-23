@@ -162,6 +162,15 @@
       "project": "query",
       "handle": false
     },
+    "connections.repositories": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "repositories"
+      ],
+      "project": "query",
+      "handle": false
+    },
     "connections.uses": {
       "root": "client",
       "segments": [

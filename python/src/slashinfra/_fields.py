@@ -215,6 +215,7 @@ class ConnectionAttachmentAnswer(TypedDict):
     connection: str
     name: str
     provider: str
+    service: NotRequired[str]
     state: NotRequired[str]
     status: Literal["active", "reconnect"]
 
@@ -263,7 +264,7 @@ class ConnectionCreate4(TypedDict):
     header: NotRequired[str]
     hosts: NotRequired[list[Host]]
     install: NotRequired[bool]
-    name: str
+    name: NotRequired[str]
     prefix: NotRequired[str]
     project: NotRequired[str]
     provider: Literal["token"]
@@ -339,6 +340,7 @@ class ConnectionCreate10(TypedDict):
     project: NotRequired[str]
     provider: str
     scopes: NotRequired[list[Scope]]
+    token: NotRequired[str]
 
 
 ConnectionCreate: TypeAlias = (
@@ -373,7 +375,21 @@ class ConnectionFinish(TypedDict):
 
 class ConnectionProvider(TypedDict):
     aliases: NotRequired[list[str]]
+    description: NotRequired[str]
     docs_url: NotRequired[str]
+    group: NotRequired[
+        Literal[
+            "Agent tools",
+            "Code and CI",
+            "Build and host",
+            "Databases",
+            "Monitoring and analytics",
+            "Communication",
+            "Marketing and SEO",
+            "Work and design",
+            "Business",
+        ]
+    ]
     hosts: list[str]
     id: str
     kind: str
@@ -381,11 +397,18 @@ class ConnectionProvider(TypedDict):
     logo: NotRequired[str]
     popular: NotRequired[bool]
     setup: str
+    url: NotRequired[str]
+    ways: NotRequired[list[Literal["sign_in", "open", "token"]]]
 
 
 class ConnectionRepositories(TypedDict):
-    all: bool
-    count: int
+    more: int
+    names: list[str]
+
+
+class ConnectionRepositoryList(TypedDict):
+    manage_url: str
+    repositories: list[str]
 
 
 class ConnectionTailscaleFinish(TypedDict):
@@ -556,6 +579,7 @@ ErrorCode: TypeAlias = Literal[
     "service_busy",
     "session_not_found",
     "setup_expired",
+    "sign_in_busy",
     "sign_in_unsupported",
     "size_not_allowed",
     "size_unavailable",
@@ -1492,20 +1516,26 @@ ConnectionFinishBody: TypeAlias = ConnectionFinish | ConnectionTailscaleFinish
 class ConnectionFinishInstallation(TypedDict):
     account: str
     id: str
-    repositories: ConnectionRepositories
+    repositories: NotRequired[ConnectionRepositories]
 
 
 class ConnectionFinishPreviewInstallations(TypedDict):
     id: str
     installations: list[ConnectionFinishInstallation]
+    name: str
     provider: str
+    reconnect: bool
+    started: Literal["you", "automation"]
 
 
 class ConnectionFinishPreviewSingle(TypedDict):
     account: str
     id: str
+    name: str
     provider: str
-    repositories: ConnectionRepositories
+    reconnect: bool
+    repositories: NotRequired[ConnectionRepositories]
+    started: Literal["you", "automation"]
 
 
 class ConnectionTailscaleAuthorization(TypedDict):
@@ -1814,6 +1844,7 @@ class Connection(TypedDict):
     name: NotRequired[str]
     project: NotRequired[str]
     provider: str
+    service: NotRequired[str]
     status: Literal["active", "reconnect"]
     url: NotRequired[str]
     used_by: NotRequired[ConnectionUsedBy]
@@ -1832,6 +1863,7 @@ class ConnectionDetail(TypedDict):
     provider: str
     secret_id: str
     secret_injections: list[SecretInjection]
+    service: NotRequired[str]
     status: Literal["active", "reconnect"]
     url: NotRequired[str]
     used_by: NotRequired[ConnectionUsedBy]

@@ -62,6 +62,7 @@ export type {
   ConnectionReconnected,
   ConnectionTailscaleAuthorization,
   ConnectionUpdate,
+  ConnectionRepositoryList,
   ConnectionUses,
 } from "./api/connections.js";
 export type { KeyWhoami, PersonWhoami, SvmWhoami, Whoami } from "./api/keys.js";

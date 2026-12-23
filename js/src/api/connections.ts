@@ -172,6 +172,27 @@ export class Connections {
   }
 
   /**
+   * List every repository that a GitHub connection reaches, the last pushed first.
+   *
+   * @example
+   * const { repositories } = await si.connections.repositories("github");
+   * console.log(repositories.join(", "));
+   */
+  repositories(
+    ref: string,
+    options?: { project?: string; signal?: AbortSignal },
+  ): Promise<ConnectionRepositoryList> {
+    return this.#client.call<ConnectionRepositoryList>(
+      "GET",
+      `/connections/${encodeURIComponent(ref)}/repositories`,
+      {
+        query: projectQuery(this.#client, this.#project ?? options?.project),
+        ...withSignal(options?.signal),
+      },
+    );
+  }
+
+  /**
    * List one page of the SVMs and profiles that use a connection.
    *
    * @example
@@ -329,6 +350,15 @@ export type ConnectionFinishPreview = components["schemas"]["ConnectionFinishPre
  * console.log(page.next_cursor);
  */
 export type ConnectionUses = components["schemas"]["ConnectionUses"];
+
+/**
+ * The repositories of a GitHub connection, and the page at GitHub that changes them.
+ *
+ * @example
+ * const { manage_url } = await si.connections.repositories("github");
+ * console.log(manage_url);
+ */
+export type ConnectionRepositoryList = components["schemas"]["ConnectionRepositoryList"];
 
 /**
  * One connection with the rules that attach it to an SVM.

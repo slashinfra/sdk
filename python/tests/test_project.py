@@ -32,6 +32,7 @@ CALLS: dict[str, Callable[[Any], object]] = {
     "connections.list": lambda view: view.connections.list(),
     "connections.reconnect": lambda view: view.connections.reconnect("github"),
     "connections.update": lambda view: view.connections.update("github", name="work-github"),
+    "connections.repositories": lambda view: view.connections.repositories("github"),
     "connections.uses": lambda view: view.connections.uses("github"),
     "commands.exec": lambda view: view.commands.exec(["build-1"], "true"),
     "commands.readFile": lambda view: view.commands.read_file("build-1", "/home/user/notes.txt"),

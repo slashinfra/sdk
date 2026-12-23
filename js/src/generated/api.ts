@@ -133,7 +133,7 @@ export interface paths {
     };
     /**
      * List the connection providers
-     * @description Returns the providers that the deployment offers: id, label, kind, hosts and setup kind, with no client ids or secrets. An OAuth2 provider without both stored client credentials, or disabled by an operator, is left out; a pasted-key service needs no credentials.
+     * @description Returns the providers that the deployment offers: id, label, kind, hosts and setup kind, and for a catalog service its group, description, ways and MCP address, with no client ids or secrets. An OAuth2 provider without both stored client credentials, or disabled by an operator, is left out; a pasted-key service needs no credentials.
      */
     get: operations["connections.providers"];
     put?: never;
@@ -203,7 +203,7 @@ export interface paths {
     put?: never;
     /**
      * Finish a connection
-     * @description Finishes the flow that the callback held for the person who started it: consumes the single-use finish code, commits the held tokens and stores or updates the connection in the project that started the flow. With two or more GitHub installations, `installation_id` chooses one from the preview and its absence answers `bad_request` without consuming anything. `name` sets the connection name at the finish; `preview: true` answers the held result without consuming anything. Only a person signed in to the console may call it.
+     * @description Finishes the flow that the callback held for the person who started it: consumes the single-use finish code, commits the held tokens and stores or updates the connection in the project that started the flow. With two or more GitHub installations, `installation_id` chooses one from the preview and its absence answers `bad_request` without consuming anything. `name` sets the connection name at the finish; `preview: true` answers the held result without consuming anything, with `name` set to what a finish without one saves, whether it reconnects (`reconnect`) and who started it (`started`), and `repositories` only for GitHub. Without `name` the stored name or the first free name after it is saved; a taken given name answers `name_taken`. Only a person signed in to the console may call it.
      */
     post: operations["connections.finish"];
     delete?: never;
@@ -246,6 +246,26 @@ export interface paths {
      * @description Starts the provider flow again for the same connection id and project and answers like a create. GitHub authorizes the App user flow again, computes the repository ceiling again and refuses another account.
      */
     post: operations["connections.reconnect"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/connections/{ref}/repositories": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the repositories of a connection
+     * @description Lists every repository name of a GitHub connection, sorted by last push, read live from GitHub with the connection’s token, and the installation’s settings page at GitHub. Another provider answers 404 `not_found`; a GitHub outage answers 400 `provider_unavailable`.
+     */
+    get: operations["connections.repositories"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2369,6 +2389,11 @@ export interface components {
        */
       provider: string;
       /**
+       * @description The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.
+       * @example sentry
+       */
+      service?: string;
+      /**
        * @description `active` while the connection works, or `reconnect` when a person must connect it again.
        * @example active
        * @enum {string}
@@ -2420,6 +2445,11 @@ export interface components {
        * @example github
        */
       provider: string;
+      /**
+       * @description The catalog service id when the connection is a service.
+       * @example github
+       */
+      service?: string;
       /**
        * @description The Tailscale state when the connection is a network connection.
        * @example connected
@@ -2539,7 +2569,7 @@ export interface components {
            * @description The connection name, unique in its project.
            * @example stripe
            */
-          name: string;
+          name?: string;
           /**
            * @description The prefix before the token in the header.
            * @example Bearer
@@ -2711,6 +2741,8 @@ export interface components {
           provider: string;
           /** @description The scopes that the redirect provider requests. */
           scopes?: string[];
+          /** @description A pasted API token for a catalog service that has the token way; never answered again. */
+          token?: string;
         };
     /** @description The authorize URL of a redirect flow, or the Tailscale setup of a network connection. */
     ConnectionCreateAnswer:
@@ -2798,6 +2830,11 @@ export interface components {
         value_prefix: string;
       }[];
       /**
+       * @description The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.
+       * @example sentry
+       */
+      service?: string;
+      /**
        * @description `active` while the connection works, or `reconnect` when a person must connect it again.
        * @example active
        * @enum {string}
@@ -2820,7 +2857,7 @@ export interface components {
        * @example 42
        */
       installation_id?: string;
-      /** @description The connection name, unique in its project; the name chosen at the start when omitted. */
+      /** @description The connection name, unique in its project; when omitted the stored name or the first free name after it is saved. */
       name?: string;
       /**
        * @description When true, answers the held result without creating the connection.
@@ -2828,7 +2865,7 @@ export interface components {
        */
       preview?: boolean;
     };
-    /** @description The new connection, or the held result when `preview` was true. */
+    /** @description The new or updated connection, or the held preview when `preview` was true. */
     ConnectionFinishAnswer:
       | components["schemas"]["Connection"]
       | components["schemas"]["ConnectionFinishPreview"];
@@ -2836,7 +2873,7 @@ export interface components {
     ConnectionFinishBody:
       | components["schemas"]["ConnectionFinish"]
       | components["schemas"]["ConnectionTailscaleFinish"];
-    /** @description One installation that the person may choose to finish the connection with. */
+    /** @description One installation that the person may choose to finish the connection with; `repositories` is absent for an older held row. */
     ConnectionFinishInstallation: {
       /**
        * @description The account of the installation.
@@ -2848,10 +2885,10 @@ export interface components {
        * @example 42
        */
       id: string;
-      /** @description The repository ceiling of a connection waiting to finish. */
-      repositories: components["schemas"]["ConnectionRepositories"];
+      /** @description The repositories of a connection waiting to finish: the first five names by last push and how many more remain. */
+      repositories?: components["schemas"]["ConnectionRepositories"];
     };
-    /** @description The held connection before the person finishes it: one account and repository count, or the installations to choose from. */
+    /** @description The held connection before the person finishes it: one account with `repositories` only for GitHub, or the installations to choose from. */
     ConnectionFinishPreview:
       | components["schemas"]["ConnectionFinishPreviewSingle"]
       | components["schemas"]["ConnectionFinishPreviewInstallations"];
@@ -2865,12 +2902,28 @@ export interface components {
       /** @description The installations that the person reached; the finish chooses one by `installation_id`. */
       installations: components["schemas"]["ConnectionFinishInstallation"][];
       /**
+       * @description What a finish without a name saves: the stored name, or the first free name after it.
+       * @example github
+       */
+      name: string;
+      /**
        * @description The provider id of the vault registry.
        * @example github
        */
       provider: string;
+      /**
+       * @description True when the connection already exists, so the finish reconnects it instead of creating one.
+       * @example false
+       */
+      reconnect: boolean;
+      /**
+       * @description `you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.
+       * @example you
+       * @enum {string}
+       */
+      started: "you" | "automation";
     };
-    /** @description The held connection before the person finishes it: no tokens and nothing consumed. */
+    /** @description The held connection before the person finishes it: no tokens and nothing consumed; `repositories` only for GitHub. */
     ConnectionFinishPreviewSingle: {
       /**
        * @description The account at the provider, for display.
@@ -2883,21 +2936,57 @@ export interface components {
        */
       id: string;
       /**
+       * @description What a finish without a name saves: the stored name, or the first free name after it.
+       * @example linear
+       */
+      name: string;
+      /**
        * @description The provider id of the vault registry.
        * @example github
        */
       provider: string;
-      /** @description The repository ceiling of a connection waiting to finish. */
-      repositories: components["schemas"]["ConnectionRepositories"];
+      /**
+       * @description True when the connection already exists, so the finish reconnects it instead of creating one.
+       * @example false
+       */
+      reconnect: boolean;
+      /** @description The repositories of a connection waiting to finish: the first five names by last push and how many more remain. */
+      repositories?: components["schemas"]["ConnectionRepositories"];
+      /**
+       * @description `you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.
+       * @example you
+       * @enum {string}
+       */
+      started: "you" | "automation";
     };
     /** @description One provider that the organization may connect, without credentials. */
     ConnectionProvider: {
       aliases?: string[];
       /**
+       * @description A short description of what the provider connects.
+       * @example Issues and projects.
+       */
+      description?: string;
+      /**
        * @description The provider documentation URL.
        * @example https://linear.app/docs
        */
       docs_url?: string;
+      /**
+       * @description The heading of the catalog group that the provider is listed under.
+       * @example Work and design
+       * @enum {string}
+       */
+      group?:
+        | "Agent tools"
+        | "Code and CI"
+        | "Build and host"
+        | "Databases"
+        | "Monitoring and analytics"
+        | "Communication"
+        | "Marketing and SEO"
+        | "Work and design"
+        | "Business";
       hosts: string[];
       /**
        * @description The provider id.
@@ -2929,24 +3018,44 @@ export interface components {
        * @example oauth2
        */
       setup: string;
+      /**
+       * @description The MCP server address of the service, when it has one.
+       * @example https://mcp.example.com/mcp
+       */
+      url?: string;
+      /**
+       * @description How the provider is connected, sign-in first when it has both ways.
+       * @example [
+       *       "sign_in",
+       *       "token"
+       *     ]
+       */
+      ways?: ("sign_in" | "open" | "token")[];
     };
     /** @description The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly. */
     ConnectionReconnected:
       | components["schemas"]["ConnectionAuthorization"]
       | components["schemas"]["ConnectionTailscaleAuthorization"]
       | components["schemas"]["Connection"];
-    /** @description The repository ceiling of a connection waiting to finish. */
+    /** @description The repositories of a connection waiting to finish: the first five names by last push and how many more remain. */
     ConnectionRepositories: {
       /**
-       * @description True when every repository of the GitHub installation is allowed, for a personal account owner.
-       * @example false
+       * @description How many more repositories the connection may use beyond the five names.
+       * @example 6
        */
-      all: boolean;
+      more: number;
+      /** @description The first five repository names by last push. */
+      names: string[];
+    };
+    /** @description The live repositories of a GitHub connection and the page at GitHub where they can be changed. */
+    ConnectionRepositoryList: {
       /**
-       * @description How many repositories the connection may use.
-       * @example 12
+       * @description The installation’s settings page at GitHub, for an organization or a person.
+       * @example https://github.com/organizations/octo-org/settings/installations/42
        */
-      count: number;
+      manage_url: string;
+      /** @description The name of every repository of the connection, without its owner, sorted by last push. */
+      repositories: string[];
     };
     /** @description The Tailscale setup of a new network connection. */
     ConnectionTailscaleAuthorization: {
@@ -3207,6 +3316,7 @@ export interface components {
       | "service_busy"
       | "session_not_found"
       | "setup_expired"
+      | "sign_in_busy"
       | "sign_in_unsupported"
       | "size_not_allowed"
       | "size_unavailable"
@@ -7228,6 +7338,15 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      /** @description `sign_in_busy`: This service does not take new sign-ins right now. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
     };
   };
   "connections.get": {
@@ -7378,7 +7497,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The new connection, or the held result when `preview` was true. */
+      /** @description The new or updated connection, or the held preview when `preview` was true. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -7641,6 +7760,85 @@ export interface operations {
        *     `mcp_client_needed`: This MCP server needs a client ID.
        */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `sign_in_busy`: This service does not take new sign-ins right now. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.repositories": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The connection id, or its name in the project. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The live repositories of a GitHub connection and the page at GitHub where they can be changed. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionRepositoryList"];
+        };
+      };
+      /** @description `provider_unavailable`: This provider is not available. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `not_found`: Nothing exists at this address.
+       *     `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       *     `connection_not_found`: This connection does not exist.
+       */
+      404: {
         headers: {
           [name: string]: unknown;
         };
