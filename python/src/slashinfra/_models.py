@@ -719,10 +719,11 @@ class ConnectionCreate7(BaseModel):
 
 class ConnectionCreate8(BaseModel):
     client_id: Annotated[
-        str | None, Field(description="The OAuth client id, when the server needs one.", min_length=1)
+        str | None, Field(description="The OAuth client id, when the server needs one from the customer.", min_length=1)
     ] = None
     client_secret: Annotated[
-        str | None, Field(description="The OAuth client secret, when the server needs one.", min_length=1)
+        str | None,
+        Field(description="The OAuth client secret for that client id; a public client omits it.", min_length=1),
     ] = None
     install: Annotated[
         bool | None,
@@ -732,15 +733,28 @@ class ConnectionCreate8(BaseModel):
         ),
     ] = None
     name: Annotated[
-        str | None, Field(description="The connection name; the server host when omitted.", min_length=1)
+        str | None,
+        Field(
+            description="The connection name; the server host with refused characters as `-` when omitted.",
+            min_length=1,
+        ),
     ] = None
     project: Annotated[
         str | None,
         Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
     ] = None
     provider: Literal["mcp"]
-    token: Annotated[str | None, Field(description="A fixed token for a server without sign-in.", min_length=1)] = None
-    url: Annotated[str, Field(description="The HTTPS URL of the remote MCP server.", min_length=1)]
+    token: Annotated[
+        str | None,
+        Field(description="A fixed token for a server without sign-in; it cannot accompany a client id.", min_length=1),
+    ] = None
+    url: Annotated[
+        str,
+        Field(
+            description="The HTTPS URL of the remote MCP server; it may carry a query. Its host is the account and the default name base.",
+            min_length=1,
+        ),
+    ]
 
 
 class ConnectionCreate9(BaseModel):
@@ -1049,7 +1063,9 @@ class ErrorCode(StrEnum):
     key_exists = "key_exists"
     key_not_found = "key_not_found"
     mailbox_full = "mailbox_full"
+    mcp_client_needed = "mcp_client_needed"
     mcp_connection_not_found = "mcp_connection_not_found"
+    mcp_unreachable = "mcp_unreachable"
     message_not_found = "message_not_found"
     method_not_allowed = "method_not_allowed"
     name_not_found = "name_not_found"
@@ -1057,8 +1073,8 @@ class ErrorCode(StrEnum):
     no_capacity = "no_capacity"
     no_listener = "no_listener"
     no_webhook = "no_webhook"
-    not_connected = "not_connected"
     not_available = "not_available"
+    not_connected = "not_connected"
     not_found = "not_found"
     not_ready = "not_ready"
     not_supported_by_image = "not_supported_by_image"
@@ -1078,6 +1094,7 @@ class ErrorCode(StrEnum):
     public_ports_not_allowed = "public_ports_not_allowed"
     push_failed = "push_failed"
     range_not_satisfiable = "range_not_satisfiable"
+    reconnect_not_possible = "reconnect_not_possible"
     registry_auth = "registry_auth"
     registry_unreachable = "registry_unreachable"
     reply_unsupported = "reply_unsupported"
@@ -1093,6 +1110,7 @@ class ErrorCode(StrEnum):
     service_busy = "service_busy"
     session_not_found = "session_not_found"
     setup_expired = "setup_expired"
+    sign_in_unsupported = "sign_in_unsupported"
     size_not_allowed = "size_not_allowed"
     size_unavailable = "size_unavailable"
     sleep_shared_auto = "sleep_shared_auto"
@@ -4791,6 +4809,13 @@ class Connection(BaseModel):
             examples=["active"],
         ),
     ]
+    url: Annotated[
+        str | None,
+        Field(
+            description="The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.",
+            examples=["https://mcp.example.com/mcp"],
+        ),
+    ] = None
     used_by: Annotated[
         ConnectionUsedBy | None,
         Field(description="The SVMs and profiles that use a connection: a count and the first three."),
@@ -4850,6 +4875,13 @@ class ConnectionDetail(BaseModel):
             examples=["active"],
         ),
     ]
+    url: Annotated[
+        str | None,
+        Field(
+            description="The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.",
+            examples=["https://mcp.example.com/mcp"],
+        ),
+    ] = None
     used_by: Annotated[
         ConnectionUsedBy | None,
         Field(description="The SVMs and profiles that use a connection: a count and the first three."),

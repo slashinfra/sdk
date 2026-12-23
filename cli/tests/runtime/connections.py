@@ -87,6 +87,11 @@ class ConnectionsMixin:
                     'used_by': {'count': 2, 'first': [{'kind': 'svm', 'id': ID, 'name': 'api'}]},
                     'secret_id': 'connection:conn_a', 'secret_injections': [], 'env': {},
                 }
+            if method == 'GET' and base == '/connections/docs':
+                return 200, {}, {
+                    'id': 'conn_m', 'project': 'proj_x', 'name': 'docs', 'provider': 'mcp', 'account': 'mcp.example.com',
+                    'url': 'https://mcp.example.com/mcp', 'status': 'active', 'created_ms': 0, 'used_by': {'count': 0, 'first': []},
+                }
             if method == 'PATCH' and base == '/connections/github':
                 data = json.loads(body)
                 return 200, {}, {
@@ -257,6 +262,11 @@ class ConnectionsMixin:
             requests.clear()
             shown = self.run_cli('connection', 'show', 'github')
             self.assertIn('used by:     2', shown.stdout.decode())
+            self.assertNotIn('url:', shown.stdout.decode())
+            requests.clear()
+            self.assertIn('url:         https://mcp.example.com/mcp', self.run_cli('connection', 'show', 'docs').stdout.decode())
+            requests.clear()
+            self.run_cli('connection', 'show', 'github')
             renamed = self.run_cli('connection', 'rename', 'github', 'work-github')
             self.assertEqual(renamed.stdout.decode().strip(), 'renamed to work-github')
             self.assertEqual(json.loads(requests[1][2]), {'name': 'work-github'})

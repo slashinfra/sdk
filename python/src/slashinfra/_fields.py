@@ -509,7 +509,9 @@ ErrorCode: TypeAlias = Literal[
     "key_exists",
     "key_not_found",
     "mailbox_full",
+    "mcp_client_needed",
     "mcp_connection_not_found",
+    "mcp_unreachable",
     "message_not_found",
     "method_not_allowed",
     "name_not_found",
@@ -517,8 +519,8 @@ ErrorCode: TypeAlias = Literal[
     "no_capacity",
     "no_listener",
     "no_webhook",
-    "not_connected",
     "not_available",
+    "not_connected",
     "not_found",
     "not_ready",
     "not_supported_by_image",
@@ -538,6 +540,7 @@ ErrorCode: TypeAlias = Literal[
     "public_ports_not_allowed",
     "push_failed",
     "range_not_satisfiable",
+    "reconnect_not_possible",
     "registry_auth",
     "registry_unreachable",
     "reply_unsupported",
@@ -553,6 +556,7 @@ ErrorCode: TypeAlias = Literal[
     "service_busy",
     "session_not_found",
     "setup_expired",
+    "sign_in_unsupported",
     "size_not_allowed",
     "size_unavailable",
     "sleep_shared_auto",
@@ -1811,6 +1815,7 @@ class Connection(TypedDict):
     project: NotRequired[str]
     provider: str
     status: Literal["active", "reconnect"]
+    url: NotRequired[str]
     used_by: NotRequired[ConnectionUsedBy]
 
 
@@ -1828,6 +1833,7 @@ class ConnectionDetail(TypedDict):
     secret_id: str
     secret_injections: list[SecretInjection]
     status: Literal["active", "reconnect"]
+    url: NotRequired[str]
     used_by: NotRequired[ConnectionUsedBy]
 
 

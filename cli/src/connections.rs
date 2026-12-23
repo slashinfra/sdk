@@ -454,6 +454,9 @@ pub(super) fn run(
                 println!("project:     {}", text(&row, "project"));
                 println!("provider:    {}", text(&row, "provider"));
                 println!("account:     {}", text(&row, "account"));
+                if let Some(url) = row.get("url").and_then(Value::as_str) {
+                    println!("url:         {url}");
+                }
                 println!("status:      {}", text(&row, "status"));
                 println!("used by:     {count}");
             }

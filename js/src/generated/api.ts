@@ -2374,6 +2374,11 @@ export interface components {
        * @enum {string}
        */
       status: "active" | "reconnect";
+      /**
+       * @description The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.
+       * @example https://mcp.example.com/mcp
+       */
+      url?: string;
       /** @description The SVMs and profiles that use a connection: a count and the first three. */
       used_by?: components["schemas"]["ConnectionUsedBy"];
     };
@@ -2651,24 +2656,24 @@ export interface components {
           service: string;
         }
       | {
-          /** @description The OAuth client id, when the server needs one. */
+          /** @description The OAuth client id, when the server needs one from the customer. */
           client_id?: string;
-          /** @description The OAuth client secret, when the server needs one. */
+          /** @description The OAuth client secret for that client id; a public client omits it. */
           client_secret?: string;
           /**
            * @description Start at GitHub's install page, to add an account that does not have the app yet.
            * @example true
            */
           install?: boolean;
-          /** @description The connection name; the server host when omitted. */
+          /** @description The connection name; the server host with refused characters as `-` when omitted. */
           name?: string;
           /** @description The project id or name that owns the connection; `default` when omitted. */
           project?: string;
           /** @constant */
           provider: "mcp";
-          /** @description A fixed token for a server without sign-in. */
+          /** @description A fixed token for a server without sign-in; it cannot accompany a client id. */
           token?: string;
-          /** @description The HTTPS URL of the remote MCP server. */
+          /** @description The HTTPS URL of the remote MCP server; it may carry a query. Its host is the account and the default name base. */
           url: string;
         }
       | {
@@ -2798,6 +2803,11 @@ export interface components {
        * @enum {string}
        */
       status: "active" | "reconnect";
+      /**
+       * @description The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.
+       * @example https://mcp.example.com/mcp
+       */
+      url?: string;
       /** @description The SVMs and profiles that use a connection: a count and the first three. */
       used_by?: components["schemas"]["ConnectionUsedBy"];
     };
@@ -3150,7 +3160,9 @@ export interface components {
       | "key_exists"
       | "key_not_found"
       | "mailbox_full"
+      | "mcp_client_needed"
       | "mcp_connection_not_found"
+      | "mcp_unreachable"
       | "message_not_found"
       | "method_not_allowed"
       | "name_not_found"
@@ -3158,8 +3170,8 @@ export interface components {
       | "no_capacity"
       | "no_listener"
       | "no_webhook"
-      | "not_connected"
       | "not_available"
+      | "not_connected"
       | "not_found"
       | "not_ready"
       | "not_supported_by_image"
@@ -3179,6 +3191,7 @@ export interface components {
       | "public_ports_not_allowed"
       | "push_failed"
       | "range_not_satisfiable"
+      | "reconnect_not_possible"
       | "registry_auth"
       | "registry_unreachable"
       | "reply_unsupported"
@@ -3194,6 +3207,7 @@ export interface components {
       | "service_busy"
       | "session_not_found"
       | "setup_expired"
+      | "sign_in_unsupported"
       | "size_not_allowed"
       | "size_unavailable"
       | "sleep_shared_auto"
@@ -7182,7 +7196,12 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `provider_refused`: The provider refused these credentials. */
+      /**
+       * @description `provider_refused`: The provider refused these credentials.
+       *     `sign_in_unsupported`: The sign-in of this service cannot be used.
+       *     `mcp_unreachable`: No MCP server answers at this URL.
+       *     `mcp_client_needed`: This MCP server needs a client ID.
+       */
       422: {
         headers: {
           [name: string]: unknown;
@@ -7564,6 +7583,15 @@ export interface operations {
           "application/json": components["schemas"]["ConnectionReconnected"];
         };
       };
+      /** @description `provider_unavailable`: This provider is not available. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       /** @description `unauthorized`: Sign in or send a valid API key. */
       401: {
         headers: {
@@ -7598,8 +7626,21 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `not_available`: This is not available yet. */
-      501: {
+      /** @description `reconnect_not_possible`: This connection has no sign-in to repeat. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `sign_in_unsupported`: The sign-in of this service cannot be used.
+       *     `mcp_unreachable`: No MCP server answers at this URL.
+       *     `mcp_client_needed`: This MCP server needs a client ID.
+       */
+      422: {
         headers: {
           [name: string]: unknown;
         };
