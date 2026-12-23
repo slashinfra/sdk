@@ -1590,6 +1590,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "name": {
                 "description": "The connection name, unique in its project.",
                 "minLength": 1,
@@ -1641,6 +1648,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "name": {
                 "description": "The connection name, unique in its project.",
                 "minLength": 1,
@@ -1682,6 +1696,13 @@
                 ],
                 "minLength": 1,
                 "type": "string"
+              },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
               },
               "key": {
                 "description": "The service-account JSON key.",
@@ -1738,6 +1759,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
               },
               "name": {
                 "description": "The connection name, unique in its project.",
@@ -1811,6 +1839,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
               },
               "name": {
                 "description": "The connection name, unique in its project.",
@@ -1886,6 +1921,13 @@
                 },
                 "type": "array"
               },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "issuer": {
                 "description": "An OAuth issuer whose RFC 8414 metadata names the endpoints.",
                 "minLength": 1,
@@ -1943,6 +1985,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "name": {
                 "description": "The connection name; the service id when omitted.",
                 "minLength": 1,
@@ -1990,6 +2039,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "name": {
                 "description": "The connection name; the server host when omitted.",
                 "minLength": 1,
@@ -2019,6 +2075,13 @@
           {
             "description": "A Tailscale network connection.",
             "properties": {
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "provider": {
                 "const": "tailscale",
                 "type": "string"
@@ -2039,6 +2102,13 @@
           },
           {
             "properties": {
+              "install": {
+                "description": "Start at GitHub's install page, to add an account that does not have the app yet.",
+                "examples": [
+                  true
+                ],
+                "type": "boolean"
+              },
               "name": {
                 "description": "The connection name, unique in its project.",
                 "minLength": 1,
@@ -2243,6 +2313,302 @@
         ],
         "type": "object"
       },
+      "ConnectionFinish": {
+        "description": "The finish code of the callback, an optional name and installation, and whether to preview the held result only.",
+        "properties": {
+          "code": {
+            "description": "The single-use code from the callback URL fragment.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "installation_id": {
+            "description": "The GitHub installation to use from the preview list when there are two or more.",
+            "examples": [
+              "42"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "The connection name, unique in its project; the name chosen at the start when omitted.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "preview": {
+            "description": "When true, answers the held result without creating the connection.",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "ConnectionFinishAnswer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Connection",
+            "description": "One connection of the organization, which holds no token."
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionFinishPreview",
+            "description": "The held connection before the person finishes it: one account and repository count, or the installations to choose from."
+          }
+        ],
+        "description": "The new connection, or the held result when `preview` was true."
+      },
+      "ConnectionFinishBody": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ConnectionFinish",
+            "description": "The finish code of the callback, an optional name and installation, and whether to preview the held result only."
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionTailscaleFinish",
+            "description": "The Tailscale setup check that finishes a network connection."
+          }
+        ],
+        "description": "The finish code of a held redirect flow, or the Tailscale setup check."
+      },
+      "ConnectionFinishInstallation": {
+        "description": "One installation that the person may choose to finish the connection with.",
+        "properties": {
+          "account": {
+            "description": "The account of the installation.",
+            "examples": [
+              "octo-org"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The GitHub installation id.",
+            "examples": [
+              "42"
+            ],
+            "type": "string"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/ConnectionRepositories",
+            "description": "The repository ceiling of a connection waiting to finish."
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "ConnectionFinishPreview": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ConnectionFinishPreviewSingle",
+            "description": "The held connection before the person finishes it: no tokens and nothing consumed."
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionFinishPreviewInstallations",
+            "description": "The held GitHub installations before the person chooses one: no tokens and nothing consumed."
+          }
+        ],
+        "description": "The held connection before the person finishes it: one account and repository count, or the installations to choose from."
+      },
+      "ConnectionFinishPreviewInstallations": {
+        "description": "The held GitHub installations before the person chooses one: no tokens and nothing consumed.",
+        "properties": {
+          "id": {
+            "description": "The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            "examples": [
+              "conn_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "installations": {
+            "description": "The installations that the person reached; the finish chooses one by `installation_id`.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionFinishInstallation",
+              "description": "One installation that the person may choose to finish the connection with."
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "provider": {
+            "description": "The provider id of the vault registry.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "installations"
+        ],
+        "type": "object"
+      },
+      "ConnectionFinishPreviewSingle": {
+        "description": "The held connection before the person finishes it: no tokens and nothing consumed.",
+        "properties": {
+          "account": {
+            "description": "The account at the provider, for display.",
+            "examples": [
+              "ada"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            "examples": [
+              "conn_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider id of the vault registry.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/ConnectionRepositories",
+            "description": "The repository ceiling of a connection waiting to finish."
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "ConnectionProvider": {
+        "description": "One provider that the organization may connect, without credentials.",
+        "properties": {
+          "aliases": {
+            "items": {
+              "description": "A search alias of the provider.",
+              "examples": [
+                "issues"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "docs_url": {
+            "description": "The provider documentation URL.",
+            "examples": [
+              "https://linear.app/docs"
+            ],
+            "type": "string"
+          },
+          "hosts": {
+            "items": {
+              "description": "One host that the provider injects into.",
+              "examples": [
+                "api.linear.app"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The provider id.",
+            "examples": [
+              "linear"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "description": "The provider kind of the catalog.",
+            "examples": [
+              "oauth2"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "The display name of the provider.",
+            "examples": [
+              "Linear"
+            ],
+            "type": "string"
+          },
+          "logo": {
+            "description": "SVG path data of the provider mark on a 24 grid.",
+            "examples": [
+              "M2 2h20v20H2z"
+            ],
+            "type": "string"
+          },
+          "popular": {
+            "description": "Whether the provider is shown among the popular services.",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "setup": {
+            "description": "The setup kind that chooses the connection form.",
+            "examples": [
+              "oauth2"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "hosts",
+          "setup"
+        ],
+        "type": "object"
+      },
+      "ConnectionReconnected": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ConnectionAuthorization",
+            "description": "The authorize URL of the provider; the connection exists only after its callback."
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionTailscaleAuthorization",
+            "description": "The Tailscale setup of a new network connection."
+          },
+          {
+            "$ref": "#/components/schemas/Connection",
+            "description": "One connection of the organization, which holds no token."
+          }
+        ],
+        "description": "The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
+      },
+      "ConnectionRepositories": {
+        "description": "The repository ceiling of a connection waiting to finish.",
+        "properties": {
+          "all": {
+            "description": "True when every repository of the GitHub installation is allowed, for a personal account owner.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "count": {
+            "description": "How many repositories the connection may use.",
+            "examples": [
+              12
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "all"
+        ],
+        "type": "object"
+      },
       "ConnectionTailscaleAuthorization": {
         "description": "The Tailscale setup of a new network connection.",
         "properties": {
@@ -2261,6 +2627,29 @@
         "required": [
           "id",
           "setup"
+        ],
+        "type": "object"
+      },
+      "ConnectionTailscaleFinish": {
+        "description": "The Tailscale setup check that finishes a network connection.",
+        "properties": {
+          "client_id": {
+            "description": "The Tailscale OAuth client id that checks the setup.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "tag": {
+            "description": "The Tailscale tag that the network connection registers.",
+            "examples": [
+              "tag:slashinfra"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "tag"
         ],
         "type": "object"
       },
@@ -2306,6 +2695,23 @@
           "scope",
           "tag",
           "url"
+        ],
+        "type": "object"
+      },
+      "ConnectionUpdate": {
+        "description": "The new name of a connection.",
+        "properties": {
+          "name": {
+            "description": "The new name under the SVM name rules.",
+            "examples": [
+              "work-github"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -2371,6 +2777,34 @@
         ],
         "type": "object"
       },
+      "ConnectionUses": {
+        "description": "One page of the SVMs and profiles that use a connection.",
+        "properties": {
+          "next_cursor": {
+            "description": "Send it as `cursor` to read the next page.",
+            "examples": [
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uses": {
+            "description": "The users on this page.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionUsedByItem",
+              "description": "One SVM or profile that uses a connection."
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "uses",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "Error": {
         "properties": {
           "check": {
@@ -2380,6 +2814,18 @@
           "code": {
             "$ref": "#/components/schemas/ErrorCode",
             "description": "The stable code of the error, from the error catalog."
+          },
+          "details": {
+            "description": "The structured facts that the error names, such as the host of a `connection_conflict`.",
+            "examples": [
+              {
+                "host": "github.com"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {}
+            },
+            "type": "object"
           },
           "error": {
             "description": "The message of the error, from the error catalog.",
@@ -3320,7 +3766,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations.",
+            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -3329,6 +3775,34 @@
                     "api.example.com"
                   ],
                   "type": "string"
+                },
+                "type": "array"
+              },
+              "connection_hosts": {
+                "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
+                "items": {
+                  "description": "One host that an attached connection allows, apart from the user list.",
+                  "properties": {
+                    "connection": {
+                      "description": "The connection that allows the host.",
+                      "examples": [
+                        "conn_6f1c0f0e8a"
+                      ],
+                      "type": "string"
+                    },
+                    "host": {
+                      "description": "A host that an attached connection allows.",
+                      "examples": [
+                        "github.com"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "connection"
+                  ],
+                  "type": "object"
                 },
                 "type": "array"
               },
@@ -5952,7 +6426,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations.",
+            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -5961,6 +6435,34 @@
                     "api.example.com"
                   ],
                   "type": "string"
+                },
+                "type": "array"
+              },
+              "connection_hosts": {
+                "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
+                "items": {
+                  "description": "One host that an attached connection allows, apart from the user list.",
+                  "properties": {
+                    "connection": {
+                      "description": "The connection that allows the host.",
+                      "examples": [
+                        "conn_6f1c0f0e8a"
+                      ],
+                      "type": "string"
+                    },
+                    "host": {
+                      "description": "A host that an attached connection allows.",
+                      "examples": [
+                        "github.com"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "connection"
+                  ],
+                  "type": "object"
                 },
                 "type": "array"
               },
@@ -6014,7 +6516,7 @@
             "type": "integer"
           },
           "github": {
-            "description": "The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            "description": "The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.",
             "examples": [
               "conn_6f1c0f0e8a"
             ],
@@ -6425,7 +6927,7 @@
             "type": "number"
           },
           "connections": {
-            "description": "The connections attached to the SVM; a create with one needs `connections:use`, and the route ships in a later release.",
+            "description": "The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and an empty list clears the profile list.",
             "items": {
               "$ref": "#/components/schemas/ConnectionAttachment",
               "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
@@ -6492,16 +6994,6 @@
               true
             ],
             "type": "boolean"
-          },
-          "github": {
-            "description": "A GitHub connection id of the organization.",
-            "examples": [
-              "conn_6f1c0f0e8a"
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "inbox": {
             "description": "The optional email inbox of a workload, off by default.",
@@ -7070,7 +7562,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations.",
+            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -7079,6 +7571,34 @@
                     "api.example.com"
                   ],
                   "type": "string"
+                },
+                "type": "array"
+              },
+              "connection_hosts": {
+                "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
+                "items": {
+                  "description": "One host that an attached connection allows, apart from the user list.",
+                  "properties": {
+                    "connection": {
+                      "description": "The connection that allows the host.",
+                      "examples": [
+                        "conn_6f1c0f0e8a"
+                      ],
+                      "type": "string"
+                    },
+                    "host": {
+                      "description": "A host that an attached connection allows.",
+                      "examples": [
+                        "github.com"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "connection"
+                  ],
+                  "type": "object"
                 },
                 "type": "array"
               },
@@ -7132,7 +7652,7 @@
             "type": "integer"
           },
           "github": {
-            "description": "The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            "description": "The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.",
             "examples": [
               "conn_6f1c0f0e8a"
             ],
@@ -7730,7 +8250,7 @@
             "type": "number"
           },
           "connections": {
-            "description": "The connections attached to the SVM; a patch replaces the list whole.",
+            "description": "The connections attached to the SVM, replacing the list whole; adding one needs `connections:use`, and removing one never does. A plain string or `{ connection }` is one attachment.",
             "items": {
               "$ref": "#/components/schemas/ConnectionAttachment",
               "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
@@ -7779,16 +8299,6 @@
               }
             },
             "type": "object"
-          },
-          "github": {
-            "description": "A GitHub connection id of the organization.",
-            "examples": [
-              "conn_6f1c0f0e8a"
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "labels": {
             "description": "String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
@@ -8015,7 +8525,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations.",
+            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -8024,6 +8534,34 @@
                     "api.example.com"
                   ],
                   "type": "string"
+                },
+                "type": "array"
+              },
+              "connection_hosts": {
+                "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
+                "items": {
+                  "description": "One host that an attached connection allows, apart from the user list.",
+                  "properties": {
+                    "connection": {
+                      "description": "The connection that allows the host.",
+                      "examples": [
+                        "conn_6f1c0f0e8a"
+                      ],
+                      "type": "string"
+                    },
+                    "host": {
+                      "description": "A host that an attached connection allows.",
+                      "examples": [
+                        "github.com"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "connection"
+                  ],
+                  "type": "object"
                 },
                 "type": "array"
               },
@@ -8077,7 +8615,7 @@
             "type": "integer"
           },
           "github": {
-            "description": "The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
+            "description": "The id of the first attached GitHub connection, uses and stored rules included, or `null`; kept until T25 for an older console tab.",
             "examples": [
               "conn_6f1c0f0e8a"
             ],
@@ -9744,9 +10282,70 @@
         ]
       }
     },
+    "/connection-providers": {
+      "get": {
+        "description": "Returns the providers that the deployment offers: id, label, kind, hosts and setup kind, with no client ids or secrets. An OAuth2 provider without both stored client credentials, or disabled by an operator, is left out; a pasted-key service needs no credentials.",
+        "operationId": "connections.providers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Every provider that this deployment offers, without client ids or secrets.",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionProvider",
+                    "description": "One provider that the organization may connect, without credentials."
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Every provider that this deployment offers, without client ids or secrets."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the connection providers",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS \"https://api.slashinfra.com/connection-providers\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
+          }
+        ]
+      }
+    },
     "/connections": {
       "get": {
-        "description": "Returns every OAuth connection of the organization with its provider, account and refresh state; the tokens stay in the vault and never appear in an answer. An injection rule names a connection as `connection:<id>`.",
+        "description": "Returns the connections of one project with their provider, account, refresh state and uses; the tokens stay in the vault and never appear in an answer. `project` is an id or name and defaults by ADR-0156; `provider` narrows the list to one provider id. An injection rule names a connection as `connection:<id>`.",
         "operationId": "connections.list",
         "parameters": [
           {
@@ -9777,7 +10376,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Every connection of the organization, newest first; `[]` when there are none.",
+                  "description": "Every connection of one project, newest first; `[]` when there are none.",
                   "items": {
                     "$ref": "#/components/schemas/Connection",
                     "description": "One connection of the organization, which holds no token."
@@ -9786,7 +10385,7 @@
                 }
               }
             },
-            "description": "Every connection of the organization, newest first; `[]` when there are none."
+            "description": "Every connection of one project, newest first; `[]` when there are none."
           },
           "401": {
             "content": {
@@ -9810,16 +10409,16 @@
             },
             "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
           },
-          "501": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`not_available`: This is not available yet."
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
                 }
               }
             },
-            "description": "`not_available`: This is not available yet."
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
           }
         },
         "security": [
@@ -9981,20 +10580,33 @@
     },
     "/connections/{id}": {
       "delete": {
-        "description": "Deletes the connection and its tokens; an active SVM whose rules reference `connection:<id>` answers 409 `connection_in_use`, so remove those rules first. Profiles do not block the delete.",
+        "description": "Deletes the connection and its tokens; an active SVM that uses `connection:<id>` answers 409 `connection_in_use`, so remove those rules first. Profiles do not block the delete and lose the attachment.",
         "operationId": "connections.delete",
         "parameters": [
           {
-            "description": "The connection id, `conn_` and ten id symbols.",
+            "description": "The connection id, or its name in the `project` query or ADR-0156 project.",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "The connection id, `conn_` and ten id symbols.",
+              "description": "The connection id, or its name in the `project` query or ADR-0156 project.",
               "examples": [
                 "conn_6f1c0f0e8a"
               ],
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
               "type": "string"
             }
           }
@@ -10038,11 +10650,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`connection_not_found`: This connection does not exist."
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
                 }
               }
             },
-            "description": "`connection_not_found`: This connection does not exist."
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
           },
           "409": {
             "content": {
@@ -10078,16 +10690,29 @@
         "operationId": "connections.get",
         "parameters": [
           {
-            "description": "The connection id, `conn_` and ten id symbols.",
+            "description": "The connection id, or its name in the `project` query or ADR-0156 project.",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "The connection id, `conn_` and ten id symbols.",
+              "description": "The connection id, or its name in the `project` query or ADR-0156 project.",
               "examples": [
                 "conn_6f1c0f0e8a"
               ],
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
               "type": "string"
             }
           }
@@ -10131,11 +10756,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`connection_not_found`: This connection does not exist."
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
                 }
               }
             },
-            "description": "`connection_not_found`: This connection does not exist."
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
           }
         },
         "security": [
@@ -10152,6 +10777,535 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
+          }
+        ]
+      }
+    },
+    "/connections/{id}/finish": {
+      "post": {
+        "description": "Finishes the flow that the callback held for the person who started it: consumes the single-use finish code, commits the held tokens and stores or updates the connection in the project that started the flow. With two or more GitHub installations, `installation_id` chooses one from the preview and its absence answers `bad_request` without consuming anything. `name` sets the connection name at the finish; `preview: true` answers the held result without consuming anything. Only a person signed in to the console may call it.",
+        "operationId": "connections.finish",
+        "parameters": [
+          {
+            "description": "The connection id, `conn_` and ten id symbols.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The connection id, `conn_` and ten id symbols.",
+              "examples": [
+                "conn_6f1c0f0e8a"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionFinishBody",
+                "description": "The finish code of a held redirect flow, or the Tailscale setup check."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionFinishBody",
+                "description": "The finish code of a held redirect flow, or the Tailscale setup check."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionFinishBody",
+                "description": "The finish code of a held redirect flow, or the Tailscale setup check."
+              }
+            }
+          },
+          "description": "The finish code of a held redirect flow, or the Tailscale setup check.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionFinishAnswer",
+                  "description": "The new connection, or the held result when `preview` was true."
+                }
+              }
+            },
+            "description": "The new connection, or the held result when `preview` was true."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`bad_request`: The request is not valid.\n`connection_failed`: The connection could not be completed.\n`installation_unavailable`: The installation is not accessible.\n`installation_too_many_repositories`: This GitHub installation has too many repositories.\n`invalid_name`: The name is not valid."
+                }
+              }
+            },
+            "description": "`bad_request`: The request is not valid.\n`connection_failed`: The connection could not be completed.\n`installation_unavailable`: The installation is not accessible.\n`installation_too_many_repositories`: This GitHub installation has too many repositories.\n`invalid_name`: The name is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`finish_refused`: This connection setup cannot be finished here."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`finish_refused`: This connection setup cannot be finished here."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_found`: This connection does not exist."
+                }
+              }
+            },
+            "description": "`connection_not_found`: This connection does not exist."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`installation_permissions`: The GitHub App does not have the permissions this connection needs.\n`name_taken`: This name is already used."
+                }
+              }
+            },
+            "description": "`installation_permissions`: The GitHub App does not have the permissions this connection needs.\n`name_taken`: This name is already used."
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`setup_expired`: This connection setup has expired."
+                }
+              }
+            },
+            "description": "`setup_expired`: This connection setup has expired."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`provider_refused`: The provider refused these credentials."
+                }
+              }
+            },
+            "description": "`provider_refused`: The provider refused these credentials."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Finish a connection",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a/finish\" \\\n  -H \"Authorization: Bearer $SI_TOKEN\" -H \"Content-Type: application/json\" \\\n  -d '{\"code\":\"...\",\"name\":\"github\",\"installation_id\":\"42\"}'"
+          }
+        ]
+      }
+    },
+    "/connections/{ref}": {
+      "patch": {
+        "description": "Changes the name of a connection; it changes only `name`, unique in its project under the secret name rules.",
+        "operationId": "connections.update",
+        "parameters": [
+          {
+            "description": "The connection id, or its name in the project.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The connection id, or its name in the project.",
+              "examples": [
+                "github"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionUpdate",
+                "description": "The new name of a connection."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionUpdate",
+                "description": "The new name of a connection."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionUpdate",
+                "description": "The new name of a connection."
+              }
+            }
+          },
+          "description": "The new name of a connection.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection",
+                  "description": "One connection of the organization, which holds no token."
+                }
+              }
+            },
+            "description": "One connection of the organization, which holds no token."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_name`: The name is not valid."
+                }
+              }
+            },
+            "description": "`invalid_name`: The name is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`name_taken`: This name is already used."
+                }
+              }
+            },
+            "description": "`name_taken`: This name is already used."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Rename a connection",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X PATCH \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"work-github\"}'"
+          }
+        ]
+      }
+    },
+    "/connections/{ref}/reconnect": {
+      "post": {
+        "description": "Starts the provider flow again for the same connection id and project and answers like a create. GitHub authorizes the App user flow again, computes the repository ceiling again and refuses another account.",
+        "operationId": "connections.reconnect",
+        "parameters": [
+          {
+            "description": "The connection id, or its name in the project.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The connection id, or its name in the project.",
+              "examples": [
+                "github"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionReconnected",
+                  "description": "The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
+                }
+              }
+            },
+            "description": "The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionReconnected",
+                  "description": "The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
+                }
+              }
+            },
+            "description": "The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Reconnect a connection",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a/reconnect\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
+          }
+        ]
+      }
+    },
+    "/connections/{ref}/uses": {
+      "get": {
+        "description": "Pages through every SVM and profile that uses the connection, 50 at a time, ordered by kind and id. Send `next_cursor` back as `cursor`; an unreadable cursor answers 400 `invalid_cursor`.",
+        "operationId": "connections.uses",
+        "parameters": [
+          {
+            "description": "The connection id, or its name in the project.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The connection id, or its name in the project.",
+              "examples": [
+                "github"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name of a named connection; an id needs no project.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name of a named connection; an id needs no project.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionUses",
+                  "description": "One page of the SVMs and profiles that use a connection."
+                }
+              }
+            },
+            "description": "One page of the SVMs and profiles that use a connection."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_cursor`: The cursor is not valid."
+                }
+              }
+            },
+            "description": "`invalid_cursor`: The cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+                }
+              }
+            },
+            "description": "`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the uses of a connection",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a/uses\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
       }
@@ -14267,22 +15421,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`ssh_key_not_found`: This SSH key does not exist.\n`profile_not_found`: This profile does not exist.\n`snapshot_not_found`: This snapshot does not exist.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
+                  "description": "`ssh_key_not_found`: This SSH key does not exist.\n`connection_not_found`: This connection does not exist.\n`profile_not_found`: This profile does not exist.\n`snapshot_not_found`: This snapshot does not exist.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
                 }
               }
             },
-            "description": "`ssh_key_not_found`: This SSH key does not exist.\n`profile_not_found`: This profile does not exist.\n`snapshot_not_found`: This snapshot does not exist.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
+            "description": "`ssh_key_not_found`: This SSH key does not exist.\n`connection_not_found`: This connection does not exist.\n`profile_not_found`: This profile does not exist.\n`snapshot_not_found`: This snapshot does not exist.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
+                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
                 }
               }
             },
-            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
+            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
           },
           "422": {
             "content": {
@@ -14305,17 +15459,6 @@
               }
             },
             "description": "`internal`: Something went wrong on our side."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`not_available`: This is not available yet."
-                }
-              }
-            },
-            "description": "`not_available`: This is not available yet."
           },
           "503": {
             "content": {
@@ -15241,22 +16384,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`not_found`: Nothing exists at this address.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
+                  "description": "`connection_not_found`: This connection does not exist.\n`not_found`: Nothing exists at this address.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
                 }
               }
             },
-            "description": "`not_found`: Nothing exists at this address.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
+            "description": "`connection_not_found`: This connection does not exist.\n`not_found`: Nothing exists at this address.\n`svm_not_found`: This SVM does not exist.\n`secret_not_found`: This secret does not exist.\n`project_not_found`: This project does not exist."
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`name_taken`: This name is already used."
+                  "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`not_supported_by_image`: The image of this SVM does not support this.\n`name_taken`: This name is already used."
                 }
               }
             },
-            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`name_taken`: This name is already used."
+            "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`not_supported_by_image`: The image of this SVM does not support this.\n`name_taken`: This name is already used."
           },
           "412": {
             "content": {
@@ -15279,17 +16422,6 @@
               }
             },
             "description": "`invalid_toolset`: The toolset is not valid."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`not_available`: This is not available yet."
-                }
-              }
-            },
-            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -15306,6 +16438,248 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS -X PATCH \"https://api.slashinfra.com/svms/build-1\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"env\":{\"DEBUG\":\"1\"},\"egress\":{\"filtering\":true,\"allowed_domains\":[\"api.example.com\"]}}'"
+          }
+        ]
+      }
+    },
+    "/svms/{ref}/connections/{connection}": {
+      "delete": {
+        "description": "Removes one connection from an SVM without a body, by connection id or by name in its project. Taking access away needs `svms:write` and never `connections:use`; detaching a connection that is not attached changes nothing. The removed rules and hosts stop at the next request of an awake SVM.",
+        "operationId": "svms.connections.remove",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvmDetail",
+                  "description": "One SVM with its inbox, ports and the permissions of its own identity."
+                }
+              }
+            },
+            "description": "One SVM with its inbox, ports and the permissions of its own identity."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_found`: This connection does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`connection_not_found`: This connection does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`conflict`: The request conflicts with another change."
+                }
+              }
+            },
+            "description": "`conflict`: The request conflicts with another change."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Detach a connection from an SVM",
+        "tags": [
+          "SVMs"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "CLI",
+            "lang": "bash",
+            "source": "si connection detach build-1 github"
+          },
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X DELETE \"https://api.slashinfra.com/svms/build-1/connections/github\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
+          }
+        ]
+      },
+      "put": {
+        "description": "Adds one connection to an SVM without a body, by connection id or by name in the project of the SVM. Attaching needs `svms:write`, `connections:use` and, for an SVM credential, an access rule that grants `connections:use` for this target; attaching the same connection twice changes nothing. A connection in `reconnect` answers 409 `connection_not_active`, and two rules that write one header on one host answer 409 `connection_conflict` with the host in `details.host`. The new rules apply to an awake SVM at its next request.",
+        "operationId": "svms.connections.add",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvmDetail",
+                  "description": "One SVM with its inbox, ports and the permissions of its own identity."
+                }
+              }
+            },
+            "description": "One SVM with its inbox, ports and the permissions of its own identity."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_found`: This connection does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`connection_not_found`: This connection does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`conflict`: The request conflicts with another change."
+                }
+              }
+            },
+            "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`conflict`: The request conflicts with another change."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Attach a connection to an SVM",
+        "tags": [
+          "SVMs"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "CLI",
+            "lang": "bash",
+            "source": "si connection attach build-1 github"
+          },
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X PUT \"https://api.slashinfra.com/svms/build-1/connections/github\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
       }
