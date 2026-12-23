@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.8.0](https://github.com/slashinfra/sdk/compare/js-v0.7.0...js-v0.8.0) (2026-12-23)
+
+
+### Features
+
+* attach connections to many SVMs by label, and API key connections ([7d8f9b4](https://github.com/slashinfra/sdk/commit/7d8f9b420456f4bba548e14359adb74389cd5f49))
+* **connections:** list the repositories a GitHub connection reaches ([a7b6495](https://github.com/slashinfra/sdk/commit/a7b6495f2629422228f72ed7eb85b20c3c42014e))
+
 ## [0.7.0](https://github.com/slashinfra/sdk/compare/js-v0.6.0...js-v0.7.0) (2026-12-23)
 
 
