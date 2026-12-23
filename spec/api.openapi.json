@@ -2275,13 +2275,6 @@
             ],
             "type": "string"
           },
-          "repositories": {
-            "description": "For a GitHub connection, how many repositories it may use, read from the repository ids stored in the vault; absent for other providers or a vault that cannot answer.",
-            "examples": [
-              8
-            ],
-            "type": "integer"
-          },
           "secret_id": {
             "description": "The reference that an injection rule names: `connection:<id>`.",
             "examples": [
@@ -2455,7 +2448,7 @@
         "description": "The finish code of a held redirect flow, or the Tailscale setup check."
       },
       "ConnectionFinishInstallation": {
-        "description": "One installation that the person may choose to finish the connection with.",
+        "description": "One installation that the person may choose to finish the connection with; `repositories` is absent for an older held row.",
         "properties": {
           "account": {
             "description": "The account of the installation.",
@@ -2473,13 +2466,12 @@
           },
           "repositories": {
             "$ref": "#/components/schemas/ConnectionRepositories",
-            "description": "The repository ceiling of a connection waiting to finish."
+            "description": "The repositories of a connection waiting to finish: the first five names by last push and how many more remain."
           }
         },
         "required": [
           "id",
-          "account",
-          "repositories"
+          "account"
         ],
         "type": "object"
       },
@@ -2510,7 +2502,7 @@
             "description": "The installations that the person reached; the finish chooses one by `installation_id`.",
             "items": {
               "$ref": "#/components/schemas/ConnectionFinishInstallation",
-              "description": "One installation that the person may choose to finish the connection with."
+              "description": "One installation that the person may choose to finish the connection with; `repositories` is absent for an older held row."
             },
             "minItems": 2,
             "type": "array"
@@ -2598,7 +2590,7 @@
           },
           "repositories": {
             "$ref": "#/components/schemas/ConnectionRepositories",
-            "description": "The repository ceiling of a connection waiting to finish."
+            "description": "The repositories of a connection waiting to finish: the first five names by last push and how many more remain."
           },
           "started": {
             "description": "`you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.",
@@ -2773,26 +2765,62 @@
         "description": "The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly."
       },
       "ConnectionRepositories": {
-        "description": "The repository ceiling of a connection waiting to finish.",
+        "description": "The repositories of a connection waiting to finish: the first five names by last push and how many more remain.",
         "properties": {
-          "all": {
-            "description": "True when every repository of the GitHub installation is allowed, for a personal account owner.",
+          "more": {
+            "description": "How many more repositories the connection may use beyond the five names.",
             "examples": [
-              false
+              6
             ],
-            "type": "boolean"
-          },
-          "count": {
-            "description": "How many repositories the connection may use.",
-            "examples": [
-              12
-            ],
+            "minimum": 0,
             "type": "integer"
+          },
+          "names": {
+            "description": "The first five repository names by last push.",
+            "items": {
+              "description": "A repository name, without its owner.",
+              "examples": [
+                "api"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
           }
         },
         "required": [
-          "count",
-          "all"
+          "names",
+          "more"
+        ],
+        "type": "object"
+      },
+      "ConnectionRepositoryList": {
+        "description": "The live repositories of a GitHub connection and the page at GitHub where they can be changed.",
+        "properties": {
+          "manage_url": {
+            "description": "The installation’s settings page at GitHub, for an organization or a person.",
+            "examples": [
+              "https://github.com/organizations/octo-org/settings/installations/42"
+            ],
+            "type": "string"
+          },
+          "repositories": {
+            "description": "Every repository name of the connection, sorted by last push.",
+            "items": {
+              "description": "A repository name, without its owner.",
+              "examples": [
+                "api"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repositories",
+          "manage_url"
         ],
         "type": "object"
       },
@@ -3182,6 +3210,7 @@
           "service_busy",
           "session_not_found",
           "setup_expired",
+          "sign_in_busy",
           "sign_in_unsupported",
           "size_not_allowed",
           "size_unavailable",
@@ -10796,6 +10825,17 @@
               }
             },
             "description": "`registry_unreachable`: The registry did not answer."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`sign_in_busy`: This service does not take new sign-ins right now."
+                }
+              }
+            },
+            "description": "`sign_in_busy`: This service does not take new sign-ins right now."
           }
         },
         "security": [
@@ -10929,7 +10969,7 @@
         ]
       },
       "get": {
-        "description": "Returns one connection and the rules that attach it to an SVM: the provider's `inject` list, expanded with `secret_id` = `connection:<id>`. Submit those rules in `POST /svms` or a profile. A GitHub connection also answers `repositories`, the count of repository ids stored in the vault; any other provider, or a vault that lacks or fails the count, leaves it out.",
+        "description": "Returns one connection and the rules that attach it to an SVM: the provider's `inject` list, expanded with `secret_id` = `connection:<id>`. Submit those rules in `POST /svms` or a profile.",
         "operationId": "connections.get",
         "parameters": [
           {
@@ -11440,6 +11480,17 @@
               }
             },
             "description": "`sign_in_unsupported`: The sign-in of this service cannot be used.\n`mcp_unreachable`: No MCP server answers at this URL.\n`mcp_client_needed`: This MCP server needs a client ID."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`sign_in_busy`: This service does not take new sign-ins right now."
+                }
+              }
+            },
+            "description": "`sign_in_busy`: This service does not take new sign-ins right now."
           }
         },
         "security": [
@@ -11456,6 +11507,114 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS -X POST \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a/reconnect\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
+          }
+        ]
+      }
+    },
+    "/connections/{ref}/repositories": {
+      "get": {
+        "description": "Lists every repository name of a GitHub connection, sorted by last push, read live from GitHub with the connection’s token, and the installation’s settings page at GitHub. Another provider answers 404 `not_found`; a GitHub outage answers 400 `provider_unavailable`.",
+        "operationId": "connections.repositories",
+        "parameters": [
+          {
+            "description": "The connection id, or its name in the project.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The connection id, or its name in the project.",
+              "examples": [
+                "github"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRepositoryList",
+                  "description": "The live repositories of a GitHub connection and the page at GitHub where they can be changed."
+                }
+              }
+            },
+            "description": "The live repositories of a GitHub connection and the page at GitHub where they can be changed."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`provider_unavailable`: This provider is not available."
+                }
+              }
+            },
+            "description": "`provider_unavailable`: This provider is not available."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_found`: Nothing exists at this address.\n`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+                }
+              }
+            },
+            "description": "`not_found`: Nothing exists at this address.\n`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one.\n`connection_not_found`: This connection does not exist."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the repositories of a connection",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a/repositories\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
       }
