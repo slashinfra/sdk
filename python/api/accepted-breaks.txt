@@ -1,3 +1,6 @@
 # Intended breaks of the public API since the last release. Refresh: make api-update PKG=python
+Profile.github: Public object was removed
+ProfileCreate.github: Public object was removed
+ProfileUpdate.github: Public object was removed
 SvmCreate.github: Public object was removed
 SvmUpdate.github: Public object was removed

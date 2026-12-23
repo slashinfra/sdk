@@ -319,6 +319,19 @@ it("runs the svm scenarios", async () => {
     );
     expect(new URL(requests[0]?.url ?? "").searchParams.get("project")).toBe("proj_6f1c0f0e8a");
   });
+  await step("applies a profile and answers what it added", async () => {
+    const { vm, requests } = await createVm(() =>
+      json({ added: ["connection:github"], changed: [] }),
+    );
+
+    expect(await vm.applyProfile("web-team")).toEqual({
+      added: ["connection:github"],
+      changed: [],
+    });
+    expect(requests[0]?.method).toBe("POST");
+    expect(new URL(requests[0]?.url ?? "").pathname).toBe("/svms/6f1c0f0e8a/apply-profile");
+    expect(await requests[0]?.json()).toEqual({ profile: "web-team" });
+  });
   await step("sends connections on create and refuses github", async () => {
     const requests: Request[] = [];
     const { recordingFetch } = await import("./helpers.js");

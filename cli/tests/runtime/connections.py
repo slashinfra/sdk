@@ -33,7 +33,7 @@ class ConnectionsMixin:
             if method == 'GET' and base == '/projects/default':
                 if state.get('project_refused'):
                     return 403, {}, error_body('forbidden_permission')
-                return 200, {}, {'id': 'proj_x', 'name': 'default', 'created_ms': 0, 'default_profile': 'prof_agents'}
+                return 200, {}, {'id': 'proj_x', 'name': 'default', 'created_ms': 0, 'default_profile': {'id': 'prof_agents', 'name': 'agents'}}
             if method == 'GET' and base == '/profiles/prof_agents':
                 return 200, {}, profile_row('agents')
             if method == 'POST' and base == '/connections':
@@ -115,7 +115,7 @@ class ConnectionsMixin:
                 data = json.loads(body)
                 return 201, {}, profile_row(data['name'])
             if method == 'POST' and base == '/svms/worker-1/apply-profile':
-                return 200, {}, {'added': ['github', 'STRIPE_KEY', '2 toolsets'], 'changed': []}
+                return 200, {}, {'added': ['connection:github', 'env:STRIPE_KEY'], 'changed': ['label:role']}
             if method == 'GET' and base == '/profiles/agents':
                 return 200, {}, {'id': 'prof_agents', 'project': 'proj_x', 'name': 'agents'}
             if method == 'GET' and base == '/profiles/web-team':
@@ -335,7 +335,7 @@ class ConnectionsMixin:
         with self.subTest(step='profile apply prints what was added'):
             requests.clear()
             applied = self.run_cli('profile', 'apply', 'web-team', 'worker-1')
-            self.assertEqual(applied.stdout.decode().strip(), 'worker-1: added github, STRIPE_KEY, 2 toolsets')
+            self.assertEqual(applied.stdout.decode().strip(), 'worker-1: added connection github, env STRIPE_KEY; changed label role')
             self.assertEqual(
                 json.loads(next(body for method, path, body in requests if method == 'POST' and path.endswith('/apply-profile'))),
                 {'profile': 'web-team'},

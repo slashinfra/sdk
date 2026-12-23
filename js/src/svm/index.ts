@@ -277,6 +277,20 @@ export class Svm {
   }
 
   /**
+   * Add the settings of a profile to the SVM; nothing is removed.
+   *
+   * @example
+   * const { added } = await vm.applyProfile("web-team");
+   */
+  applyProfile(profile: string, options?: { signal?: AbortSignal }): Promise<SvmAppliedProfile> {
+    return this.#call<SvmAppliedProfile>(
+      "POST",
+      `/svms/${encodeURIComponent(this.id)}/apply-profile`,
+      { body: { profile }, ...options },
+    );
+  }
+
+  /**
    * Wait until the SVM reaches a state, up to an optional deadline.
    *
    * `timeout` is the overall deadline in seconds; without it the wait runs
@@ -618,6 +632,14 @@ export type SvmGetOrCreateOptions = SvmCreateOptions & { name: string };
  * await vm.update({ labels: { team: "core" } });
  */
 export type SvmUpdate = Omit<components["schemas"]["SvmUpdate"], "github">;
+
+/**
+ * What applying a profile added and changed, as `<kind>:<name>`.
+ *
+ * @example
+ * const applied: SvmAppliedProfile = { added: ["connection:github"], changed: [] };
+ */
+export type SvmAppliedProfile = components["schemas"]["SvmAppliedProfile"];
 
 /**
  * The options of `si.svms.list`.

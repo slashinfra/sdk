@@ -586,6 +586,31 @@ def case_svm_connections_add_and_remove(mode: str) -> None:
     ]
 
 
+def case_apply_profile_answers_what_it_added(mode: str) -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json=svm_payload())
+        return httpx.Response(200, json={"added": ["connection:github"], "changed": []})
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.svms.get("user-ada").apply_profile("web-team")
+
+        async def go() -> object:
+            return await (await si.svms.get("user-ada")).apply_profile("web-team")
+
+        return go()
+
+    applied = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    assert applied.added == ["connection:github"]
+    assert applied.changed == []
+    assert requests[-1].url.path == "/svms/6f1c0f0e8a/apply-profile"
+    assert json.loads(requests[-1].content) == {"profile": "web-team"}
+
+
 def test_svms(monkeypatch) -> None:
     run_modes(monkeypatch, case_create_is_plain)
     run_modes(monkeypatch, case_create_sends_ttl_as_whole_seconds)
@@ -608,3 +633,4 @@ def test_svms(monkeypatch) -> None:
     run_modes(monkeypatch, case_create_connections_and_refuse_github)
     run_modes(monkeypatch, case_svm_connections_add_and_remove)
     run_modes(monkeypatch, case_host_is_the_host_name_of_url_for_an_old_and_a_new_svm)
+    run_modes(monkeypatch, case_apply_profile_answers_what_it_added)

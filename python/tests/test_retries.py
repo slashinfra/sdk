@@ -216,7 +216,7 @@ def case_429_is_retried_on_a_post_patch_or_exec(mode: str, monkeypatch: pytest.M
         patches += 1
         if patches == 1:
             return httpx.Response(429, headers={"retry-after": "0"}, json={"error": "busy", "code": "busy"})
-        return httpx.Response(200, json={"id": "proj_1", "name": "stage", "created_ms": 0})
+        return httpx.Response(200, json={"id": "proj_1", "name": "stage", "created_ms": 0, "default_profile": None})
 
     project = Harness(mode, patch_handler, api_key="si_key_test.secret", base_url="https://api.test").run(
         lambda client: client.projects.update("staging", "stage")

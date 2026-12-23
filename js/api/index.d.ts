@@ -3982,6 +3982,15 @@ export declare class Svm {
     signal?: AbortSignal;
   }): Promise<Svm>;
   /**
+   * Add the settings of a profile to the SVM; nothing is removed.
+   *
+   * @example
+   * const { added } = await vm.applyProfile("web-team");
+   */
+  applyProfile(profile: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<SvmAppliedProfile>;
+  /**
    * Wait until the SVM reaches a state, up to an optional deadline.
    *
    * `timeout` is the overall deadline in seconds; without it the wait runs
@@ -4055,6 +4064,13 @@ type SvmGetOrCreateOptions = SvmCreateOptions & {
  * await vm.update({ labels: { team: "core" } });
  */
 type SvmUpdate = Omit<components["schemas"]["SvmUpdate"], "github">;
+/**
+ * What applying a profile added and changed, as `<kind>:<name>`.
+ *
+ * @example
+ * const applied: SvmAppliedProfile = { added: ["connection:github"], changed: [] };
+ */
+type SvmAppliedProfile = components["schemas"]["SvmAppliedProfile"];
 /**
  * The options of `si.svms.list`.
  *
@@ -4661,4 +4677,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAttachment, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAttachment, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };

@@ -531,6 +531,14 @@
       "project": null,
       "handle": false
     },
+    "svms.applyProfile": {
+      "root": "vm",
+      "segments": [
+        "apply_profile"
+      ],
+      "project": "query",
+      "handle": true
+    },
     "svms.connections.add": {
       "root": "vm",
       "segments": [

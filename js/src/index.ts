@@ -102,6 +102,7 @@ export type {
   SvmData,
   SvmGetOrCreateOptions,
   SvmListOptions,
+  SvmAppliedProfile,
   SvmUpdate,
 } from "./svm/index.js";
 export { Job } from "./svm/jobs.js";

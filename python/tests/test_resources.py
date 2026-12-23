@@ -12,12 +12,14 @@ def case_projects_list_and_create(mode: str) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         if request.method == "POST":
-            return httpx.Response(201, json={"id": "proj_6f1c0f0e8a", "name": "staging", "created_ms": 1})
+            return httpx.Response(
+                201, json={"id": "proj_6f1c0f0e8a", "name": "staging", "created_ms": 1, "default_profile": None}
+            )
         return httpx.Response(
             200,
             json=[
-                {"id": "proj_default", "name": "default", "created_ms": 1},
-                {"id": "proj_6f1c0f0e8a", "name": "staging", "created_ms": 2},
+                {"id": "proj_default", "name": "default", "created_ms": 1, "default_profile": None},
+                {"id": "proj_6f1c0f0e8a", "name": "staging", "created_ms": 2, "default_profile": None},
             ],
         )
 
@@ -44,7 +46,9 @@ def case_projects_get_update_delete(mode: str) -> None:
         requests.append(request)
         if request.method == "DELETE":
             return httpx.Response(204)
-        return httpx.Response(200, json={"id": "proj_6f1c0f0e8a", "name": "stage", "created_ms": 1})
+        return httpx.Response(
+            200, json={"id": "proj_6f1c0f0e8a", "name": "stage", "created_ms": 1, "default_profile": None}
+        )
 
     def run(si: Any) -> object:
         if mode == "sync":
@@ -271,6 +275,8 @@ def case_snapshots_list_get_update_delete(mode: str) -> None:
 def _profile_payload(name: str = "worker") -> dict[str, object]:
     return {
         "id": "prof_6f1c0f0e8a",
+        "labels": {},
+        "connections": [],
         "name": name,
         "project": "proj_6f1c0f0e8a",
         "concurrency": 64,

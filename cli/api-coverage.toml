@@ -19,6 +19,7 @@
 "connections.finish" = { excluded = "only a signed-in person in the console may call it" }
 "connections.uses" = "connection show"
 "connections.providers" = "connection add"
+"svms.applyProfile" = "profile apply"
 "svms.connections.add" = "connection attach"
 "svms.connections.remove" = "connection detach"
 "keys.whoami" = "whoami"

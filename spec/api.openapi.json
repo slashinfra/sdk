@@ -3786,10 +3786,10 @@
             "type": "number"
           },
           "connections": {
-            "description": "The connections attached to the profile; an SVM that copies the profile gets them.",
+            "description": "The connections attached to the profile, in attachment order and in the same shape as an SVM answer; an SVM that copies or applies the profile gets them.",
             "items": {
-              "$ref": "#/components/schemas/ConnectionAttachment",
-              "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
+              "$ref": "#/components/schemas/ConnectionAttachmentAnswer",
+              "description": "One attached connection with its display fields."
             },
             "type": "array"
           },
@@ -3872,16 +3872,6 @@
               }
             },
             "type": "object"
-          },
-          "github": {
-            "description": "The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
-            "examples": [
-              "conn_6f1c0f0e8a"
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "id": {
             "description": "The profile id: `prof_` and ten symbols of the SVM id alphabet.",
@@ -4125,7 +4115,8 @@
           "inbox",
           "egress",
           "secret_injections",
-          "github",
+          "labels",
+          "connections",
           "sleep",
           "readiness",
           "toolsets",
@@ -4209,16 +4200,6 @@
               "api"
             ],
             "type": "string"
-          },
-          "github": {
-            "description": "A GitHub connection id of the organization.",
-            "examples": [
-              "conn_6f1c0f0e8a"
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "inbox": {
             "description": "The optional email inbox of a workload, off by default.",
@@ -4482,16 +4463,6 @@
             },
             "type": "object"
           },
-          "github": {
-            "description": "A GitHub connection id of the organization.",
-            "examples": [
-              "conn_6f1c0f0e8a"
-            ],
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "inbox": {
             "description": "The optional email inbox of a workload, off by default.",
             "properties": {
@@ -4695,12 +4666,32 @@
             "type": "integer"
           },
           "default_profile": {
-            "description": "The profile id that the console and the CLI preselect.",
+            "description": "The default profile of the project: the profile id and its name.",
             "examples": [
-              "prof_6f1c0f0e8a"
+              null
+            ],
+            "properties": {
+              "id": {
+                "description": "The profile id.",
+                "examples": [
+                  "prof_6f1c0f0e8a"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "The profile name.",
+                "examples": [
+                  "dev"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
             ],
             "type": [
-              "string",
+              "object",
               "null"
             ]
           },
@@ -4722,7 +4713,8 @@
         "required": [
           "id",
           "name",
-          "created_ms"
+          "created_ms",
+          "default_profile"
         ],
         "type": "object"
       },
@@ -4764,7 +4756,7 @@
         ]
       },
       "ProjectUpdate": {
-        "description": "The new name of the project, or its default profile.",
+        "description": "The new name of the project and/or its default profile.",
         "properties": {
           "default_profile": {
             "description": "The profile id that the project preselects in the console and the CLI.",
@@ -6943,6 +6935,55 @@
         ],
         "type": "object"
       },
+      "SvmAppliedProfile": {
+        "description": "What applying a profile added and changed on the SVM.",
+        "properties": {
+          "added": {
+            "items": {
+              "description": "One setting that the SVM gained, as `<kind>:<name>`; an environment entry names its variable only and a label its key only, never a value.",
+              "examples": [
+                "connection:github",
+                "env:DEBUG"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "changed": {
+            "items": {
+              "description": "One setting of the SVM that the profile changed, as `<kind>:<name>`, never a value.",
+              "examples": [
+                "env:DEBUG",
+                "label:role"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "SvmApplyProfile": {
+        "description": "The profile to apply to an existing SVM; nothing is ever removed.",
+        "properties": {
+          "profile": {
+            "description": "The profile id or name in the project of the SVM.",
+            "examples": [
+              "dev"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
       "SvmCreate": {
         "additionalProperties": false,
         "description": "The optional settings of the new SVM.",
@@ -6962,7 +7003,7 @@
             "type": "number"
           },
           "connections": {
-            "description": "The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and an empty list clears the profile list.",
+            "description": "The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and the list adds up with the profile's connections.",
             "items": {
               "$ref": "#/components/schemas/ConnectionAttachment",
               "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
@@ -7103,7 +7144,7 @@
             "type": "string"
           },
           "profile_id": {
-            "description": "The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress and toolsets fill the fields this request does not set, and a missing profile, or one of another project, answers 404 `profile_not_found`.",
+            "description": "The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress, secret rules, toolsets, connections and labels add up with this request, which wins a same-name entry, and its sleep, readiness and concurrency fill the fields this request does not set. A missing profile, or one of another project, answers 404 `profile_not_found`.",
             "examples": [
               "prof_6f1c0f0e8a"
             ],
@@ -7158,7 +7199,7 @@
             "type": "string"
           },
           "secret_injections": {
-            "description": "HTTPS secret injections of the new SVM, replacing the profile list whole; a client expands a preset from `GET /secret-injection-presets` into explicit rules.",
+            "description": "HTTPS secret injections of the new SVM; a client expands a preset from `GET /secret-injection-presets` into explicit rules. The rules add up with the profile's, and this request wins a same host and header or placeholder.",
             "items": {
               "description": "One HTTPS injection: the proxy sends the secret on requests to the exact domain, in a header or in the request target.",
               "properties": {
@@ -7285,7 +7326,7 @@
                 "type": "string"
               }
             ],
-            "description": "The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create that omits it copies its profile's list, and a fork that omits it keeps the source SVM's list.",
+            "description": "The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.",
             "examples": [
               [
                 "node",
@@ -8490,7 +8531,7 @@
                 "type": "string"
               }
             ],
-            "description": "The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create that omits it copies its profile's list, and a fork that omits it keeps the source SVM's list.",
+            "description": "The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.",
             "examples": [
               [
                 "node",
@@ -10561,11 +10602,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`connection_exists`: The organization already has a connection for this host."
+                  "description": "`connection_exists`: The project already has a connection for this host."
                 }
               }
             },
-            "description": "`connection_exists`: The organization already has a connection for this host."
+            "description": "`connection_exists`: The project already has a connection for this host."
           },
           "501": {
             "content": {
@@ -12278,7 +12319,7 @@
     },
     "/profiles": {
       "get": {
-        "description": "Returns every reusable workload profile of one project, by name. `project` is an id or name and defaults to `default`. A profile holds environment, inbox, domain filter, secret injection, toolsets, sleep, readiness and concurrency settings; an SVM copies them at creation.",
+        "description": "Returns every reusable workload profile of one project, by name. `project` is an id or name and defaults to `default`. A profile holds environment, inbox, domain filter, secret injection, toolsets, connections, labels, sleep, readiness and concurrency settings; an SVM copies or adds them as described on create.",
         "operationId": "profiles.list",
         "parameters": [
           {
@@ -12368,7 +12409,7 @@
         ]
       },
       "post": {
-        "description": "Creates a reusable set of workload settings in a project: environment, inbox, domain filter, secret injections, toolsets, sleep, readiness and concurrency, but no SVM name, size, region, snapshot or secret value. Later edits affect only new SVMs.",
+        "description": "Creates a reusable set of workload settings in a project: environment, inbox, domain filter, secret injections, toolsets, connections, labels, sleep, readiness and concurrency, but no SVM name, size, region, snapshot, secret value or SSH keys. `from_svm` copies the allowed settings of an SVM in the project and fields given win; `default: true` makes it the project default and needs `projects:write`. Later edits affect only SVMs that use it afterwards.",
         "operationId": "profiles.create",
         "requestBody": {
           "content": {
@@ -12411,11 +12452,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
+                  "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
                 }
               }
             },
-            "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
+            "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
           },
           "401": {
             "content": {
@@ -12444,22 +12485,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist."
+                  "description": "`connection_not_found`: This connection does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist."
                 }
               }
             },
-            "description": "`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist."
+            "description": "`connection_not_found`: This connection does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist."
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`name_taken`: This name is already used."
+                  "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`name_taken`: This name is already used."
                 }
               }
             },
-            "description": "`name_taken`: This name is already used."
+            "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`name_taken`: This name is already used."
           },
           "422": {
             "content": {
@@ -12471,17 +12512,6 @@
               }
             },
             "description": "`invalid_toolset`: The toolset is not valid."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`not_available`: This is not available yet."
-                }
-              }
-            },
-            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -12709,7 +12739,7 @@
         ]
       },
       "put": {
-        "description": "Changes the name or a whole settings block of a profile; an id resolves in every project, and a name resolves in the `project` query. An SVM that copied the profile keeps its settings; only SVMs that start after the change read the new values.",
+        "description": "Changes the name or a whole settings block of a profile; an id resolves in every project, and a name resolves in the `project` query. `connections` replaces the attached connections whole, and a new connection needs `connections:use`. An SVM that copied the profile keeps its settings; only SVMs that start or apply it afterwards read the new values.",
         "operationId": "profiles.update",
         "parameters": [
           {
@@ -12781,11 +12811,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
+                  "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
                 }
               }
             },
-            "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
+            "description": "`invalid_name`: The name is not valid.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist."
           },
           "401": {
             "content": {
@@ -12814,22 +12844,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist.\n`profile_not_found`: This profile does not exist."
+                  "description": "`connection_not_found`: This connection does not exist.\n`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist.\n`profile_not_found`: This profile does not exist."
                 }
               }
             },
-            "description": "`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist.\n`profile_not_found`: This profile does not exist."
+            "description": "`connection_not_found`: This connection does not exist.\n`project_not_found`: This project does not exist.\n`secret_not_found`: This secret does not exist.\n`profile_not_found`: This profile does not exist."
           },
           "409": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`name_taken`: This name is already used."
+                  "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`name_taken`: This name is already used."
                 }
               }
             },
-            "description": "`name_taken`: This name is already used."
+            "description": "`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`name_taken`: This name is already used."
           },
           "422": {
             "content": {
@@ -12841,17 +12871,6 @@
               }
             },
             "description": "`invalid_toolset`: The toolset is not valid."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`not_available`: This is not available yet."
-                }
-              }
-            },
-            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -13237,7 +13256,7 @@
         ]
       },
       "patch": {
-        "description": "Changes the name of a project; its id and resources stay the same. The `default` project cannot be renamed.",
+        "description": "Changes the name of a project and/or its default profile; the project id and its resources stay the same, and the `default` project cannot be renamed. `default_profile` is a profile id or name in the project, or `null` to clear it; the API never applies the default by itself.",
         "operationId": "projects.update",
         "parameters": [
           {
@@ -13260,23 +13279,23 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectUpdate",
-                "description": "The new name of the project, or its default profile."
+                "description": "The new name of the project and/or its default profile."
               }
             },
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectUpdate",
-                "description": "The new name of the project, or its default profile."
+                "description": "The new name of the project and/or its default profile."
               }
             },
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectUpdate",
-                "description": "The new name of the project, or its default profile."
+                "description": "The new name of the project and/or its default profile."
               }
             }
           },
-          "description": "The new name of the project, or its default profile.",
+          "description": "The new name of the project and/or its default profile.",
           "required": true
         },
         "responses": {
@@ -13329,11 +13348,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`project_not_found`: This project does not exist."
+                  "description": "`project_not_found`: This project does not exist.\n`profile_not_found`: This profile does not exist."
                 }
               }
             },
-            "description": "`project_not_found`: This project does not exist."
+            "description": "`project_not_found`: This project does not exist.\n`profile_not_found`: This profile does not exist."
           },
           "409": {
             "content": {
@@ -13345,17 +13364,6 @@
               }
             },
             "description": "`default_project`: The default project cannot be changed.\n`name_taken`: This name is already used."
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error",
-                  "description": "`not_available`: This is not available yet."
-                }
-              }
-            },
-            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -13363,7 +13371,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Rename a project",
+        "summary": "Change a project",
         "tags": [
           "Projects"
         ],
@@ -13371,7 +13379,7 @@
           {
             "label": "curl",
             "lang": "bash",
-            "source": "curl -sS -X PATCH \"https://api.slashinfra.com/projects/staging\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"preview\"}'"
+            "source": "curl -sS -X PATCH \"https://api.slashinfra.com/projects/staging\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"preview\",\"default_profile\":\"dev\"}'"
           }
         ]
       }
@@ -16473,6 +16481,165 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS -X PATCH \"https://api.slashinfra.com/svms/build-1\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"env\":{\"DEBUG\":\"1\"},\"egress\":{\"filtering\":true,\"allowed_domains\":[\"api.example.com\"]}}'"
+          }
+        ]
+      }
+    },
+    "/svms/{ref}/apply-profile": {
+      "post": {
+        "description": "Adds a profile's settings to an existing SVM without removing anything: toolsets, connections, secret rules, environment, allowed hosts, inbox, labels, egress filtering and inbox enablement add up, and the profile wins over a same-name entry. Applying twice adds and changes nothing and pushes nothing. Sleep, readiness and concurrency are not changed; toolsets apply at the next boot, the rest at the next request. A profile of another project answers 404 `profile_not_found`, adding a connection needs `connections:use` for an SVM credential, and a profile with labels follows the same rights as PATCH labels.",
+        "operationId": "svms.applyProfile",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvmApplyProfile",
+                "description": "The profile to apply to an existing SVM; nothing is ever removed."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SvmApplyProfile",
+                "description": "The profile to apply to an existing SVM; nothing is ever removed."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SvmApplyProfile",
+                "description": "The profile to apply to an existing SVM; nothing is ever removed."
+              }
+            }
+          },
+          "description": "The profile to apply to an existing SVM; nothing is ever removed.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvmAppliedProfile",
+                  "description": "What applying a profile added and changed on the SVM."
+                }
+              }
+            },
+            "description": "What applying a profile added and changed on the SVM."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_labels`: The labels are not valid.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid."
+                }
+              }
+            },
+            "description": "`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_labels`: The labels are not valid.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission.\n`inbox_not_allowed`: Your plan does not include inboxes."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_found`: This connection does not exist.\n`profile_not_found`: This profile does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`connection_not_found`: This connection does not exist.\n`profile_not_found`: This profile does not exist.\n`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`conflict`: The request conflicts with another change."
+                }
+              }
+            },
+            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`conflict`: The request conflicts with another change."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_toolset`: The toolset is not valid."
+                }
+              }
+            },
+            "description": "`invalid_toolset`: The toolset is not valid."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Apply a profile to an SVM",
+        "tags": [
+          "SVMs"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "CLI",
+            "lang": "bash",
+            "source": "si profile apply dev build-1"
+          },
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/svms/build-1/apply-profile\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"profile\":\"dev\"}'"
           }
         ]
       }

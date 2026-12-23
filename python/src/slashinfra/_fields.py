@@ -265,6 +265,7 @@ class ConnectionCreate4(TypedDict):
     install: NotRequired[bool]
     name: str
     prefix: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["token"]
     service: NotRequired[str]
     token: str
@@ -281,6 +282,7 @@ class ConnectionCreate5(TypedDict):
     hosts: list[Host]
     install: NotRequired[bool]
     name: str
+    project: NotRequired[str]
     provider: Literal["oauth_app"]
     scopes: list[Scope]
     service: NotRequired[str]
@@ -295,6 +297,7 @@ class ConnectionCreate6(TypedDict):
     install: NotRequired[bool]
     issuer: str
     name: str
+    project: NotRequired[str]
     provider: Literal["oauth_app"]
     scopes: list[Scope]
     service: NotRequired[str]
@@ -305,6 +308,7 @@ class ConnectionCreate7(TypedDict):
     client_secret: str
     install: NotRequired[bool]
     name: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["oauth_app"]
     scopes: NotRequired[list[Scope]]
     service: str
@@ -315,6 +319,7 @@ class ConnectionCreate8(TypedDict):
     client_secret: NotRequired[str]
     install: NotRequired[bool]
     name: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["mcp"]
     token: NotRequired[str]
     url: str
@@ -322,6 +327,8 @@ class ConnectionCreate8(TypedDict):
 
 class ConnectionCreate9(TypedDict):
     install: NotRequired[bool]
+    name: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["tailscale"]
     tag: NotRequired[str]
 
@@ -694,9 +701,14 @@ class SecretInjection2(TypedDict):
     value_prefix: NotRequired[str]
 
 
+class DefaultProfile(TypedDict):
+    id: str
+    name: str
+
+
 class Project(TypedDict):
     created_ms: int
-    default_profile: NotRequired[str | None]
+    default_profile: DefaultProfile | None
     id: str
     name: str
 
@@ -1016,6 +1028,15 @@ class SvmActionResult(TypedDict):
     generation: int
     id: str
     state: Literal["running", "paused", "stopped", "unknown"]
+
+
+class SvmAppliedProfile(TypedDict):
+    added: list[str]
+    changed: list[str]
+
+
+class SvmApplyProfile(TypedDict):
+    profile: str
 
 
 class Egress4(TypedDict):
@@ -1562,14 +1583,13 @@ class MessageList(TypedDict):
 
 class Profile(TypedDict):
     concurrency: float
-    connections: NotRequired[list[ConnectionAttachment]]
+    connections: list[ConnectionAttachmentAnswer]
     created_ms: int
     egress: Egress
     env: dict[str, str]
-    github: str | None
     id: str
     inbox: Inbox1
-    labels: NotRequired[dict[str, str]]
+    labels: dict[str, str]
     name: str
     project: str
     readiness: Readiness | None
@@ -1589,7 +1609,6 @@ class ProfileCreate(TypedDict):
     egress: NotRequired[Egress1]
     env: NotRequired[dict[str, str]]
     from_svm: NotRequired[str]
-    github: NotRequired[str | None]
     inbox: NotRequired[Inbox2]
     labels: NotRequired[dict[str, str]]
     name: str
@@ -1608,7 +1627,6 @@ class ProfileUpdate(TypedDict):
     connections: NotRequired[list[ConnectionAttachment]]
     egress: NotRequired[Egress1]
     env: NotRequired[dict[str, str]]
-    github: NotRequired[str | None]
     inbox: NotRequired[Inbox2]
     labels: NotRequired[dict[str, str]]
     name: NotRequired[str]

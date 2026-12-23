@@ -284,6 +284,22 @@ class AsyncSvm(_AsyncSvmBase):
         spec = _update_spec(self._client._config, self.id, project, fields)
         return _parse_updated(await self._client._send(spec))
 
+    async def apply_profile(self, profile: str) -> _models.SvmAppliedProfile:
+        """Add the settings of a profile to the SVM; nothing is removed.
+
+        Args:
+            profile: The profile id or its name in the project of the SVM.
+
+        Returns:
+            What the profile added and changed, as `<kind>:<name>`.
+
+        Example:
+            >>> (await vm.apply_profile("web-team")).added
+            ['connection:github']
+        """
+        spec = _apply_profile_spec(self._client._config, self.id, profile)
+        return _core.api_model(await self._client._send(spec), _models.SvmAppliedProfile)
+
     async def wait(self, state: Literal["running", "paused", "stopped"], *, timeout: float | None = None) -> AsyncSvm:
         """Wait until the SVM reports a state.
 
@@ -346,6 +362,12 @@ def _update_spec(
     body = _models.SvmUpdate.model_validate(dict(fields))
     query = _core.project_query(config, project)
     return _core.api_spec(config, "PATCH", f"/svms/{quote(svm_id, safe='')}", query=query, body=body)
+
+
+def _apply_profile_spec(config: _core.Config, svm_id: str, profile: str) -> _core.RequestSpec:
+    body = _models.SvmApplyProfile(profile=profile)
+    query = _core.project_query(config, None)
+    return _core.api_spec(config, "POST", f"/svms/{quote(svm_id, safe='')}/apply-profile", query=query, body=body)
 
 
 def _wait_spec(

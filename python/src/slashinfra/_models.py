@@ -602,6 +602,10 @@ class ConnectionCreate4(BaseModel):
     prefix: Annotated[
         str | None, Field(description="The prefix before the token in the header.", examples=["Bearer "])
     ] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["token"]
     service: Annotated[
         str | None,
@@ -634,6 +638,10 @@ class ConnectionCreate5(BaseModel):
     name: Annotated[
         str, Field(description="The connection name, unique in its project.", examples=["own-app"], min_length=1)
     ]
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["oauth_app"]
     scopes: Annotated[list[Scope], Field(description="The scopes that the app requests.")]
     service: Annotated[
@@ -665,6 +673,10 @@ class ConnectionCreate6(BaseModel):
     name: Annotated[
         str, Field(description="The connection name, unique in its project.", examples=["own-app"], min_length=1)
     ]
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["oauth_app"]
     scopes: Annotated[list[Scope], Field(description="The scopes that the app requests.")]
     service: Annotated[
@@ -686,6 +698,10 @@ class ConnectionCreate7(BaseModel):
     ] = None
     name: Annotated[
         str | None, Field(description="The connection name; the service id when omitted.", min_length=1)
+    ] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
     ] = None
     provider: Literal["oauth_app"]
     scopes: Annotated[
@@ -718,6 +734,10 @@ class ConnectionCreate8(BaseModel):
     name: Annotated[
         str | None, Field(description="The connection name; the server host when omitted.", min_length=1)
     ] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["mcp"]
     token: Annotated[str | None, Field(description="A fixed token for a server without sign-in.", min_length=1)] = None
     url: Annotated[str, Field(description="The HTTPS URL of the remote MCP server.", min_length=1)]
@@ -730,6 +750,14 @@ class ConnectionCreate9(BaseModel):
             description="Start at GitHub's install page, to add an account that does not have the app yet.",
             examples=[True],
         ),
+    ] = None
+    name: Annotated[
+        str | None,
+        Field(description="The connection name, unique in its project; `tailscale` when omitted.", min_length=1),
+    ] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
     ] = None
     provider: Literal["tailscale"]
     tag: Annotated[
@@ -1476,14 +1504,19 @@ class SecretInjection3(BaseModel):
     ] = None
 
 
+class DefaultProfile(BaseModel):
+    id: Annotated[str, Field(description="The profile id.", examples=["prof_6f1c0f0e8a"])]
+    name: Annotated[str, Field(description="The profile name.", examples=["dev"])]
+
+
 class Project(BaseModel):
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
     ]
     default_profile: Annotated[
-        str | None,
-        Field(description="The profile id that the console and the CLI preselect.", examples=["prof_6f1c0f0e8a"]),
-    ] = None
+        DefaultProfile | None,
+        Field(description="The default profile of the project: the profile id and its name.", examples=[None]),
+    ]
     id: Annotated[
         str,
         Field(
@@ -2428,6 +2461,17 @@ class SvmActionResult(BaseModel):
     ]
 
 
+class SvmAppliedProfile(BaseModel):
+    added: list[str]
+    changed: list[str]
+
+
+class SvmApplyProfile(BaseModel):
+    profile: Annotated[
+        str, Field(description="The profile id or name in the project of the SVM.", examples=["dev"], min_length=1)
+    ]
+
+
 class Egress4(BaseModel):
     allowed_domains: list[str] | None = None
     filtering: Annotated[
@@ -2873,7 +2917,7 @@ class SvmUpdate(BaseModel):
     toolsets: Annotated[
         list[Toolset] | Literal["full"] | Literal["minimal"] | None,
         Field(
-            description="The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create that omits it copies its profile's list, and a fork that omits it keeps the source SVM's list.",
+            description="The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.",
             examples=[["node", "browser"], "minimal"],
         ),
     ] = None
@@ -3958,9 +4002,11 @@ class Profile(BaseModel):
         ),
     ]
     connections: Annotated[
-        list[ConnectionAttachment] | None,
-        Field(description="The connections attached to the profile; an SVM that copies the profile gets them."),
-    ] = None
+        list[ConnectionAttachmentAnswer],
+        Field(
+            description="The connections attached to the profile, in attachment order and in the same shape as an SVM answer; an SVM that copies or applies the profile gets them."
+        ),
+    ]
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
     ]
@@ -3977,13 +4023,6 @@ class Profile(BaseModel):
             examples=[{"DEBUG": "1"}],
         ),
     ]
-    github: Annotated[
-        str | None,
-        Field(
-            description="The GitHub connection whose rules cover every GitHub host of the workload, or `null`.",
-            examples=["conn_6f1c0f0e8a"],
-        ),
-    ]
     id: Annotated[
         str,
         Field(
@@ -3992,12 +4031,12 @@ class Profile(BaseModel):
     ]
     inbox: Annotated[Inbox1, Field(description="The inbox of a workload: whether it accepts mail and its sender rule.")]
     labels: Annotated[
-        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
         Field(
             description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
             examples=[{"app": "web", "tier": "api"}],
         ),
-    ] = None
+    ]
     name: Annotated[str, Field(description="The name of the profile, unique in its project.", examples=["dev"])]
     project: Annotated[str, Field(description="The id of the project of the profile.", examples=["proj_6f1c0f0e8a"])]
     readiness: Annotated[
@@ -4063,9 +4102,6 @@ class ProfileCreate(BaseModel):
     from_svm: Annotated[
         str | None,
         Field(description="Copy the settings of this SVM into the profile; fields given win.", examples=["api"]),
-    ] = None
-    github: Annotated[
-        str | None, Field(description="A GitHub connection id of the organization.", examples=["conn_6f1c0f0e8a"])
     ] = None
     inbox: Annotated[Inbox2 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
     labels: Annotated[
@@ -4136,9 +4172,6 @@ class ProfileUpdate(BaseModel):
             description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
             examples=[{"DEBUG": "1"}],
         ),
-    ] = None
-    github: Annotated[
-        str | None, Field(description="A GitHub connection id of the organization.", examples=["conn_6f1c0f0e8a"])
     ] = None
     inbox: Annotated[Inbox2 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
     labels: Annotated[
@@ -4358,7 +4391,7 @@ class SvmCreate(BaseModel):
     connections: Annotated[
         list[ConnectionAttachment] | None,
         Field(
-            description="The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and an empty list clears the profile list."
+            description="The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and the list adds up with the profile's connections."
         ),
     ] = None
     egress: Annotated[
@@ -4416,7 +4449,7 @@ class SvmCreate(BaseModel):
     profile_id: Annotated[
         str | None,
         Field(
-            description="The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress and toolsets fill the fields this request does not set, and a missing profile, or one of another project, answers 404 `profile_not_found`.",
+            description="The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress, secret rules, toolsets, connections and labels add up with this request, which wins a same-name entry, and its sleep, readiness and concurrency fill the fields this request does not set. A missing profile, or one of another project, answers 404 `profile_not_found`.",
             examples=["prof_6f1c0f0e8a"],
         ),
     ] = None
@@ -4443,7 +4476,7 @@ class SvmCreate(BaseModel):
     secret_injections: Annotated[
         list[SecretInjection5] | None,
         Field(
-            description="HTTPS secret injections of the new SVM, replacing the profile list whole; a client expands a preset from `GET /secret-injection-presets` into explicit rules."
+            description="HTTPS secret injections of the new SVM; a client expands a preset from `GET /secret-injection-presets` into explicit rules. The rules add up with the profile's, and this request wins a same host and header or placeholder."
         ),
     ] = None
     sleep: Annotated[
@@ -4469,7 +4502,7 @@ class SvmCreate(BaseModel):
     toolsets: Annotated[
         list[Toolset] | Literal["full"] | Literal["minimal"] | None,
         Field(
-            description="The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create that omits it copies its profile's list, and a fork that omits it keeps the source SVM's list.",
+            description="The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.",
             examples=[["node", "browser"], "minimal"],
         ),
     ] = None

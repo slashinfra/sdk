@@ -445,13 +445,13 @@ export interface paths {
     };
     /**
      * List workload profiles
-     * @description Returns every reusable workload profile of one project, by name. `project` is an id or name and defaults to `default`. A profile holds environment, inbox, domain filter, secret injection, toolsets, sleep, readiness and concurrency settings; an SVM copies them at creation.
+     * @description Returns every reusable workload profile of one project, by name. `project` is an id or name and defaults to `default`. A profile holds environment, inbox, domain filter, secret injection, toolsets, connections, labels, sleep, readiness and concurrency settings; an SVM copies or adds them as described on create.
      */
     get: operations["profiles.list"];
     put?: never;
     /**
      * Create a workload profile
-     * @description Creates a reusable set of workload settings in a project: environment, inbox, domain filter, secret injections, toolsets, sleep, readiness and concurrency, but no SVM name, size, region, snapshot or secret value. Later edits affect only new SVMs.
+     * @description Creates a reusable set of workload settings in a project: environment, inbox, domain filter, secret injections, toolsets, connections, labels, sleep, readiness and concurrency, but no SVM name, size, region, snapshot, secret value or SSH keys. `from_svm` copies the allowed settings of an SVM in the project and fields given win; `default: true` makes it the project default and needs `projects:write`. Later edits affect only SVMs that use it afterwards.
      */
     post: operations["profiles.create"];
     delete?: never;
@@ -474,7 +474,7 @@ export interface paths {
     get: operations["profiles.get"];
     /**
      * Change a workload profile
-     * @description Changes the name or a whole settings block of a profile; an id resolves in every project, and a name resolves in the `project` query. An SVM that copied the profile keeps its settings; only SVMs that start after the change read the new values.
+     * @description Changes the name or a whole settings block of a profile; an id resolves in every project, and a name resolves in the `project` query. `connections` replaces the attached connections whole, and a new connection needs `connections:use`. An SVM that copied the profile keeps its settings; only SVMs that start or apply it afterwards read the new values.
      */
     put: operations["profiles.update"];
     post?: never;
@@ -534,8 +534,8 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Rename a project
-     * @description Changes the name of a project; its id and resources stay the same. The `default` project cannot be renamed.
+     * Change a project
+     * @description Changes the name of a project and/or its default profile; the project id and its resources stay the same, and the `default` project cannot be renamed. `default_profile` is a profile id or name in the project, or `null` to clear it; the API never applies the default by itself.
      */
     patch: operations["projects.update"];
     trace?: never;
@@ -978,6 +978,26 @@ export interface paths {
      * @description Changes the name, environment, domain filter, secret injections, readiness, concurrency, labels or toolsets; an omitted field keeps its stored value and a given block replaces it whole. Domain, injection, readiness and concurrency changes apply at once to a running SVM and at its next wake otherwise, toolsets at its next boot (`applies_at`), and `memory_mib`, `region`, the profile, the image and the snapshot are fixed at creation.
      */
     patch: operations["svms.update"];
+    trace?: never;
+  };
+  "/svms/{ref}/apply-profile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply a profile to an SVM
+     * @description Adds a profile's settings to an existing SVM without removing anything: toolsets, connections, secret rules, environment, allowed hosts, inbox, labels, egress filtering and inbox enablement add up, and the profile wins over a same-name entry. Applying twice adds and changes nothing and pushes nothing. Sleep, readiness and concurrency are not changed; toolsets apply at the next boot, the rest at the next request. A profile of another project answers 404 `profile_not_found`, adding a connection needs `connections:use` for an SVM credential, and a profile with labels follows the same rights as PATCH labels.
+     */
+    post: operations["svms.applyProfile"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/svms/{ref}/connections/{connection}": {
@@ -2520,6 +2540,8 @@ export interface components {
            * @example Bearer
            */
           prefix?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "token";
           /**
@@ -2554,6 +2576,8 @@ export interface components {
            * @example own-app
            */
           name: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "oauth_app";
           /** @description The scopes that the app requests. */
@@ -2590,6 +2614,8 @@ export interface components {
            * @example own-app
            */
           name: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "oauth_app";
           /** @description The scopes that the app requests. */
@@ -2612,6 +2638,8 @@ export interface components {
           install?: boolean;
           /** @description The connection name; the service id when omitted. */
           name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "oauth_app";
           /** @description The scopes that the app requests; the catalog default when omitted. */
@@ -2634,6 +2662,8 @@ export interface components {
           install?: boolean;
           /** @description The connection name; the server host when omitted. */
           name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "mcp";
           /** @description A fixed token for a server without sign-in. */
@@ -2647,6 +2677,10 @@ export interface components {
            * @example true
            */
           install?: boolean;
+          /** @description The connection name, unique in its project; `tailscale` when omitted. */
+          name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "tailscale";
           /**
@@ -3505,8 +3539,8 @@ export interface components {
        * @example 64
        */
       concurrency: number;
-      /** @description The connections attached to the profile; an SVM that copies the profile gets them. */
-      connections?: components["schemas"]["ConnectionAttachment"][];
+      /** @description The connections attached to the profile, in attachment order and in the same shape as an SVM answer; an SVM that copies or applies the profile gets them. */
+      connections: components["schemas"]["ConnectionAttachmentAnswer"][];
       /**
        * @description The creation time in milliseconds since the Unix epoch.
        * @example 1767225600000
@@ -3544,11 +3578,6 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description The GitHub connection whose rules cover every GitHub host of the workload, or `null`.
-       * @example conn_6f1c0f0e8a
-       */
-      github: string | null;
-      /**
        * @description The profile id: `prof_` and ten symbols of the SVM id alphabet.
        * @example prof_6f1c0f0e8a
        */
@@ -3575,7 +3604,7 @@ export interface components {
        *       "tier": "api"
        *     }
        */
-      labels?: {
+      labels: {
         [key: string]: string;
       };
       /**
@@ -3719,11 +3748,6 @@ export interface components {
        * @example api
        */
       from_svm?: string;
-      /**
-       * @description A GitHub connection id of the organization.
-       * @example conn_6f1c0f0e8a
-       */
-      github?: string | null;
       /** @description The optional email inbox of a workload, off by default. */
       inbox?: {
         /**
@@ -3864,11 +3888,6 @@ export interface components {
       env?: {
         [key: string]: string;
       };
-      /**
-       * @description A GitHub connection id of the organization.
-       * @example conn_6f1c0f0e8a
-       */
-      github?: string | null;
       /** @description The optional email inbox of a workload, off by default. */
       inbox?: {
         /**
@@ -3985,10 +4004,21 @@ export interface components {
        */
       created_ms: number;
       /**
-       * @description The profile id that the console and the CLI preselect.
-       * @example prof_6f1c0f0e8a
+       * @description The default profile of the project: the profile id and its name.
+       * @example null
        */
-      default_profile?: string | null;
+      default_profile: {
+        /**
+         * @description The profile id.
+         * @example prof_6f1c0f0e8a
+         */
+        id: string;
+        /**
+         * @description The profile name.
+         * @example dev
+         */
+        name: string;
+      } | null;
       /**
        * @description The project id: `proj_` and ten symbols of the SVM id alphabet.
        * @example proj_6f1c0f0e8a
@@ -4015,7 +4045,7 @@ export interface components {
      *     ]
      */
     ProjectScope: "*" | string[];
-    /** @description The new name of the project, or its default profile. */
+    /** @description The new name of the project and/or its default profile. */
     ProjectUpdate: {
       /**
        * @description The profile id that the project preselects in the console and the CLI.
@@ -5136,6 +5166,19 @@ export interface components {
        */
       state: "running" | "paused" | "stopped" | "unknown";
     };
+    /** @description What applying a profile added and changed on the SVM. */
+    SvmAppliedProfile: {
+      added: string[];
+      changed: string[];
+    };
+    /** @description The profile to apply to an existing SVM; nothing is ever removed. */
+    SvmApplyProfile: {
+      /**
+       * @description The profile id or name in the project of the SVM.
+       * @example dev
+       */
+      profile: string;
+    };
     /** @description The optional settings of the new SVM. */
     SvmCreate: {
       /** @enum {string} */
@@ -5145,7 +5188,7 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
-      /** @description The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and an empty list clears the profile list. */
+      /** @description The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and the list adds up with the profile's connections. */
       connections?: components["schemas"]["ConnectionAttachment"][];
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
@@ -5214,7 +5257,7 @@ export interface components {
        */
       name?: string;
       /**
-       * @description The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress and toolsets fill the fields this request does not set, and a missing profile, or one of another project, answers 404 `profile_not_found`.
+       * @description The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress, secret rules, toolsets, connections and labels add up with this request, which wins a same-name entry, and its sleep, readiness and concurrency fill the fields this request does not set. A missing profile, or one of another project, answers 404 `profile_not_found`.
        * @example prof_6f1c0f0e8a
        */
       profile_id?: string;
@@ -5246,7 +5289,7 @@ export interface components {
        * @example eu
        */
       region?: string;
-      /** @description HTTPS secret injections of the new SVM, replacing the profile list whole; a client expands a preset from `GET /secret-injection-presets` into explicit rules. */
+      /** @description HTTPS secret injections of the new SVM; a client expands a preset from `GET /secret-injection-presets` into explicit rules. The rules add up with the profile's, and this request wins a same host and header or placeholder. */
       secret_injections?: {
         /**
          * @description The exact HTTPS destination hostname; a wildcard is refused.
@@ -5298,7 +5341,7 @@ export interface components {
        */
       ssh_keys?: string[] | "all";
       /**
-       * @description The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create that omits it copies its profile's list, and a fork that omits it keeps the source SVM's list.
+       * @description The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.
        * @example [
        *       "node",
        *       "browser"
@@ -5937,7 +5980,7 @@ export interface components {
         value_prefix?: string;
       }[];
       /**
-       * @description The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create that omits it copies its profile's list, and a fork that omits it keeps the source SVM's list.
+       * @description The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.
        * @example [
        *       "node",
        *       "browser"
@@ -7125,7 +7168,7 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `connection_exists`: The organization already has a connection for this host. */
+      /** @description `connection_exists`: The project already has a connection for this host. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8355,6 +8398,8 @@ export interface operations {
        *     `invalid_sleep`: The sleep policy is not valid.
        *     `invalid_readiness`: The readiness check is not valid.
        *     `invalid_concurrency`: The concurrency is not valid.
+       *     `invalid_labels`: The labels are not valid.
+       *     `reserved_label`: The label name is reserved.
        *     `unknown_secret`: A rule names a secret that does not exist.
        *     `unknown_connection`: A rule names a connection that does not exist.
        */
@@ -8388,7 +8433,9 @@ export interface operations {
         };
       };
       /**
-       * @description `project_not_found`: This project does not exist.
+       * @description `connection_not_found`: This connection does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
        *     `secret_not_found`: This secret does not exist.
        */
       404: {
@@ -8399,7 +8446,11 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `name_taken`: This name is already used. */
+      /**
+       * @description `connection_not_active`: This connection needs reconnecting.
+       *     `connection_conflict`: This connection conflicts with another rule for the same host.
+       *     `name_taken`: This name is already used.
+       */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8410,15 +8461,6 @@ export interface operations {
       };
       /** @description `invalid_toolset`: The toolset is not valid. */
       422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `not_available`: This is not available yet. */
-      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -8528,6 +8570,8 @@ export interface operations {
        *     `invalid_sleep`: The sleep policy is not valid.
        *     `invalid_readiness`: The readiness check is not valid.
        *     `invalid_concurrency`: The concurrency is not valid.
+       *     `invalid_labels`: The labels are not valid.
+       *     `reserved_label`: The label name is reserved.
        *     `unknown_secret`: A rule names a secret that does not exist.
        *     `unknown_connection`: A rule names a connection that does not exist.
        */
@@ -8561,7 +8605,8 @@ export interface operations {
         };
       };
       /**
-       * @description `project_not_found`: This project does not exist.
+       * @description `connection_not_found`: This connection does not exist.
+       *     `project_not_found`: This project does not exist.
        *     `secret_not_found`: This secret does not exist.
        *     `profile_not_found`: This profile does not exist.
        */
@@ -8573,7 +8618,11 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `name_taken`: This name is already used. */
+      /**
+       * @description `connection_not_active`: This connection needs reconnecting.
+       *     `connection_conflict`: This connection conflicts with another rule for the same host.
+       *     `name_taken`: This name is already used.
+       */
       409: {
         headers: {
           [name: string]: unknown;
@@ -8584,15 +8633,6 @@ export interface operations {
       };
       /** @description `invalid_toolset`: The toolset is not valid. */
       422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `not_available`: This is not available yet. */
-      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -8908,7 +8948,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description The new name of the project, or its default profile. */
+    /** @description The new name of the project and/or its default profile. */
     requestBody: {
       content: {
         "application/json": components["schemas"]["ProjectUpdate"];
@@ -8956,7 +8996,10 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `project_not_found`: This project does not exist. */
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `profile_not_found`: This profile does not exist.
+       */
       404: {
         headers: {
           [name: string]: unknown;
@@ -8970,15 +9013,6 @@ export interface operations {
        *     `name_taken`: This name is already used.
        */
       409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Error"];
-        };
-      };
-      /** @description `not_available`: This is not available yet. */
-      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -11065,6 +11099,114 @@ export interface operations {
       };
       /** @description `generation_mismatch`: The SVM changed since you read it. */
       412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_toolset`: The toolset is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.applyProfile": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    /** @description The profile to apply to an existing SVM; nothing is ever removed. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SvmApplyProfile"];
+        "application/x-www-form-urlencoded": components["schemas"]["SvmApplyProfile"];
+        "multipart/form-data": components["schemas"]["SvmApplyProfile"];
+      };
+    };
+    responses: {
+      /** @description What applying a profile added and changed on the SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SvmAppliedProfile"];
+        };
+      };
+      /**
+       * @description `invalid_env`: An environment variable is not valid.
+       *     `env_too_large`: The environment is too large.
+       *     `invalid_labels`: The labels are not valid.
+       *     `invalid_sender`: A sender address is not valid.
+       *     `invalid_domain`: A host is not valid.
+       *     `invalid_injection`: A secret rule is not valid.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       *     `inbox_not_allowed`: Your plan does not include inboxes.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `connection_not_found`: This connection does not exist.
+       *     `profile_not_found`: This profile does not exist.
+       *     `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `not_supported_by_image`: The image of this SVM does not support this.
+       *     `connection_not_active`: This connection needs reconnecting.
+       *     `connection_conflict`: This connection conflicts with another rule for the same host.
+       *     `conflict`: The request conflicts with another change.
+       */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -301,7 +301,7 @@ pub(super) fn run(command: &Profile, json_output: bool, project: Option<&str>) -
             if json_output {
                 write_json(&answer)?;
             } else {
-                print_applied(&connection, profile, svm, &answer);
+                print_applied(svm, &answer);
             }
         }
         Profile::Default { name, none } => {
@@ -382,67 +382,33 @@ pub(crate) fn default_profile(
         return Ok(None);
     }
     let row: Value = auth::checked(response, "run si profile ls")?.body_json()?;
-    let Some(id) = row
-        .get("default_profile")
-        .and_then(Value::as_str)
-        .filter(|id| !id.is_empty())
-    else {
-        return Ok(None);
-    };
-    let name = profile_name_or_id(connection, id);
-    Ok(Some((id.to_owned(), name)))
-}
-
-fn profile_name_or_id(connection: &Connection, id: &str) -> String {
-    let path = connection.scoped(&path(id));
-    if let Ok(response) = connection.send(Method::GET, &path, vec![])
-        && response.status().is_success()
-        && let Ok(row) = response.body_json::<Value>()
-        && let Some(name) = row
-            .get("name")
+    let field = |name: &str| {
+        row.get("default_profile")
+            .and_then(|profile| profile.get(name))
             .and_then(Value::as_str)
-            .filter(|name| !name.is_empty())
-    {
-        return name.to_owned();
-    }
-    id.to_owned()
+            .map(str::to_owned)
+    };
+    Ok(field("id").zip(field("name")))
 }
 
-fn print_applied(connection: &Connection, profile: &str, svm: &str, answer: &Value) {
-    let added = string_list(answer, "added");
-    let changed = string_list(answer, "changed");
-    let generic = ["connections", "env", "toolsets"];
-    let needs_profile = added
-        .iter()
-        .chain(changed.iter())
-        .any(|item| generic.contains(&item.as_str()));
-    let details = needs_profile
-        .then(|| profile_detail(connection, profile))
-        .flatten();
-    let added = expand_applied(added, details.as_ref());
-    let changed = expand_applied(changed, details.as_ref());
+/// Each entry is `<kind>:<name>`, such as `env:DEBUG`, and never a value.
+fn print_applied(svm: &str, answer: &Value) {
     let mut parts = Vec::new();
-    if !added.is_empty() {
-        parts.push(format!("added {}", added.join(", ")));
-    }
-    if !changed.is_empty() {
-        parts.push(format!("changed {}", changed.join(", ")));
+    for key in ["added", "changed"] {
+        let entries = string_list(answer, key);
+        if !entries.is_empty() {
+            let entries: Vec<_> = entries
+                .iter()
+                .map(|entry| entry.replacen(':', " ", 1))
+                .collect();
+            parts.push(format!("{key} {}", entries.join(", ")));
+        }
     }
     if parts.is_empty() {
         println!("{svm}: no changes");
     } else {
         println!("{svm}: {}", parts.join("; "));
     }
-}
-
-fn profile_detail(connection: &Connection, profile: &str) -> Option<Value> {
-    let response = connection
-        .send(Method::GET, &connection.scoped(&path(profile)), vec![])
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    response.body_json().ok()
 }
 
 fn string_list(answer: &Value, key: &str) -> Vec<String> {
@@ -458,47 +424,6 @@ fn string_list(answer: &Value, key: &str) -> Vec<String> {
         })
 }
 
-fn expand_applied(items: Vec<String>, profile: Option<&Value>) -> Vec<String> {
-    let mut expanded = Vec::new();
-    for item in items {
-        match item.as_str() {
-            "connections" => {
-                let names = profile.map_or_else(Vec::new, profile_connections);
-                if names.is_empty() {
-                    expanded.push(item);
-                } else {
-                    expanded.extend(names);
-                }
-            }
-            "env" => {
-                let keys = profile.map_or_else(Vec::new, |body| {
-                    body.get("env")
-                        .and_then(Value::as_object)
-                        .map_or_else(Vec::new, |env| env.keys().cloned().collect())
-                });
-                if keys.is_empty() {
-                    expanded.push(item);
-                } else {
-                    expanded.extend(keys);
-                }
-            }
-            "toolsets" => {
-                let count = profile
-                    .and_then(|body| body.get("toolsets"))
-                    .and_then(Value::as_array)
-                    .map(Vec::len);
-                if let Some(count) = count {
-                    expanded.push(format!("{count} toolsets"));
-                } else {
-                    expanded.push(item);
-                }
-            }
-            _ => expanded.push(item),
-        }
-    }
-    expanded
-}
-
 fn profile_connections(body: &Value) -> Vec<String> {
     body.get("connections")
         .and_then(Value::as_array)
@@ -506,11 +431,9 @@ fn profile_connections(body: &Value) -> Vec<String> {
             items
                 .iter()
                 .filter_map(|item| {
-                    item.as_str().map(str::to_owned).or_else(|| {
-                        item.get("connection")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    })
+                    item.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| item.get("name").and_then(Value::as_str).map(str::to_owned))
                 })
                 .filter(|name| !name.is_empty())
                 .collect()
