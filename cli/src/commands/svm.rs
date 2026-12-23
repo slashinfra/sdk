@@ -15,7 +15,7 @@ pub(crate) enum SvmCommand {
     /// Create an SVM and print its name
     #[command(
         group(clap::ArgGroup::new("local_source").args(["dockerfile", "image"]).multiple(true)),
-        after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si svm create --name web\n  si svm create --name db --image postgres:17\n  si svm create --name web --dockerfile .\n  si svm exec web -- uname -a\n  NAME=$(si svm create --json | jq -r .name)\n  si svm default web            # later commands may omit the SVM"
+        after_help = "At a terminal it prints the name; piped or with --json it prints the record.\nOther commands take the name (or the id); host is the address, url opens the browser terminal.\n\nExamples:\n  si svm create --name web\n  si svm create --name db --image postgres:17\n  si svm create --name web --dockerfile .\n  si svm create --name web --connect github\n  si svm exec web -- uname -a\n  NAME=$(si svm create --json | jq -r .name)\n  si svm default web            # later commands may omit the SVM"
     )]
     Create {
         /// The SVM's name, unique in its project; its address is the name plus a random ending, such as web-k4m2.slashinfra.dev.
@@ -70,8 +70,11 @@ pub(crate) enum SvmCommand {
         #[arg(long = "allow-sender", value_name = "ADDRESS")]
         allow_sender: Vec<String>,
         /// Copy the workload settings of a profile: a profile id or name.
-        #[arg(long, add = ArgValueCandidates::new(|| client::list_candidates("/profiles", "name")))]
+        #[arg(long, conflicts_with = "no_profile", add = ArgValueCandidates::new(|| client::list_candidates("/profiles", "name")))]
         profile: Option<String>,
+        /// Do not copy the default profile of the project.
+        #[arg(long = "no-profile", conflicts_with = "profile")]
+        no_profile: bool,
         /// An environment variable of the new SVM, as KEY=VALUE; repeat it.
         #[arg(long = "env", value_name = "KEY=VALUE")]
         env: Vec<String>,
@@ -87,9 +90,9 @@ pub(crate) enum SvmCommand {
         /// Inject a custom header, as DOMAIN:HEADER:SECRET[:PREFIX]; repeat it.
         #[arg(long = "inject-rule", value_name = "DOMAIN:HEADER:SECRET[:PREFIX]")]
         inject_rule: Vec<String>,
-        /// Attach a GitHub connection: a connection id or account; without a value, the only one.
-        #[arg(long, value_name = "CONNECTION", num_args = 0..=1, default_missing_value = "", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "account")))]
-        github: Option<String>,
+        /// Attach a connection by id or name in the project; repeat it.
+        #[arg(long = "connect", value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connect: Vec<String>,
         /// Make the new SVM the default for commands that name none.
         #[arg(long = "default")]
         make_default: bool,
@@ -234,18 +237,6 @@ pub(crate) enum SvmCommand {
         /// The toolsets: all, none or comma separated names.
         #[arg(value_name = "TOOLSETS", add = ArgValueCompleter::new(client::toolset_candidates))]
         toolsets: Option<String>,
-    },
-    /// Print, attach or remove the GitHub connection of an SVM
-    #[command(
-        after_help = "Examples:\n  si svm github build-1\n  si svm github build-1 octo-org\n  si svm github build-1 off"
-    )]
-    Github {
-        /// The SVM whose GitHub connection to show or change.
-        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
-        svm: String,
-        /// A connection id or GitHub account to attach, or off to remove it.
-        #[arg(value_name = "CONNECTION", add = ArgValueCandidates::new(|| [client::fixed_candidates(&["off"]), client::list_candidates("/connections", "account")].into_iter().flatten().collect()))]
-        connection: Option<String>,
     },
     /// Print the address of the remote desktop of an SVM
     #[command(

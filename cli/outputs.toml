@@ -54,10 +54,6 @@ json = "Sleep"
 text = "the toolset catalog or the saved toolsets"
 json = "ToolsetsResult"
 
-["svm github"]
-text = "the GitHub connection"
-json = "Github"
-
 ["svm desktop"]
 text = "the remote desktop address"
 json = "Desktop"
@@ -362,37 +358,65 @@ json = "[SshKey]"
 text = "deleted key"
 json = "Deleted"
 
-["org profile ls"]
+["connection add"]
+text = "the connection, its authorization or the Tailscale setup"
+json = "ConnectionAuthorization"
+
+["connection ls"]
+text = "a table: name, provider, account, status"
+json = "[Connection]"
+
+["connection show"]
+text = "the connection settings"
+json = "ConnectionDetail"
+
+["connection rename"]
+text = "the new connection name"
+json = "Connection"
+
+["connection reconnect"]
+text = "the connection or its authorization"
+json = "ConnectionReconnected"
+
+["connection rm"]
+text = "deleted connection"
+json = "Deleted"
+
+["connection attach"]
+text = "the SVM with its connections"
+json = "SvmDetail"
+
+["connection detach"]
+text = "the SVM with its connections"
+json = "SvmDetail"
+
+["profile ls"]
 text = "a table: id, name, toolsets, env, inbox, senders, filter, domains, updated"
 json = "[Profile]"
 
-["org profile create"]
+["profile create"]
 text = "the profile name"
 json = "Profile"
 
-["org profile show"]
+["profile show"]
 text = "the profile settings"
 json = "Profile"
 
-["org profile update"]
+["profile update"]
 text = "the profile name"
 json = "Profile"
 
-["org profile rm"]
+["profile rm"]
 text = "deleted profile"
 json = "Deleted"
 
-["org connection add"]
-text = "the connection authorization"
-json = "ConnectionAuthorization"
+["profile apply"]
+text = "what the profile added and changed"
+json = "SvmAppliedProfile"
 
-["org connection ls"]
-text = "a table: id, provider, account, status, created"
-json = "[Connection]"
-
-["org connection rm"]
-text = "deleted connection"
-json = "Deleted"
+["profile default"]
+text = "the default profile of the project"
+json = "Project"
 
 ["org audit"]
 text = "a table: at, actor, action, target, ip"

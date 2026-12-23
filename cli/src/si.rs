@@ -662,6 +662,12 @@ fn run() -> u8 {
         Command::Update { check, .. } => update::run(arguments.json, *check),
         Command::Svm { command } => svm::run(command, arguments.json, arguments.project.as_deref()),
         Command::Org { command } => org(command, arguments.json, arguments.project.as_deref()),
+        Command::Connection { command } => {
+            connections::run(command, arguments.json, arguments.project.as_deref())
+        }
+        Command::Profile { command } => {
+            profiles::run(command, arguments.json, arguments.project.as_deref())
+        }
         Command::Setup { command } => ssh::run(command, arguments.json),
         Command::Feedback { text } => feedback::run(text, arguments.json),
         Command::Schema { name } => schema::run(name.as_deref()),
@@ -709,7 +715,7 @@ fn org(command: &OrgCommand, json_output: bool, project: Option<&str>) -> Result
         OrgCommand::Secret { command } => secrets::run(command, json_output, project),
         OrgCommand::SshKey { command } => ssh_keys::run(command, json_output),
         OrgCommand::Profile { command } => profiles::run(command, json_output, project),
-        OrgCommand::Connection { command } => connections::run(command, json_output),
+        OrgCommand::Connection { command } => connections::run(command, json_output, project),
         OrgCommand::Audit {
             action,
             actor,

@@ -261,7 +261,7 @@ pub(super) fn registry_source(
     if let Some(reference) = registry {
         let rows: Value = auth::checked(
             connection.send(Method::GET, "/connections", vec![])?,
-            "run si org connection ls",
+            "run si connection ls",
         )?
         .body_json()?;
         let matched = rows

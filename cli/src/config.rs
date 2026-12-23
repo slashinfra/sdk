@@ -6,7 +6,16 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::io;
+
+/// The Tailscale connection started without a terminal and waiting for its client id.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct PendingTailscale {
+    pub(super) id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(super) tag: String,
+}
 
 #[derive(Serialize, Deserialize, Default)]
 pub(super) struct Config {
@@ -17,6 +26,8 @@ pub(super) struct Config {
     pub(super) telemetry: Option<bool>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(super) telemetry_id: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) tailscale_pending: BTreeMap<String, PendingTailscale>,
 }
 
 pub(super) fn read_config() -> Result<Config> {
@@ -62,6 +73,12 @@ fn read_config_at(path: &std::path::Path) -> Result<Config> {
             .and_then(Value::as_str)
             .unwrap_or("")
             .into(),
+        tailscale_pending: value
+            .get("tailscale_pending")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default(),
     })
 }
 
@@ -91,6 +108,32 @@ pub(super) fn clear_default_svm(svm: &str) -> Result<()> {
         if config.default_svm == svm {
             config.default_svm.clear();
         }
+        Ok(())
+    })
+}
+
+/// Saves the Tailscale connection that a later call with `--client-id` finishes.
+pub(super) fn set_pending_tailscale(key: &str, id: &str, tag: &str) -> Result<()> {
+    update_config(|config| {
+        config.tailscale_pending.insert(
+            key.to_owned(),
+            PendingTailscale {
+                id: id.to_owned(),
+                tag: tag.to_owned(),
+            },
+        );
+        Ok(())
+    })
+}
+
+pub(super) fn pending_tailscale(key: &str) -> Result<Option<PendingTailscale>> {
+    Ok(read_config()?.tailscale_pending.get(key).cloned())
+}
+
+/// Forgets the pending Tailscale setup of a finished connection.
+pub(super) fn clear_pending_tailscale(key: &str) -> Result<()> {
+    update_config(|config| {
+        config.tailscale_pending.remove(key);
         Ok(())
     })
 }

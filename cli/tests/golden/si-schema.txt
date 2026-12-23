@@ -9,6 +9,8 @@ audit-entry  One mutation of the organization: who changed what, when and from w
 closed-port  The port that was closed.
 connection  One connection of the organization, which holds no token.
 connection-authorization  The authorize URL of the provider; the connection exists only after its callback.
+connection-detail  One connection with the rules that attach it to an SVM: the preset expansion of its provider.
+connection-reconnected  The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly.
 created-svm  The SVM that the create made or reused, with its expiry, generation, labels, toolsets, any exec result and whether it became the default.
 default  The default SVM of this computer.
 deleted  A deleted record and its id and name.
@@ -16,7 +18,6 @@ desktop  The noVNC address of the remote desktop of an SVM.
 disconnected  The result of disconnecting the Telegram bot.
 error  An error of the CLI: the message, its code, the fix, the next command and the docs page.
 feedback-sent  The result of sending feedback.
-github  The GitHub connection of an SVM.
 grant  A new SVM API grant link and its token.
 inbox-issued  The inbox of one SVM, with a webhook secret when one was set or rotated.
 inbox-settings  The settings and new-message count of an SVM's inbox.
@@ -46,6 +47,7 @@ ssh-setup  The result of setting up SSH access on this computer.
 started-job  The job that a background command started.
 svm  One SVM of the organization.
 svm-action-result  SvmActionResult
+svm-applied-profile  What applying a profile added and changed on an SVM.
 svm-detail  One SVM with its inbox, ports and the permissions of its own identity.
 telegram-connected  The connected bot and the pairing code that a user sends to it.
 telegram-pair-code  A new pairing code and its expiry.

@@ -16,8 +16,10 @@ class ErrorsMixin:
         self.assertEqual(len(posts), 2)
 
         unavailable = []
-        def refused(*args):
-            unavailable.append(args)
+        def refused(method, path, body):
+            if method == 'GET' and path.startswith('/projects/'):
+                return 200, {}, {}
+            unavailable.append((method, path, body))
             return 503, {'Retry-After': '0'}, error_body('svm_unreachable')
         self.server.route = refused
         self.run_cli('svm', 'create', '--name', 'new', code=75)

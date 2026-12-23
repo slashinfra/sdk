@@ -143,11 +143,23 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Box<SvmCommand>,
     },
-    /// The projects, secrets, SSH keys, profiles, connections and audit log of the organization
+    /// The projects, secrets, SSH keys, audit log and usage of the organization
     #[command(disable_help_subcommand = true)]
     Org {
         #[command(subcommand)]
         command: OrgCommand,
+    },
+    /// Connect provider accounts and attach them to SVMs
+    #[command(disable_help_subcommand = true)]
+    Connection {
+        #[command(subcommand)]
+        command: ConnectionCommand,
+    },
+    /// Create, apply and manage reusable workload profiles
+    #[command(disable_help_subcommand = true)]
+    Profile {
+        #[command(subcommand)]
+        command: Profile,
     },
     /// Configure tools on this computer for /infra
     #[command(disable_help_subcommand = true)]

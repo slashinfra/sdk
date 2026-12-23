@@ -46,6 +46,8 @@ Options:
           An exact sender address that may mail the new SVM; repeat it. Implies --email
       --profile <PROFILE>
           Copy the workload settings of a profile: a profile id or name
+      --no-profile
+          Do not copy the default profile of the project
       --env <KEY=VALUE>
           An environment variable of the new SVM, as KEY=VALUE; repeat it
       --egress-filter
@@ -56,8 +58,8 @@ Options:
           Inject a preset's rules with a secret, as PRESET:SECRET; repeat it
       --inject-rule <DOMAIN:HEADER:SECRET[:PREFIX]>
           Inject a custom header, as DOMAIN:HEADER:SECRET[:PREFIX]; repeat it
-      --github [<CONNECTION>]
-          Attach a GitHub connection: a connection id or account; without a value, the only one
+      --connect <NAME>
+          Attach a connection by id or name in the project; repeat it
       --default
           Make the new SVM the default for commands that name none
       --ttl <DURATION>
@@ -78,6 +80,7 @@ Examples:
   si svm create --name web
   si svm create --name db --image postgres:17
   si svm create --name web --dockerfile .
+  si svm create --name web --connect github
   si svm exec web -- uname -a
   NAME=$(si svm create --json | jq -r .name)
   si svm default web            # later commands may omit the SVM

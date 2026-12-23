@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SvmAppliedProfile",
+  "description": "What applying a profile added and changed on an SVM.",
+  "type": "object",
+  "properties": {
+    "added": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The settings that the SVM gained."
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The settings of the SVM that the profile changed."
+    }
+  },
+  "required": [
+    "added",
+    "changed"
+  ]
+}

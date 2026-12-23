@@ -114,3 +114,4 @@ class GoldenMixin:
                     result = self.run_cli(*words, code=exit_code, piped=True, environment=overrides)
                     self.assertEqual(result.stdout.decode(), stdout, 'stdout')
                     self.assertEqual(result.stderr.decode(), stderr, 'stderr')
+        self.check_connections_and_profiles()

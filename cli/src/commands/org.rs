@@ -21,11 +21,13 @@ pub(crate) enum OrgCommand {
         command: SshKey,
     },
     /// Create, list, show, change and delete reusable workload profiles.
+    #[command(hide = true)]
     Profile {
         #[command(subcommand)]
         command: Profile,
     },
     /// Connect, list and delete the provider connections of the organization.
+    #[command(hide = true)]
     Connection {
         #[command(subcommand)]
         command: ConnectionCommand,
@@ -257,10 +259,19 @@ pub(crate) enum Secret {
 pub(crate) enum Profile {
     /// List the workload profiles of the project, by name.
     Ls,
-    /// Create a profile of environment, inbox and domain filter settings.
+    /// Create a reusable workload profile of the project.
+    #[command(
+        after_help = "Examples:\n  si profile create web-team --from api --default\n  si profile create ci --toolsets node,gh --connect github --env DEBUG=1 --label role=ci"
+    )]
     Create {
         /// The name of the profile, unique in the project.
         name: String,
+        /// Copy the settings of this SVM into the profile; fields given win.
+        #[arg(long, value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        from: Option<String>,
+        /// Make the profile the default of its project.
+        #[arg(long)]
+        default: bool,
         /// An environment variable of the profile, as KEY=VALUE; repeat it.
         #[arg(long = "env", value_name = "KEY=VALUE")]
         env: Vec<String>,
@@ -276,9 +287,18 @@ pub(crate) enum Profile {
         /// A destination that the filter permits; repeat it. An exact hostname or `*.domain`.
         #[arg(long = "allow-domain", value_name = "DOMAIN")]
         allow_domain: Vec<String>,
-        /// Attach a GitHub connection: a connection id or account; without a value, the only one.
-        #[arg(long, value_name = "CONNECTION", num_args = 0..=1, default_missing_value = "", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "account")))]
-        github: Option<String>,
+        /// Attach a connection by id or name in the project; repeat it.
+        #[arg(long = "connect", value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connect: Vec<String>,
+        /// Inject a preset's rules with a secret, as PRESET:SECRET; repeat it.
+        #[arg(long = "inject", value_name = "PRESET:SECRET")]
+        inject: Vec<String>,
+        /// Inject a custom header, as DOMAIN:HEADER:SECRET[:PREFIX]; repeat it.
+        #[arg(long = "inject-rule", value_name = "DOMAIN:HEADER:SECRET[:PREFIX]")]
+        inject_rule: Vec<String>,
+        /// A label of the profile, as KEY=VALUE; repeat it.
+        #[arg(long = "label", value_name = "KEY=VALUE")]
+        label: Vec<String>,
         /// The toolsets: all, none or comma separated names.
         #[arg(long, value_name = "TOOLSETS", add = ArgValueCompleter::new(client::toolset_candidates))]
         toolsets: Option<String>,
@@ -318,56 +338,155 @@ pub(crate) enum Profile {
         /// Replace the permitted domains with these; repeat the flag.
         #[arg(long = "allow-domain", value_name = "DOMAIN")]
         allow_domain: Vec<String>,
-        /// Attach a GitHub connection: a connection id or account; without a value, the only one.
-        #[arg(long, value_name = "CONNECTION", num_args = 0..=1, default_missing_value = "", conflicts_with = "no_github", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "account")))]
-        github: Option<String>,
-        /// Remove the GitHub connection.
-        #[arg(long = "no-github", conflicts_with = "github")]
-        no_github: bool,
+        /// Attach a connection by id or name in the project; repeat it.
+        #[arg(long = "connect", value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connect: Vec<String>,
+        /// Inject a preset's rules with a secret, as PRESET:SECRET; repeat it.
+        #[arg(long = "inject", value_name = "PRESET:SECRET")]
+        inject: Vec<String>,
+        /// Inject a custom header, as DOMAIN:HEADER:SECRET[:PREFIX]; repeat it.
+        #[arg(long = "inject-rule", value_name = "DOMAIN:HEADER:SECRET[:PREFIX]")]
+        inject_rule: Vec<String>,
+        /// A label of the profile, as KEY=VALUE; repeat it.
+        #[arg(long = "label", value_name = "KEY=VALUE")]
+        label: Vec<String>,
         /// The toolsets: all, none or comma separated names.
         #[arg(long, value_name = "TOOLSETS", add = ArgValueCompleter::new(client::toolset_candidates))]
         toolsets: Option<String>,
     },
-    /// Delete a profile. SVMs that copied it keep their settings.
+    /// Delete a profile. SVMs that copied its settings keep them.
     Rm {
         /// The profile id or name.
         #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/profiles", "name")))]
         profile: String,
     },
+    /// Add the settings of a profile to an existing SVM; nothing is removed.
+    Apply {
+        /// The profile id or name.
+        #[arg(add = ArgValueCandidates::new(|| client::list_candidates("/profiles", "name")))]
+        profile: String,
+        /// The SVM to change.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: String,
+    },
+    /// Set or clear the default profile of the project.
+    Default {
+        /// The profile id or name to make the default.
+        #[arg(value_name = "NAME", required_unless_present = "none", conflicts_with = "none", add = ArgValueCandidates::new(|| client::list_candidates("/profiles", "name")))]
+        name: Option<String>,
+        /// Clear the default profile of the project.
+        #[arg(long)]
+        none: bool,
+    },
 }
 #[derive(Subcommand)]
 #[command(disable_help_subcommand = true)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "clap reports each flag as a field of the Add variant"
+)]
 pub(crate) enum ConnectionCommand {
-    /// Connect an account of a provider to the organization, or add a registry connection.
+    /// Connect an account of a provider, an API token, an MCP server, an OAuth app, Tailscale or a registry.
     #[command(
-        after_help = "Examples:\n  si org connection add github\n  si org connection add registry --host ghcr.io --username octo --token-stdin\n  si org connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si org connection add registry --host europe-docker.pkg.dev --key-file sa.json"
+        after_help = "Examples:\n  si connection add github\n  si connection add tailscale\n  si connection add stripe --token-stdin\n  si connection add token --name billing --host api.example.com --token-stdin\n  si connection add mcp https://example.com/mcp\n  si connection add oauth-app --name linear --client-id ID --client-secret-stdin --issuer https://linear.app --scope read --host api.linear.app\n  si connection add registry --host ghcr.io --username octo --token-stdin\n  si connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si connection add registry --host europe-docker.pkg.dev --key-file sa.json"
     )]
     Add {
-        /// The provider to connect: github, or registry.
-        #[arg(add = ArgValueCandidates::new(|| client::fixed_candidates(&["github", "registry"])))]
+        /// The provider: github, cloudflare, linear, slack, notion, tailscale, token, mcp, oauth-app, registry, or a pasted-key service.
+        #[arg(add = ArgValueCandidates::new(|| client::fixed_candidates(&["github", "cloudflare", "linear", "slack", "notion", "tailscale", "token", "mcp", "oauth-app", "registry", "stripe", "openai", "anthropic"])))]
         provider: String,
-        /// The registry host.
-        #[arg(long, value_name = "HOST")]
-        host: Option<String>,
+        /// The HTTPS URL of an MCP server.
+        #[arg(value_name = "URL")]
+        url: Option<String>,
+        /// The connection name, unique in its project.
+        #[arg(long)]
+        name: Option<String>,
+        /// A scope that the provider requests; repeat it.
+        #[arg(long = "scope", value_name = "SCOPE")]
+        scope: Vec<String>,
+        /// The tailnet tag of a Tailscale connection.
+        #[arg(long, value_name = "TAG")]
+        tag: Option<String>,
+        /// The OAuth client id: Tailscale finishes with it; MCP and an OAuth app use it.
+        #[arg(long = "client-id", value_name = "ID")]
+        client_id: Option<String>,
+        /// Read the OAuth client secret from standard input.
+        #[arg(long = "client-secret-stdin")]
+        client_secret_stdin: bool,
+        /// Read the token from standard input; it is never a command-line argument.
+        #[arg(long = "token-stdin")]
+        token_stdin: bool,
+        /// The host for a registry host or a custom token; for a token repeat it.
+        #[arg(long = "host", value_name = "HOST")]
+        host: Vec<String>,
         /// The registry username for basic auth.
         #[arg(long, value_name = "USERNAME")]
         username: Option<String>,
-        /// Read the registry token from standard input.
-        #[arg(long = "token-stdin")]
-        token_stdin: bool,
         /// The AWS role ARN for ECR.
         #[arg(long = "role-arn", value_name = "ARN")]
         role_arn: Option<String>,
         /// The service-account JSON key file for GCP; - reads standard input.
         #[arg(long = "key-file", value_name = "FILE")]
         key_file: Option<String>,
+        /// The header for a custom token, as `Authorization: Bearer` or `x-api-key`.
+        #[arg(long, value_name = "HEADER")]
+        header: Option<String>,
+        /// The issuer URL of an OAuth app, discovered with RFC 8414.
+        #[arg(long, value_name = "URL")]
+        issuer: Option<String>,
+        /// The authorization URL of an OAuth app.
+        #[arg(long = "authorize-url", value_name = "URL")]
+        authorize_url: Option<String>,
+        /// The token URL of an OAuth app.
+        #[arg(long = "token-url", value_name = "URL")]
+        token_url: Option<String>,
+        /// Print the connection id and link and return without waiting.
+        #[arg(long = "no-wait")]
+        no_wait: bool,
     },
-    /// List the connections of the organization.
+    /// List the connections of the project.
     Ls,
-    /// Delete a connection and its tokens; an SVM that references it blocks the delete.
+    /// Show one connection by id or name.
+    Show {
+        /// The connection id or name.
+        #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connection: String,
+    },
+    /// Rename a connection.
+    Rename {
+        /// The connection id or name.
+        #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connection: String,
+        /// The new name, unique in the project.
+        name: String,
+    },
+    /// Reconnect a connection that needs a person.
+    Reconnect {
+        /// The connection id or name.
+        #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connection: String,
+    },
+    /// Delete a connection and its tokens; detach it from every SVM first.
     Rm {
-        /// The connection id, as listed by si org connection ls.
-        #[arg(value_name = "CONNECTION", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "id")))]
+        /// The connection id or name.
+        #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connection: String,
+    },
+    /// Attach connections to an SVM.
+    Attach {
+        /// The SVM to change.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: String,
+        /// The connection ids or names to attach; repeat them.
+        #[arg(value_name = "NAME", required = true, add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connections: Vec<String>,
+    },
+    /// Detach a connection from an SVM.
+    Detach {
+        /// The SVM to change.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: String,
+        /// The connection id or name to detach.
+        #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
         connection: String,
     },
 }

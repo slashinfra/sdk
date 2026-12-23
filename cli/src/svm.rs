@@ -24,6 +24,7 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
         return print_svms(&svm_rows(&connection, label)?, json_output);
     }
     let mut rm_record = None;
+    let mut used_default_profile: Option<String> = None;
     let (method, path, body, hint) = match command {
         SvmCommand::Create {
             name,
@@ -44,12 +45,13 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
             email,
             allow_sender,
             profile,
+            no_profile,
             env,
             egress_filter,
             allow_domain,
             inject,
             inject_rule,
-            github,
+            connect,
             make_default: _,
             ttl,
             get_or_create,
@@ -178,6 +180,12 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
             }
             if let Some(profile) = profile {
                 field(&mut body, "profile_id", json!(profile));
+            } else if !*no_profile
+                && let Some((id, profile_name)) =
+                    crate::profiles::default_profile(&connection, project)?
+            {
+                field(&mut body, "profile_id", json!(id));
+                used_default_profile = Some(profile_name);
             }
             if *email || !allow_sender.is_empty() {
                 let mut inbox = json!({"enabled": true});
@@ -203,12 +211,8 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
                     settings.entry(name).or_insert_with(|| json!(value));
                 }
             }
-            if let Some(github) = github {
-                field(
-                    &mut body,
-                    "github",
-                    json!(crate::connections::github_connection(&connection, github)?),
-                );
+            if !connect.is_empty() {
+                field(&mut body, "connections", json!(connect));
             }
             if !settings.is_empty() {
                 field(&mut body, "env", json!(settings));
@@ -253,7 +257,6 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
         | SvmCommand::Wait { .. }
         | SvmCommand::Sleep { .. }
         | SvmCommand::Toolsets { .. }
-        | SvmCommand::Github { .. }
         | SvmCommand::Desktop { .. }
         | SvmCommand::Port { .. }
         | SvmCommand::Job { .. }
@@ -291,6 +294,9 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
     }
     let mut body: Value = response.body_json()?;
     connection.remember_record(&body)?;
+    if let Some(profile_name) = &used_default_profile {
+        eprintln!("from profile {profile_name}");
+    }
     if matches!(
         command,
         SvmCommand::Create {
@@ -650,15 +656,6 @@ pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>
             )?;
             Ok(0)
         }
-        SvmCommand::Github { svm, connection } => {
-            github(
-                &Connection::api(project)?,
-                svm,
-                connection.as_deref(),
-                json_output,
-            )?;
-            Ok(0)
-        }
         SvmCommand::Desktop { svm } => desktop(svm.as_deref(), json_output, project),
         SvmCommand::Service { svm, command } => {
             crate::service::run(svm.as_deref(), command, json_output, project)
@@ -746,50 +743,6 @@ pub(super) fn policy_body(value: &str) -> Result<Value> {
             "after_s": duration_seconds(duration, "the sleep duration")?
         })),
     }
-}
-
-/// Prints the GitHub connection of an SVM, or attaches (`CONNECTION`) or removes (`off`) it with `PATCH /svms/:ref`.
-fn github(
-    connection: &Connection,
-    svm: &str,
-    reference: Option<&str>,
-    json_output: bool,
-) -> Result<()> {
-    let path = connection.scoped(&format!("/svms/{}", encode(svm)));
-    let machine: Value = match reference {
-        None => auth::checked(
-            connection.send(Method::GET, &path, vec![])?,
-            "run si svm ls",
-        )?
-        .body_json()?,
-        Some(reference) => {
-            let github = if reference == "off" {
-                Value::Null
-            } else {
-                json!(crate::connections::github_connection(
-                    connection, reference
-                )?)
-            };
-            auth::checked(
-                connection.send_json(Method::PATCH, &path, &json!({ "github": github }))?,
-                "run si svm github --help",
-            )?
-            .body_json()?
-        }
-    };
-    connection.remember_record(&machine)?;
-    let attached = machine.get("github").and_then(Value::as_str);
-    if json_output {
-        write_json(&json!({ "github": attached }))?;
-    } else if let Some(id) = attached {
-        println!(
-            "github {} ({id})",
-            crate::connections::github_account(connection, id)?
-        );
-    } else {
-        println!("github off");
-    }
-    Ok(())
 }
 
 /// `PUT /svms/:ref/sleep`: the stored policy, applied at once.
@@ -917,7 +870,7 @@ fn get_svm(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Resul
                 write_json(&record)?;
             } else {
                 let checked = format!("{} (live)", rfc3339_ms(millis_to_i64(checked_ms)));
-                print_detail(&connection, &record, &checked, inside, svm.is_some(), true)?;
+                print_detail(&record, &checked, inside, svm.is_some())?;
             }
         }
         FetchedDetail::Cached(cache, reason) => {
@@ -927,14 +880,7 @@ fn get_svm(svm: Option<&str>, json_output: bool, project: Option<&str>) -> Resul
                 eprintln!("warning: cached at {time}; API unreachable: {reason}");
             } else {
                 let checked = format!("{time} (cached, API unreachable: {reason})");
-                print_detail(
-                    &connection,
-                    &cache.record,
-                    &checked,
-                    inside,
-                    svm.is_some(),
-                    false,
-                )?;
+                print_detail(&cache.record, &checked, inside, svm.is_some())?;
             }
         }
     }
@@ -974,14 +920,7 @@ fn one_line_reason(reason: &str) -> String {
     }
 }
 
-fn print_detail(
-    connection: &Connection,
-    record: &Value,
-    checked: &str,
-    inside: bool,
-    name_supplied: bool,
-    online: bool,
-) -> Result<()> {
+fn print_detail(record: &Value, checked: &str, inside: bool, name_supplied: bool) -> Result<()> {
     let id = text(record, "id");
     let name_reference = record
         .get("name")
@@ -1039,7 +978,7 @@ fn print_detail(
             .and_then(Value::as_array)
             .map(Vec::as_slice),
     );
-    let github = detail_github(connection, record, online)?;
+    let connections = detail_connections(record);
     let labels = record
         .get("labels")
         .and_then(Value::as_object)
@@ -1081,7 +1020,7 @@ fn print_detail(
         ("permissions", permissions),
         ("sleep", vec![sleep]),
         ("toolsets", vec![toolsets]),
-        ("github", vec![github]),
+        ("connections", vec![connections]),
         ("labels", vec![labels]),
         ("expires", vec![expires]),
         ("checked", vec![checked.to_owned()]),
@@ -1223,17 +1162,27 @@ fn list_text(values: Option<&[Value]>) -> String {
     }
 }
 
-fn detail_github(connection: &Connection, record: &Value, online: bool) -> Result<String> {
-    let Some(id) = record
-        .get("github")
-        .and_then(Value::as_str)
-        .filter(|id| !id.is_empty())
-    else {
-        return Ok("none".into());
+fn detail_connections(record: &Value) -> String {
+    let Some(items) = record.get("connections").and_then(Value::as_array) else {
+        return "none".into();
     };
-    if !online {
-        return Ok(format!("github {id}"));
+    if items.is_empty() {
+        return "none".into();
     }
-    let account = crate::connections::github_account(connection, id)?;
-    Ok(format!("github {account} ({id})"))
+    items
+        .iter()
+        .map(|item| {
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())
+                .or_else(|| item.get("connection").and_then(Value::as_str))
+                .unwrap_or("-");
+            match item.get("status").and_then(Value::as_str) {
+                Some(status) if !status.is_empty() => format!("{name} ({status})"),
+                _ => name.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }

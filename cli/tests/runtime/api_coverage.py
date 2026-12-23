@@ -54,6 +54,7 @@ class ApiCoverageMixin:
             allowed = (
                 reason in {
                     'used by si login',
+                    'only a signed-in person in the console may call it',
                     'a dashboard session route',
                     "the 0.10 inbox shim's old routes; si uses /svms/{ref}/messages",
                     "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API",

@@ -51,13 +51,27 @@ fn index_sections(command: &clap::Command) -> [(&'static str, Vec<(String, Strin
         .collect();
     let organization = lines
         .iter()
-        .filter(|(path, _)| path == "org" || path.starts_with("org "))
+        .filter(|(path, _)| {
+            path == "org"
+                || path.starts_with("org ")
+                || path == "connection"
+                || path.starts_with("connection ")
+                || path == "profile"
+                || path.starts_with("profile ")
+        })
         .cloned()
         .collect();
     let account = lines
         .iter()
         .filter(|(path, _)| {
-            path != "svm" && !path.starts_with("svm ") && path != "org" && !path.starts_with("org ")
+            path != "svm"
+                && !path.starts_with("svm ")
+                && path != "org"
+                && !path.starts_with("org ")
+                && path != "connection"
+                && !path.starts_with("connection ")
+                && path != "profile"
+                && !path.starts_with("profile ")
         })
         .cloned()
         .collect();

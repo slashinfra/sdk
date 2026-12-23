@@ -20,7 +20,6 @@ SVMs:
   svm wait                       Wait until an SVM reaches a state
   svm sleep                      Print or set when an SVM sleeps: auto, off or after an idle time
   svm toolsets                   List the toolsets, or set the toolsets of an SVM
-  svm github                     Print, attach or remove the GitHub connection of an SVM
   svm desktop                    Print the address of the remote desktop of an SVM
   svm port ls                    List the open ports of an SVM with their addresses
   svm port open                  Publish a port of an SVM at an HTTPS address, for members or with --public for anyone
@@ -99,16 +98,23 @@ Organization:
   org ssh-key add                Add a public key from a file or standard input
   org ssh-key ls                 List the SSH keys of the organization
   org ssh-key rm                 Remove a key by id, fingerprint or name
-  org profile ls                 List the workload profiles of the project, by name
-  org profile create             Create a profile of environment, inbox and domain filter settings
-  org profile show               Show one profile by id or name
-  org profile update             Change the fields of a profile. An omitted field keeps its value
-  org profile rm                 Delete a profile. SVMs that copied it keep their settings
-  org connection add             Connect an account of a provider to the organization, or add a registry connection
-  org connection ls              List the connections of the organization
-  org connection rm              Delete a connection and its tokens; an SVM that references it blocks the delete
   org audit                      Read the audit log of the organization, newest first
   org usage                      Print the usage of the project: run time, CPU, memory, disk, network and storage
+  connection add                 Connect an account of a provider, an API token, an MCP server, an OAuth app, Tailscale or a registry
+  connection ls                  List the connections of the project
+  connection show                Show one connection by id or name
+  connection rename              Rename a connection
+  connection reconnect           Reconnect a connection that needs a person
+  connection rm                  Delete a connection and its tokens; detach it from every SVM first
+  connection attach              Attach connections to an SVM
+  connection detach              Detach a connection from an SVM
+  profile ls                     List the workload profiles of the project, by name
+  profile create                 Create a reusable workload profile of the project
+  profile show                   Show one profile by id or name
+  profile update                 Change the fields of a profile. An omitted field keeps its value
+  profile rm                     Delete a profile. SVMs that copied its settings keep them
+  profile apply                  Add the settings of a profile to an existing SVM; nothing is removed
+  profile default                Set or clear the default profile of the project
 
 Account and CLI:
   login                          Sign in or create an account in the browser

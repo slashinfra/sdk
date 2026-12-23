@@ -16,7 +16,7 @@ ports        3000  public         https://3000-web-rg3x.slashinfra.dev
 permissions  svms:read, svms:exec → role=worker
 sleep        timer 1h
 toolsets     node, python
-github       none
+connections  none
 labels       app=web, tier=api
 expires      2026-12-20T10:00:00Z
 checked      2026-12-18T16:02:11Z (live)

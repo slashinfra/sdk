@@ -10,19 +10,26 @@
 "commands.stopJobs" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
 "commands.waitJobs" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
 "commands.writeFiles" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
-"connections.create" = "org connection add"
-"connections.delete" = "org connection rm"
-"connections.get" = "org connection add"
-"connections.list" = "org connection ls"
+"connections.create" = "connection add"
+"connections.delete" = "connection rm"
+"connections.get" = "connection show"
+"connections.list" = "connection ls"
+"connections.reconnect" = "connection reconnect"
+"connections.update" = "connection rename"
+"connections.finish" = { excluded = "only a signed-in person in the console may call it" }
+"connections.uses" = "connection show"
+"connections.providers" = "connection add"
+"svms.connections.add" = "connection attach"
+"svms.connections.remove" = "connection detach"
 "keys.whoami" = "whoami"
 "mcpConnections.delete" = { excluded = "a dashboard session route" }
 "mcpConnections.list" = { excluded = "a dashboard session route" }
 "mcpConnections.save" = { excluded = "a dashboard session route" }
-"profiles.create" = "org profile create"
-"profiles.delete" = "org profile rm"
-"profiles.get" = "org profile show"
-"profiles.list" = "org profile ls"
-"profiles.update" = "org profile update"
+"profiles.create" = "profile create"
+"profiles.delete" = "profile rm"
+"profiles.get" = "profile show"
+"profiles.list" = "profile ls"
+"profiles.update" = "profile update"
 "projects.accessRules.get" = "org project rules"
 "projects.accessRules.set" = "org project rules"
 "projects.create" = "org project create"

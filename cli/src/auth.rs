@@ -25,6 +25,8 @@ pub(super) fn run(arguments: &Arguments) -> Result<u8> {
         Command::Whoami { .. } => whoami(arguments.json),
         Command::Svm { .. }
         | Command::Org { .. }
+        | Command::Connection { .. }
+        | Command::Profile { .. }
         | Command::Setup { .. }
         | Command::Feedback { .. }
         | Command::Schema { .. }
