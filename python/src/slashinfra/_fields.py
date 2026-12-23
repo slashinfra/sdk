@@ -35,7 +35,9 @@ AccessRule = TypedDict(
                 "access_rules:write",
                 "keys:write",
                 "ssh_keys:write",
+                "connections:read",
                 "connections:write",
+                "connections:use",
                 "usage:read",
                 "audit:read",
                 "infrastructure:write",
@@ -201,12 +203,20 @@ class CommandWriteFilesResults(TypedDict):
     results: list[CommandWriteFileResult | CommandFailure]
 
 
-class Connection(TypedDict):
-    account: str
-    created_ms: int
-    id: str
+class ConnectionAttachment1(TypedDict, closed=True):
+    connection: str
+
+
+ConnectionAttachment: TypeAlias = str | ConnectionAttachment1
+
+
+class ConnectionAttachmentAnswer(TypedDict):
+    address: NotRequired[str]
+    connection: str
+    name: str
     provider: str
-    status: Literal["active", "error"]
+    state: NotRequired[str]
+    status: Literal["active", "reconnect"]
 
 
 class ConnectionAuthorization(TypedDict):
@@ -217,6 +227,8 @@ class ConnectionAuthorization(TypedDict):
 class ConnectionCreate1(TypedDict):
     auth: Literal["basic"]
     host: str
+    name: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["registry"]
     token: str
     username: str
@@ -225,6 +237,8 @@ class ConnectionCreate1(TypedDict):
 class ConnectionCreate2(TypedDict):
     auth: Literal["ecr"]
     host: str
+    name: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["registry"]
     role_arn: str
 
@@ -233,14 +247,95 @@ class ConnectionCreate3(TypedDict):
     auth: Literal["gcp"]
     host: str
     key: str
+    name: NotRequired[str]
+    project: NotRequired[str]
     provider: Literal["registry"]
 
 
+Host: TypeAlias = str
+
+
 class ConnectionCreate4(TypedDict):
+    env: NotRequired[dict[str, str]]
+    header: NotRequired[str]
+    hosts: NotRequired[list[Host]]
+    name: str
+    prefix: NotRequired[str]
+    provider: Literal["token"]
+    service: NotRequired[str]
+    token: str
+
+
+Scope: TypeAlias = str
+
+
+class ConnectionCreate5(TypedDict):
+    authorize_url: str
+    client_id: str
+    client_secret: str
+    header: NotRequired[str]
+    hosts: list[Host]
+    name: str
+    provider: Literal["oauth_app"]
+    scopes: list[Scope]
+    service: NotRequired[str]
+    token_url: str
+
+
+class ConnectionCreate6(TypedDict):
+    client_id: str
+    client_secret: str
+    header: NotRequired[str]
+    hosts: list[Host]
+    issuer: str
+    name: str
+    provider: Literal["oauth_app"]
+    scopes: list[Scope]
+    service: NotRequired[str]
+
+
+class ConnectionCreate7(TypedDict):
+    client_id: str
+    client_secret: str
+    name: NotRequired[str]
+    provider: Literal["oauth_app"]
+    scopes: NotRequired[list[Scope]]
+    service: str
+
+
+class ConnectionCreate8(TypedDict):
+    client_id: NotRequired[str]
+    client_secret: NotRequired[str]
+    name: NotRequired[str]
+    provider: Literal["mcp"]
+    token: NotRequired[str]
+    url: str
+
+
+class ConnectionCreate9(TypedDict):
+    provider: Literal["tailscale"]
+    tag: NotRequired[str]
+
+
+class ConnectionCreate10(TypedDict):
+    name: NotRequired[str]
+    project: NotRequired[str]
     provider: str
+    scopes: NotRequired[list[Scope]]
 
 
-ConnectionCreate: TypeAlias = ConnectionCreate1 | ConnectionCreate2 | ConnectionCreate3 | ConnectionCreate4
+ConnectionCreate: TypeAlias = (
+    ConnectionCreate1
+    | ConnectionCreate2
+    | ConnectionCreate3
+    | ConnectionCreate4
+    | ConnectionCreate5
+    | ConnectionCreate6
+    | ConnectionCreate7
+    | ConnectionCreate8
+    | ConnectionCreate9
+    | ConnectionCreate10
+)
 
 
 class SecretInjection(TypedDict):
@@ -252,15 +347,18 @@ class SecretInjection(TypedDict):
     value_prefix: str
 
 
-class ConnectionDetail(TypedDict):
-    account: str
-    created_ms: int
-    env: dict[str, str]
+class ConnectionTailscaleSetup(TypedDict):
+    issuer: str
+    scope: str
+    subject: str
+    tag: str
+    url: str
+
+
+class ConnectionUsedByItem(TypedDict):
     id: str
-    provider: str
-    secret_id: str
-    secret_injections: list[SecretInjection]
-    status: Literal["active", "error"]
+    kind: Literal["svm", "profile"]
+    name: str
 
 
 ErrorCode: TypeAlias = Literal[
@@ -272,9 +370,11 @@ ErrorCode: TypeAlias = Literal[
     "cli_outdated",
     "conflict",
     "connect_failed",
+    "connection_conflict",
     "connection_exists",
     "connection_failed",
     "connection_in_use",
+    "connection_not_active",
     "connection_not_found",
     "connection_refused",
     "cpu_busy",
@@ -288,6 +388,7 @@ ErrorCode: TypeAlias = Literal[
     "exec_timeout",
     "file_read_failed",
     "file_write_failed",
+    "finish_refused",
     "forbidden",
     "forbidden_permission",
     "generation_mismatch",
@@ -300,6 +401,8 @@ ErrorCode: TypeAlias = Literal[
     "image_unsupported",
     "inbox_disabled",
     "inbox_not_allowed",
+    "installation_permissions",
+    "installation_too_many_repositories",
     "installation_unavailable",
     "internal",
     "invalid_access",
@@ -360,6 +463,7 @@ ErrorCode: TypeAlias = Literal[
     "no_listener",
     "no_webhook",
     "not_connected",
+    "not_available",
     "not_found",
     "not_ready",
     "not_supported_by_image",
@@ -374,6 +478,7 @@ ErrorCode: TypeAlias = Literal[
     "project_not_empty",
     "project_not_found",
     "project_required",
+    "provider_refused",
     "provider_unavailable",
     "public_ports_not_allowed",
     "push_failed",
@@ -392,6 +497,7 @@ ErrorCode: TypeAlias = Literal[
     "secret_unavailable",
     "service_busy",
     "session_not_found",
+    "setup_expired",
     "size_not_allowed",
     "size_unavailable",
     "sleep_shared_auto",
@@ -536,6 +642,7 @@ class SecretInjection2(TypedDict):
 
 class Project(TypedDict):
     created_ms: int
+    default_profile: NotRequired[str | None]
     id: str
     name: str
 
@@ -551,7 +658,8 @@ ProjectScope: TypeAlias = Literal["*"] | list[ProjectScopeItem]
 
 
 class ProjectUpdate(TypedDict):
-    name: str
+    default_profile: NotRequired[str | None]
+    name: NotRequired[str]
 
 
 class ProtectedResourceMetadata(TypedDict):
@@ -788,6 +896,7 @@ class SecretInjection4(TypedDict):
 class Svm(TypedDict):
     compute_mode: Literal["shared", "dedicated"]
     concurrency: float
+    connections: NotRequired[list[ConnectionAttachmentAnswer]]
     cpu_millis: int
     created_ms: int
     disk_mib: int
@@ -893,6 +1002,7 @@ class Exec1(TypedDict):
 
 
 class SvmCreated(TypedDict):
+    connections: NotRequired[list[ConnectionAttachmentAnswer]]
     exec: NotRequired[Exec | Exec1]
     expires_at: int | None
     generation: int
@@ -936,7 +1046,9 @@ class Permission(TypedDict):
             "access_rules:write",
             "keys:write",
             "ssh_keys:write",
+            "connections:read",
             "connections:write",
+            "connections:use",
             "usage:read",
             "audit:read",
             "infrastructure:write",
@@ -990,6 +1102,7 @@ class SecretInjection7(TypedDict):
 
 class SvmUpdate(TypedDict):
     concurrency: NotRequired[float]
+    connections: NotRequired[list[ConnectionAttachment]]
     egress: NotRequired[Egress6]
     env: NotRequired[dict[str, str]]
     github: NotRequired[str | None]
@@ -1027,6 +1140,7 @@ class SvmUpdated(TypedDict):
     applies_at: NotRequired[Literal["next_boot"]]
     compute_mode: Literal["shared", "dedicated"]
     concurrency: float
+    connections: NotRequired[list[ConnectionAttachmentAnswer]]
     cpu_millis: int
     created_ms: int
     disk_mib: int
@@ -1223,7 +1337,9 @@ class Whoami1(TypedDict):
             "access_rules:write",
             "keys:write",
             "ssh_keys:write",
+            "connections:read",
             "connections:write",
+            "connections:use",
             "usage:read",
             "audit:read",
             "infrastructure:write",
@@ -1287,6 +1403,16 @@ class CommandWriteFiles(TypedDict, closed=True):
     path: str
     project: NotRequired[str]
     svms: list[SvmRef]
+
+
+class ConnectionTailscaleAuthorization(TypedDict):
+    id: str
+    setup: ConnectionTailscaleSetup
+
+
+class ConnectionUsedBy(TypedDict):
+    count: int
+    first: list[ConnectionUsedByItem]
 
 
 class Error(TypedDict):
@@ -1357,12 +1483,14 @@ class MessageList(TypedDict):
 
 class Profile(TypedDict):
     concurrency: float
+    connections: NotRequired[list[ConnectionAttachment]]
     created_ms: int
     egress: Egress
     env: dict[str, str]
     github: str | None
     id: str
     inbox: Inbox1
+    labels: NotRequired[dict[str, str]]
     name: str
     project: str
     readiness: Readiness | None
@@ -1377,10 +1505,14 @@ class Profile(TypedDict):
 
 class ProfileCreate(TypedDict):
     concurrency: NotRequired[float]
+    connections: NotRequired[list[ConnectionAttachment]]
+    default: NotRequired[bool]
     egress: NotRequired[Egress1]
     env: NotRequired[dict[str, str]]
+    from_svm: NotRequired[str]
     github: NotRequired[str | None]
     inbox: NotRequired[Inbox2]
+    labels: NotRequired[dict[str, str]]
     name: str
     project: NotRequired[str]
     readiness: NotRequired[Readiness | None]
@@ -1394,10 +1526,12 @@ class ProfileCreate(TypedDict):
 
 class ProfileUpdate(TypedDict):
     concurrency: NotRequired[float]
+    connections: NotRequired[list[ConnectionAttachment]]
     egress: NotRequired[Egress1]
     env: NotRequired[dict[str, str]]
     github: NotRequired[str | None]
     inbox: NotRequired[Inbox2]
+    labels: NotRequired[dict[str, str]]
     name: NotRequired[str]
     readiness: NotRequired[Readiness | None]
     secret_injections: NotRequired[list[SecretInjection2]]
@@ -1460,6 +1594,7 @@ SnapshotSource: TypeAlias = SnapshotSourceSvm | SnapshotSourceRegistry | Snapsho
 class SvmCreate(TypedDict, closed=True):
     compute_mode: NotRequired[Literal["shared", "dedicated"]]
     concurrency: NotRequired[float]
+    connections: NotRequired[list[ConnectionAttachment]]
     egress: NotRequired[Egress4]
     env: NotRequired[dict[str, str]]
     exec: NotRequired[SvmCreateExec]
@@ -1499,6 +1634,7 @@ class Inbox6(TypedDict):
 class SvmDetail(TypedDict):
     compute_mode: Literal["shared", "dedicated"]
     concurrency: float
+    connections: NotRequired[list[ConnectionAttachmentAnswer]]
     cpu_millis: int
     created_ms: int
     disk_mib: int
@@ -1569,6 +1705,34 @@ class Usage(TypedDict):
     svms: list[Svm1]
     to_ms: int
     totals: UsageTotals
+
+
+class Connection(TypedDict):
+    account: str
+    created_ms: int
+    id: str
+    name: NotRequired[str]
+    project: NotRequired[str]
+    provider: str
+    status: Literal["active", "reconnect"]
+    used_by: NotRequired[ConnectionUsedBy]
+
+
+ConnectionCreateAnswer: TypeAlias = ConnectionAuthorization | ConnectionTailscaleAuthorization
+
+
+class ConnectionDetail(TypedDict):
+    account: str
+    created_ms: int
+    env: dict[str, str]
+    id: str
+    name: NotRequired[str]
+    project: NotRequired[str]
+    provider: str
+    secret_id: str
+    secret_injections: list[SecretInjection]
+    status: Literal["active", "reconnect"]
+    used_by: NotRequired[ConnectionUsedBy]
 
 
 class SnapshotCreateFromSource(TypedDict):

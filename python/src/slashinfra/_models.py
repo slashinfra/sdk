@@ -32,7 +32,9 @@ class Permission(StrEnum):
     access_rules_write = "access_rules:write"
     keys_write = "keys:write"
     ssh_keys_write = "ssh_keys:write"
+    connections_read = "connections:read"
     connections_write = "connections:write"
+    connections_use = "connections:use"
     usage_read = "usage:read"
     audit_read = "audit:read"
     infrastructure_write = "infrastructure:write"
@@ -50,9 +52,9 @@ class AccessRule(BaseModel):
     permissions: Annotated[
         list[Permission],
         Field(
-            description="The permissions that the rule grants, 1 to 26 from the list; stored deduplicated and in canonical order.",
+            description="The permissions that the rule grants, 1 to 28 from the list; stored deduplicated and in canonical order.",
             examples=[["svms:read", "svms:write"]],
-            max_length=26,
+            max_length=28,
             min_length=1,
         ),
     ]
@@ -453,29 +455,38 @@ class CommandWriteFilesResults(BaseModel):
 
 class Status(StrEnum):
     active = "active"
-    error = "error"
+    reconnect = "reconnect"
 
 
-class Connection(BaseModel):
-    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
-    created_ms: Annotated[
-        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
-    ]
-    id: Annotated[
-        str,
+class ConnectionAttachment1(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    connection: Annotated[str, Field(description="The connection id or name in the project.", examples=["github"])]
+
+
+class ConnectionAttachment(RootModel[str | ConnectionAttachment1]):
+    root: Annotated[
+        str | ConnectionAttachment1,
         Field(
-            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
-            examples=["conn_6f1c0f0e8a"],
+            description="One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`.",
+            examples=["github", {"connection": "github"}],
         ),
     ]
-    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
-    status: Annotated[
-        Status,
-        Field(
-            description="`active` after the callback, or `error` after a refresh failed; a token that is still valid keeps working.",
-            examples=["active"],
-        ),
-    ]
+
+
+class ConnectionAttachmentAnswer(BaseModel):
+    address: Annotated[
+        str | None, Field(description="The Tailscale address when connected.", examples=["100.64.0.1"])
+    ] = None
+    connection: Annotated[str, Field(description="The connection id or name.", examples=["github"])]
+    name: Annotated[str, Field(description="The connection name.", examples=["github"])]
+    provider: Annotated[str, Field(description="The provider id.", examples=["github"])]
+    state: Annotated[
+        str | None,
+        Field(description="The Tailscale state when the connection is a network connection.", examples=["connected"]),
+    ] = None
+    status: Annotated[Status, Field(description="The connection status.", examples=["active"])]
 
 
 class ConnectionAuthorization(BaseModel):
@@ -498,6 +509,11 @@ class ConnectionAuthorization(BaseModel):
 class ConnectionCreate1(BaseModel):
     auth: Literal["basic"]
     host: Annotated[str, Field(description="The registry host.", examples=["ghcr.io"], min_length=1)]
+    name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["registry"]
     token: Annotated[str, Field(description="The registry token.", min_length=1)]
     username: Annotated[str, Field(description="The registry username.", examples=["octo"], min_length=1)]
@@ -513,6 +529,11 @@ class ConnectionCreate2(BaseModel):
             min_length=1,
         ),
     ]
+    name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["registry"]
     role_arn: Annotated[
         str,
@@ -526,23 +547,177 @@ class ConnectionCreate3(BaseModel):
     auth: Literal["gcp"]
     host: Annotated[str, Field(description="The GCP registry host.", examples=["europe-docker.pkg.dev"], min_length=1)]
     key: Annotated[str, Field(description="The service-account JSON key.", min_length=1)]
+    name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
     provider: Literal["registry"]
 
 
+class Host(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class ConnectionCreate4(BaseModel):
-    provider: Annotated[
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(description="The env placeholders of the workload."),
+    ] = None
+    header: Annotated[
+        str | None, Field(description="The header that carries the token.", examples=["authorization"], min_length=1)
+    ] = None
+    hosts: Annotated[list[Host] | None, Field(description="The exact hosts that the token is injected into.")] = None
+    name: Annotated[
+        str, Field(description="The connection name, unique in its project.", examples=["stripe"], min_length=1)
+    ]
+    prefix: Annotated[
+        str | None, Field(description="The prefix before the token in the header.", examples=["Bearer "])
+    ] = None
+    provider: Literal["token"]
+    service: Annotated[
+        str | None,
+        Field(description="A catalog service whose hosts, header, prefix and env the token uses.", examples=["stripe"]),
+    ] = None
+    token: Annotated[str, Field(description="The pasted API token; never answered again.", min_length=1)]
+
+
+class Scope(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class ConnectionCreate5(BaseModel):
+    authorize_url: Annotated[str, Field(description="The authorization URL of the app.", min_length=1)]
+    client_id: Annotated[str, Field(description="The OAuth client id of the app.", min_length=1)]
+    client_secret: Annotated[
+        str, Field(description="The OAuth client secret; sealed in the vault and never answered.", min_length=1)
+    ]
+    header: Annotated[
+        str | None, Field(description="The header that carries the token.", examples=["authorization"], min_length=1)
+    ] = None
+    hosts: Annotated[list[Host], Field(description="The exact hosts that the token is injected into.")]
+    name: Annotated[
+        str, Field(description="The connection name, unique in its project.", examples=["own-app"], min_length=1)
+    ]
+    provider: Literal["oauth_app"]
+    scopes: Annotated[list[Scope], Field(description="The scopes that the app requests.")]
+    service: Annotated[
+        str | None,
+        Field(description="The built-in provider whose OAuth endpoints and hosts the app uses.", examples=["linear"]),
+    ] = None
+    token_url: Annotated[str, Field(description="The token URL of the app.", min_length=1)]
+
+
+class ConnectionCreate6(BaseModel):
+    client_id: Annotated[str, Field(description="The OAuth client id of the app.", min_length=1)]
+    client_secret: Annotated[
+        str, Field(description="The OAuth client secret; sealed in the vault and never answered.", min_length=1)
+    ]
+    header: Annotated[
+        str | None, Field(description="The header that carries the token.", examples=["authorization"], min_length=1)
+    ] = None
+    hosts: Annotated[list[Host], Field(description="The exact hosts that the token is injected into.")]
+    issuer: Annotated[
+        str, Field(description="An OAuth issuer whose RFC 8414 metadata names the endpoints.", min_length=1)
+    ]
+    name: Annotated[
+        str, Field(description="The connection name, unique in its project.", examples=["own-app"], min_length=1)
+    ]
+    provider: Literal["oauth_app"]
+    scopes: Annotated[list[Scope], Field(description="The scopes that the app requests.")]
+    service: Annotated[
+        str | None, Field(description="The built-in provider whose OAuth hosts the app uses.", examples=["linear"])
+    ] = None
+
+
+class ConnectionCreate7(BaseModel):
+    client_id: Annotated[str, Field(description="The OAuth client id of the app.", min_length=1)]
+    client_secret: Annotated[
+        str, Field(description="The OAuth client secret; sealed in the vault and never answered.", min_length=1)
+    ]
+    name: Annotated[
+        str | None, Field(description="The connection name; the service id when omitted.", min_length=1)
+    ] = None
+    provider: Literal["oauth_app"]
+    scopes: Annotated[
+        list[Scope] | None, Field(description="The scopes that the app requests; the catalog default when omitted.")
+    ] = None
+    service: Annotated[
         str,
         Field(
-            description="The provider id of the registry, such as `github`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.",
-            examples=["github"],
+            description="The built-in provider whose OAuth endpoints, hosts and scopes the app uses.",
+            examples=["linear"],
+            min_length=1,
         ),
     ]
 
 
-class ConnectionCreate(RootModel[ConnectionCreate1 | ConnectionCreate2 | ConnectionCreate3 | ConnectionCreate4]):
+class ConnectionCreate8(BaseModel):
+    client_id: Annotated[
+        str | None, Field(description="The OAuth client id, when the server needs one.", min_length=1)
+    ] = None
+    client_secret: Annotated[
+        str | None, Field(description="The OAuth client secret, when the server needs one.", min_length=1)
+    ] = None
+    name: Annotated[
+        str | None, Field(description="The connection name; the server host when omitted.", min_length=1)
+    ] = None
+    provider: Literal["mcp"]
+    token: Annotated[str | None, Field(description="A fixed token for a server without sign-in.", min_length=1)] = None
+    url: Annotated[str, Field(description="The HTTPS URL of the remote MCP server.", min_length=1)]
+
+
+class ConnectionCreate9(BaseModel):
+    provider: Literal["tailscale"]
+    tag: Annotated[
+        str | None, Field(description="The tailnet tag of the connection.", examples=["tag:slashinfra"], min_length=1)
+    ] = None
+
+
+class ConnectionCreate10(BaseModel):
+    name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
+    provider: Annotated[
+        str,
+        Field(
+            description="The provider id of the catalog, such as `github` or `linear`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.",
+            examples=["github"],
+        ),
+    ]
+    scopes: Annotated[list[Scope] | None, Field(description="The scopes that the redirect provider requests.")] = None
+
+
+class ConnectionCreate(
+    RootModel[
+        ConnectionCreate1
+        | ConnectionCreate2
+        | ConnectionCreate3
+        | ConnectionCreate4
+        | ConnectionCreate5
+        | ConnectionCreate6
+        | ConnectionCreate7
+        | ConnectionCreate8
+        | ConnectionCreate9
+        | ConnectionCreate10
+    ]
+):
     root: Annotated[
-        ConnectionCreate1 | ConnectionCreate2 | ConnectionCreate3 | ConnectionCreate4,
-        Field(description="An OAuth provider to connect, or a registry connection with its host and credentials."),
+        ConnectionCreate1
+        | ConnectionCreate2
+        | ConnectionCreate3
+        | ConnectionCreate4
+        | ConnectionCreate5
+        | ConnectionCreate6
+        | ConnectionCreate7
+        | ConnectionCreate8
+        | ConnectionCreate9
+        | ConnectionCreate10,
+        Field(
+            description="An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection."
+        ),
     ]
 
 
@@ -579,46 +754,33 @@ class SecretInjection(BaseModel):
     ]
 
 
-class ConnectionDetail(BaseModel):
-    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
-    created_ms: Annotated[
-        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
+class ConnectionTailscaleSetup(BaseModel):
+    issuer: Annotated[
+        str,
+        Field(description="The issuer URL that Tailscale signs tokens for.", examples=["https://api.tailscale.com"]),
     ]
-    env: Annotated[
-        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
-        Field(
-            description="The environment that the rules need: `GH_TOKEN=injected` for GitHub, so `gh` sends a header for the vault to replace.",
-            examples=[{"GH_TOKEN": "injected"}],
-        ),
+    scope: Annotated[str, Field(description="The scope that the setup needs.", examples=["auth_keys"])]
+    subject: Annotated[
+        str, Field(description="The exact subject for this connection.", examples=["connection:conn_6f1c0f0e8a"])
     ]
-    id: Annotated[
+    tag: Annotated[str, Field(description="The tailnet tag of the connection.", examples=["tag:slashinfra"])]
+    url: Annotated[
         str,
         Field(
-            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
-            examples=["conn_6f1c0f0e8a"],
+            description="The URL to paste the issuer, subject, scope and tag into Tailscale’s trust credentials page."
         ),
     ]
-    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
-    secret_id: Annotated[
-        str,
-        Field(
-            description="The reference that an injection rule names: `connection:<id>`.",
-            examples=["connection:conn_6f1c0f0e8a"],
-        ),
-    ]
-    secret_injections: Annotated[
-        list[SecretInjection],
-        Field(
-            description="The expanded `inject` rules of the provider, with `secret_id` set to this connection: submit them in a create or a profile."
-        ),
-    ]
-    status: Annotated[
-        Status,
-        Field(
-            description="`active` after the callback, or `error` after a refresh failed; a token that is still valid keeps working.",
-            examples=["active"],
-        ),
-    ]
+
+
+class Kind2(StrEnum):
+    svm = "svm"
+    profile = "profile"
+
+
+class ConnectionUsedByItem(BaseModel):
+    id: Annotated[str, Field(description="The SVM id, or the profile id.", examples=["6f1c0f0e8a"])]
+    kind: Annotated[Kind2, Field(description="Whether the user is an SVM or a profile.", examples=["svm"])]
+    name: Annotated[str, Field(description="The name of the SVM or profile.", examples=["api"])]
 
 
 class ErrorCode(StrEnum):
@@ -630,9 +792,11 @@ class ErrorCode(StrEnum):
     cli_outdated = "cli_outdated"
     conflict = "conflict"
     connect_failed = "connect_failed"
+    connection_conflict = "connection_conflict"
     connection_exists = "connection_exists"
     connection_failed = "connection_failed"
     connection_in_use = "connection_in_use"
+    connection_not_active = "connection_not_active"
     connection_not_found = "connection_not_found"
     connection_refused = "connection_refused"
     cpu_busy = "cpu_busy"
@@ -646,6 +810,7 @@ class ErrorCode(StrEnum):
     exec_timeout = "exec_timeout"
     file_read_failed = "file_read_failed"
     file_write_failed = "file_write_failed"
+    finish_refused = "finish_refused"
     forbidden = "forbidden"
     forbidden_permission = "forbidden_permission"
     generation_mismatch = "generation_mismatch"
@@ -658,6 +823,8 @@ class ErrorCode(StrEnum):
     image_unsupported = "image_unsupported"
     inbox_disabled = "inbox_disabled"
     inbox_not_allowed = "inbox_not_allowed"
+    installation_permissions = "installation_permissions"
+    installation_too_many_repositories = "installation_too_many_repositories"
     installation_unavailable = "installation_unavailable"
     internal = "internal"
     invalid_access = "invalid_access"
@@ -718,6 +885,7 @@ class ErrorCode(StrEnum):
     no_listener = "no_listener"
     no_webhook = "no_webhook"
     not_connected = "not_connected"
+    not_available = "not_available"
     not_found = "not_found"
     not_ready = "not_ready"
     not_supported_by_image = "not_supported_by_image"
@@ -732,6 +900,7 @@ class ErrorCode(StrEnum):
     project_not_empty = "project_not_empty"
     project_not_found = "project_not_found"
     project_required = "project_required"
+    provider_refused = "provider_refused"
     provider_unavailable = "provider_unavailable"
     public_ports_not_allowed = "public_ports_not_allowed"
     push_failed = "push_failed"
@@ -750,6 +919,7 @@ class ErrorCode(StrEnum):
     secret_unavailable = "secret_unavailable"
     service_busy = "service_busy"
     session_not_found = "session_not_found"
+    setup_expired = "setup_expired"
     size_not_allowed = "size_not_allowed"
     size_unavailable = "size_unavailable"
     sleep_shared_auto = "sleep_shared_auto"
@@ -1154,6 +1324,10 @@ class Project(BaseModel):
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
     ]
+    default_profile: Annotated[
+        str | None,
+        Field(description="The profile id that the console and the CLI preselect.", examples=["prof_6f1c0f0e8a"]),
+    ] = None
     id: Annotated[
         str,
         Field(
@@ -1190,13 +1364,20 @@ class ProjectScope(RootModel[Literal["*"] | list[ProjectScopeItem]]):
 
 
 class ProjectUpdate(BaseModel):
+    default_profile: Annotated[
+        str | None,
+        Field(
+            description="The profile id that the project preselects in the console and the CLI.",
+            examples=["prof_6f1c0f0e8a"],
+        ),
+    ] = None
     name: Annotated[
-        str,
+        str | None,
         Field(
             description="The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.",
             examples=["staging"],
         ),
-    ]
+    ] = None
 
 
 class ProtectedResourceMetadata(BaseModel):
@@ -1366,7 +1547,7 @@ class ScheduleCreate(BaseModel):
     ] = None
 
 
-class Status2(StrEnum):
+class Status3(StrEnum):
     started = "started"
     skipped = "skipped"
     missed = "missed"
@@ -1392,7 +1573,7 @@ class ScheduleRun(BaseModel):
     job: Annotated[int | None, Field(description="The number of the guest job of a command run.", examples=[7])]
     started_ms: Annotated[int | None, Field(description="When the run started.", examples=[1767225601000])]
     status: Annotated[
-        Status2,
+        Status3,
         Field(
             description="`started`, `skipped` by the concurrency rule, `missed` when it was over five minutes late, or `failed`."
         ),
@@ -1557,7 +1738,7 @@ class SecretUpdate(BaseModel):
     ]
 
 
-class Kind2(StrEnum):
+class Kind3(StrEnum):
     console = "console"
     cli = "cli"
     agent = "agent"
@@ -1577,7 +1758,7 @@ class Session(BaseModel):
     ip: Annotated[
         str | None, Field(description="The client address of a console session, or `null` for a CLI or agent login.")
     ]
-    kind: Kind2
+    kind: Kind3
     last_used_ms: Annotated[
         int, Field(description="When the session was last used, in milliseconds since the Unix epoch.")
     ]
@@ -1635,7 +1816,7 @@ class SleepSet(BaseModel):
     ]
 
 
-class Kind3(StrEnum):
+class Kind4(StrEnum):
     user = "user"
     fork = "fork"
     backup = "backup"
@@ -1909,6 +2090,10 @@ class Svm(BaseModel):
             examples=[64],
         ),
     ]
+    connections: Annotated[
+        list[ConnectionAttachmentAnswer] | None,
+        Field(description="The connections attached to the SVM, in attachment order."),
+    ] = None
     cpu_millis: Annotated[
         int,
         Field(
@@ -2219,6 +2404,10 @@ class Exec1(BaseModel):
 
 
 class SvmCreated(BaseModel):
+    connections: Annotated[
+        list[ConnectionAttachmentAnswer] | None,
+        Field(description="The connections attached to the SVM, in attachment order."),
+    ] = None
     exec: Annotated[
         Exec | Exec1 | None, Field(description="The command that the create ran, when the request named one.")
     ] = None
@@ -2325,7 +2514,7 @@ class MemoryMib2(IntEnum):
 class Permission1(BaseModel):
     permissions: Annotated[
         list[Permission],
-        Field(description="The permissions that the rule grants, in canonical order.", max_length=26, min_length=1),
+        Field(description="The permissions that the rule grants, in canonical order.", max_length=28, min_length=1),
     ]
     to: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
@@ -2471,6 +2660,10 @@ class SvmUpdate(BaseModel):
             examples=[64],
         ),
     ] = None
+    connections: Annotated[
+        list[ConnectionAttachment] | None,
+        Field(description="The connections attached to the SVM; a patch replaces the list whole."),
+    ] = None
     egress: Annotated[
         Egress6 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
     ] = None
@@ -2589,6 +2782,10 @@ class SvmUpdated(BaseModel):
             examples=[64],
         ),
     ]
+    connections: Annotated[
+        list[ConnectionAttachmentAnswer] | None,
+        Field(description="The connections attached to the SVM, in attachment order."),
+    ] = None
     cpu_millis: Annotated[
         int,
         Field(
@@ -3097,7 +3294,9 @@ class Permission3(StrEnum):
     access_rules_write = "access_rules:write"
     keys_write = "keys:write"
     ssh_keys_write = "ssh_keys:write"
+    connections_read = "connections:read"
     connections_write = "connections:write"
+    connections_use = "connections:use"
     usage_read = "usage:read"
     audit_read = "audit:read"
     infrastructure_write = "infrastructure:write"
@@ -3108,7 +3307,7 @@ class Whoami1(BaseModel):
     org: Annotated[str, Field(description="The id of the organization of the key.", examples=["org_2fH7kLmN9pQrSt"])]
     permissions: Annotated[
         list[Permission3],
-        Field(description="What the key may do.", examples=[["svms:read"]], max_length=26, min_length=1),
+        Field(description="What the key may do.", examples=[["svms:read"]], max_length=28, min_length=1),
     ]
 
 
@@ -3331,6 +3530,27 @@ class CommandWriteFiles(BaseModel):
     ]
 
 
+class ConnectionTailscaleAuthorization(BaseModel):
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    setup: Annotated[
+        ConnectionTailscaleSetup,
+        Field(description="The Tailscale workload identity federation settings to paste into Tailscale."),
+    ]
+
+
+class ConnectionUsedBy(BaseModel):
+    count: Annotated[int, Field(description="How many SVMs and profiles use the connection.", examples=[7])]
+    first: Annotated[
+        list[ConnectionUsedByItem], Field(description="The first three users, for a compact list row.", max_length=3)
+    ]
+
+
 class Error(BaseModel):
     check: Annotated[
         str | None, Field(description="The storage check that failed, when the error is a failed check.")
@@ -3509,6 +3729,10 @@ class Profile(BaseModel):
             examples=[64],
         ),
     ]
+    connections: Annotated[
+        list[ConnectionAttachment] | None,
+        Field(description="The connections attached to the profile; an SVM that copies the profile gets them."),
+    ] = None
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
     ]
@@ -3539,6 +3763,13 @@ class Profile(BaseModel):
         ),
     ]
     inbox: Annotated[Inbox1, Field(description="The inbox of a workload: whether it accepts mail and its sender rule.")]
+    labels: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(
+            description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            examples=[{"app": "web", "tier": "api"}],
+        ),
+    ] = None
     name: Annotated[str, Field(description="The name of the profile, unique in its project.", examples=["dev"])]
     project: Annotated[str, Field(description="The id of the project of the profile.", examples=["proj_6f1c0f0e8a"])]
     readiness: Annotated[
@@ -3584,6 +3815,13 @@ class ProfileCreate(BaseModel):
             examples=[64],
         ),
     ] = None
+    connections: Annotated[
+        list[ConnectionAttachment] | None, Field(description="The connections attached to the profile.")
+    ] = None
+    default: Annotated[
+        bool | None,
+        Field(description="Make the profile the default of its project for the console and the CLI.", examples=[True]),
+    ] = None
     egress: Annotated[
         Egress1 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
     ] = None
@@ -3594,10 +3832,21 @@ class ProfileCreate(BaseModel):
             examples=[{"DEBUG": "1"}],
         ),
     ] = None
+    from_svm: Annotated[
+        str | None,
+        Field(description="Copy the settings of this SVM into the profile; fields given win.", examples=["api"]),
+    ] = None
     github: Annotated[
         str | None, Field(description="A GitHub connection id of the organization.", examples=["conn_6f1c0f0e8a"])
     ] = None
     inbox: Annotated[Inbox2 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
+    labels: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(
+            description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            examples=[{"app": "web", "tier": "api"}],
+        ),
+    ] = None
     name: Annotated[
         str,
         Field(
@@ -3647,6 +3896,9 @@ class ProfileUpdate(BaseModel):
             examples=[64],
         ),
     ] = None
+    connections: Annotated[
+        list[ConnectionAttachment] | None, Field(description="Replaces the connections attached to the profile whole.")
+    ] = None
     egress: Annotated[
         Egress1 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
     ] = None
@@ -3661,6 +3913,13 @@ class ProfileUpdate(BaseModel):
         str | None, Field(description="A GitHub connection id of the organization.", examples=["conn_6f1c0f0e8a"])
     ] = None
     inbox: Annotated[Inbox2 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
+    labels: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(
+            description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            examples=[{"app": "web", "tier": "api"}],
+        ),
+    ] = None
     name: Annotated[
         str | None,
         Field(
@@ -3731,7 +3990,7 @@ class Snapshot(BaseModel):
         SnapshotImage | None, Field(description="The image reference, digest and config of an image snapshot.")
     ]
     kind: Annotated[
-        Kind3,
+        Kind4,
         Field(
             description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.",
             examples=["user"],
@@ -3798,7 +4057,7 @@ class SnapshotCreated(BaseModel):
         SnapshotImage | None, Field(description="The image reference, digest and config of an image snapshot.")
     ]
     kind: Annotated[
-        Kind3,
+        Kind4,
         Field(
             description="Who made the snapshot: `user` for a request, `fork` for the capture of a `fork_of` create, `backup` for a schedule run, or `image` for a snapshot imported from an image; only `user` snapshots count against the plan quota.",
             examples=["user"],
@@ -3866,6 +4125,12 @@ class SvmCreate(BaseModel):
         Field(
             description="The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
             examples=[64],
+        ),
+    ] = None
+    connections: Annotated[
+        list[ConnectionAttachment] | None,
+        Field(
+            description="The connections attached to the SVM; a create with one needs `connections:use`, and the route ships in a later release."
         ),
     ] = None
     egress: Annotated[
@@ -4044,6 +4309,10 @@ class SvmDetail(BaseModel):
             examples=[64],
         ),
     ]
+    connections: Annotated[
+        list[ConnectionAttachmentAnswer] | None,
+        Field(description="The connections attached to the SVM, in attachment order."),
+    ] = None
     cpu_millis: Annotated[
         int,
         Field(
@@ -4236,6 +4505,97 @@ class Usage(BaseModel):
     totals: Annotated[
         UsageTotals, Field(description="The totals of the seven node usage metrics and of retained object storage.")
     ]
+
+
+class Connection(BaseModel):
+    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
+    ]
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    name: Annotated[
+        str | None, Field(description="The name of the connection, unique in its project.", examples=["github"])
+    ] = None
+    project: Annotated[
+        str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
+    ] = None
+    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    status: Annotated[
+        Status,
+        Field(
+            description="`active` while the connection works, or `reconnect` when a person must connect it again.",
+            examples=["active"],
+        ),
+    ]
+    used_by: Annotated[
+        ConnectionUsedBy | None,
+        Field(description="The SVMs and profiles that use a connection: a count and the first three."),
+    ] = None
+
+
+class ConnectionCreateAnswer(RootModel[ConnectionAuthorization | ConnectionTailscaleAuthorization]):
+    root: Annotated[
+        ConnectionAuthorization | ConnectionTailscaleAuthorization,
+        Field(description="The authorize URL of a redirect flow, or the Tailscale setup of a network connection."),
+    ]
+
+
+class ConnectionDetail(BaseModel):
+    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
+    ]
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(
+            description="The environment that the rules need: `GH_TOKEN=injected` for GitHub, so `gh` sends a header for the vault to replace.",
+            examples=[{"GH_TOKEN": "injected"}],
+        ),
+    ]
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    name: Annotated[
+        str | None, Field(description="The name of the connection, unique in its project.", examples=["github"])
+    ] = None
+    project: Annotated[
+        str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
+    ] = None
+    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    secret_id: Annotated[
+        str,
+        Field(
+            description="The reference that an injection rule names: `connection:<id>`.",
+            examples=["connection:conn_6f1c0f0e8a"],
+        ),
+    ]
+    secret_injections: Annotated[
+        list[SecretInjection],
+        Field(
+            description="The expanded `inject` rules of the provider, with `secret_id` set to this connection: submit them in a create or a profile."
+        ),
+    ]
+    status: Annotated[
+        Status,
+        Field(
+            description="`active` while the connection works, or `reconnect` when a person must connect it again.",
+            examples=["active"],
+        ),
+    ]
+    used_by: Annotated[
+        ConnectionUsedBy | None,
+        Field(description="The SVMs and profiles that use a connection: a count and the first three."),
+    ] = None
 
 
 class SnapshotCreateFromSource(BaseModel):

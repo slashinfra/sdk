@@ -23,7 +23,7 @@
             "type": "object"
           },
           "permissions": {
-            "description": "The permissions that the rule grants, 1 to 26 from the list; stored deduplicated and in canonical order.",
+            "description": "The permissions that the rule grants, 1 to 28 from the list; stored deduplicated and in canonical order.",
             "examples": [
               [
                 "svms:read",
@@ -55,7 +55,9 @@
                 "access_rules:write",
                 "keys:write",
                 "ssh_keys:write",
+                "connections:read",
                 "connections:write",
+                "connections:use",
                 "usage:read",
                 "audit:read",
                 "infrastructure:write"
@@ -65,7 +67,7 @@
               ],
               "type": "string"
             },
-            "maxItems": 26,
+            "maxItems": 28,
             "minItems": 1,
             "type": "array"
           },
@@ -1409,6 +1411,20 @@
             ],
             "type": "string"
           },
+          "name": {
+            "description": "The name of the connection, unique in its project.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "description": "The id of the project that owns the connection.",
+            "examples": [
+              "proj_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
           "provider": {
             "description": "The provider id of the vault registry.",
             "examples": [
@@ -1417,15 +1433,19 @@
             "type": "string"
           },
           "status": {
-            "description": "`active` after the callback, or `error` after a refresh failed; a token that is still valid keeps working.",
+            "description": "`active` while the connection works, or `reconnect` when a person must connect it again.",
             "enum": [
               "active",
-              "error"
+              "reconnect"
             ],
             "examples": [
               "active"
             ],
             "type": "string"
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/ConnectionUsedBy",
+            "description": "The SVMs and profiles that use a connection: a count and the first three."
           }
         },
         "required": [
@@ -1434,6 +1454,99 @@
           "account",
           "status",
           "created_ms"
+        ],
+        "type": "object"
+      },
+      "ConnectionAttachment": {
+        "anyOf": [
+          {
+            "description": "A connection id or name in the project.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "description": "One attachment; unknown fields answer 400.",
+            "properties": {
+              "connection": {
+                "description": "The connection id or name in the project.",
+                "examples": [
+                  "github"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "connection"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`.",
+        "examples": [
+          "github",
+          {
+            "connection": "github"
+          }
+        ]
+      },
+      "ConnectionAttachmentAnswer": {
+        "description": "One attached connection with its display fields.",
+        "properties": {
+          "address": {
+            "description": "The Tailscale address when connected.",
+            "examples": [
+              "100.64.0.1"
+            ],
+            "type": "string"
+          },
+          "connection": {
+            "description": "The connection id or name.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The connection name.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider id.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "The Tailscale state when the connection is a network connection.",
+            "examples": [
+              "connected"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "The connection status.",
+            "enum": [
+              "active",
+              "reconnect"
+            ],
+            "examples": [
+              "active"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection",
+          "name",
+          "provider",
+          "status"
         ],
         "type": "object"
       },
@@ -1474,6 +1587,16 @@
                 "examples": [
                   "ghcr.io"
                 ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
                 "minLength": 1,
                 "type": "string"
               },
@@ -1518,6 +1641,16 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
               "provider": {
                 "const": "registry",
                 "type": "string"
@@ -1555,6 +1688,16 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
               "provider": {
                 "const": "registry",
                 "type": "string"
@@ -1569,13 +1712,357 @@
             "type": "object"
           },
           {
+            "description": "A pasted API token for a catalog service or explicit hosts.",
+            "properties": {
+              "env": {
+                "description": "The env placeholders of the workload.",
+                "patternProperties": {
+                  "^.*$": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "header": {
+                "description": "The header that carries the token.",
+                "examples": [
+                  "authorization"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "hosts": {
+                "description": "The exact hosts that the token is injected into.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "examples": [
+                  "stripe"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "prefix": {
+                "description": "The prefix before the token in the header.",
+                "examples": [
+                  "Bearer "
+                ],
+                "type": "string"
+              },
+              "provider": {
+                "const": "token",
+                "type": "string"
+              },
+              "service": {
+                "description": "A catalog service whose hosts, header, prefix and env the token uses.",
+                "examples": [
+                  "stripe"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "description": "The pasted API token; never answered again.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "name",
+              "token"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An OAuth app with explicit authorization and token endpoints.",
+            "properties": {
+              "authorize_url": {
+                "description": "The authorization URL of the app.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "client_id": {
+                "description": "The OAuth client id of the app.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "client_secret": {
+                "description": "The OAuth client secret; sealed in the vault and never answered.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "header": {
+                "description": "The header that carries the token.",
+                "examples": [
+                  "authorization"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "hosts": {
+                "description": "The exact hosts that the token is injected into.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "examples": [
+                  "own-app"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "oauth_app",
+                "type": "string"
+              },
+              "scopes": {
+                "description": "The scopes that the app requests.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "service": {
+                "description": "The built-in provider whose OAuth endpoints and hosts the app uses.",
+                "examples": [
+                  "linear"
+                ],
+                "type": "string"
+              },
+              "token_url": {
+                "description": "The token URL of the app.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "name",
+              "client_id",
+              "client_secret",
+              "authorize_url",
+              "token_url",
+              "scopes",
+              "hosts"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An OAuth app that discovers its endpoints from an issuer.",
+            "properties": {
+              "client_id": {
+                "description": "The OAuth client id of the app.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "client_secret": {
+                "description": "The OAuth client secret; sealed in the vault and never answered.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "header": {
+                "description": "The header that carries the token.",
+                "examples": [
+                  "authorization"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "hosts": {
+                "description": "The exact hosts that the token is injected into.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "issuer": {
+                "description": "An OAuth issuer whose RFC 8414 metadata names the endpoints.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "examples": [
+                  "own-app"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "oauth_app",
+                "type": "string"
+              },
+              "scopes": {
+                "description": "The scopes that the app requests.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "service": {
+                "description": "The built-in provider whose OAuth hosts the app uses.",
+                "examples": [
+                  "linear"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "name",
+              "client_id",
+              "client_secret",
+              "issuer",
+              "scopes",
+              "hosts"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The customer’s own client for a built-in provider; the catalog supplies its endpoints, hosts and scopes.",
+            "properties": {
+              "client_id": {
+                "description": "The OAuth client id of the app.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "client_secret": {
+                "description": "The OAuth client secret; sealed in the vault and never answered.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "description": "The connection name; the service id when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "oauth_app",
+                "type": "string"
+              },
+              "scopes": {
+                "description": "The scopes that the app requests; the catalog default when omitted.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "service": {
+                "description": "The built-in provider whose OAuth endpoints, hosts and scopes the app uses.",
+                "examples": [
+                  "linear"
+                ],
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "service",
+              "client_id",
+              "client_secret"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A remote MCP server by URL.",
+            "properties": {
+              "client_id": {
+                "description": "The OAuth client id, when the server needs one.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "client_secret": {
+                "description": "The OAuth client secret, when the server needs one.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "description": "The connection name; the server host when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "mcp",
+                "type": "string"
+              },
+              "token": {
+                "description": "A fixed token for a server without sign-in.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "The HTTPS URL of the remote MCP server.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "url"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A Tailscale network connection.",
             "properties": {
               "provider": {
-                "description": "The provider id of the registry, such as `github`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.",
+                "const": "tailscale",
+                "type": "string"
+              },
+              "tag": {
+                "description": "The tailnet tag of the connection.",
+                "examples": [
+                  "tag:slashinfra"
+                ],
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "description": "The provider id of the catalog, such as `github` or `linear`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.",
                 "examples": [
                   "github"
                 ],
                 "type": "string"
+              },
+              "scopes": {
+                "description": "The scopes that the redirect provider requests.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -1584,7 +2071,20 @@
             "type": "object"
           }
         ],
-        "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
+        "description": "An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection."
+      },
+      "ConnectionCreateAnswer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ConnectionAuthorization",
+            "description": "The authorize URL of the provider; the connection exists only after its callback."
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionTailscaleAuthorization",
+            "description": "The Tailscale setup of a new network connection."
+          }
+        ],
+        "description": "The authorize URL of a redirect flow, or the Tailscale setup of a network connection."
       },
       "ConnectionDetail": {
         "description": "One connection with the rules that attach it to an SVM: the preset expansion of its provider.",
@@ -1621,6 +2121,20 @@
             "description": "The connection id: `conn_` and ten symbols of the SVM id alphabet.",
             "examples": [
               "conn_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the connection, unique in its project.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "description": "The id of the project that owns the connection.",
+            "examples": [
+              "proj_6f1c0f0e8a"
             ],
             "type": "string"
           },
@@ -1702,15 +2216,19 @@
             "type": "array"
           },
           "status": {
-            "description": "`active` after the callback, or `error` after a refresh failed; a token that is still valid keeps working.",
+            "description": "`active` while the connection works, or `reconnect` when a person must connect it again.",
             "enum": [
               "active",
-              "error"
+              "reconnect"
             ],
             "examples": [
               "active"
             ],
             "type": "string"
+          },
+          "used_by": {
+            "$ref": "#/components/schemas/ConnectionUsedBy",
+            "description": "The SVMs and profiles that use a connection: a count and the first three."
           }
         },
         "required": [
@@ -1722,6 +2240,134 @@
           "secret_id",
           "secret_injections",
           "env"
+        ],
+        "type": "object"
+      },
+      "ConnectionTailscaleAuthorization": {
+        "description": "The Tailscale setup of a new network connection.",
+        "properties": {
+          "id": {
+            "description": "The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            "examples": [
+              "conn_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/ConnectionTailscaleSetup",
+            "description": "The Tailscale workload identity federation settings to paste into Tailscale."
+          }
+        },
+        "required": [
+          "id",
+          "setup"
+        ],
+        "type": "object"
+      },
+      "ConnectionTailscaleSetup": {
+        "description": "The Tailscale workload identity federation settings to paste into Tailscale.",
+        "properties": {
+          "issuer": {
+            "description": "The issuer URL that Tailscale signs tokens for.",
+            "examples": [
+              "https://api.tailscale.com"
+            ],
+            "type": "string"
+          },
+          "scope": {
+            "description": "The scope that the setup needs.",
+            "examples": [
+              "auth_keys"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "The exact subject for this connection.",
+            "examples": [
+              "connection:conn_6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "description": "The tailnet tag of the connection.",
+            "examples": [
+              "tag:slashinfra"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The URL to paste the issuer, subject, scope and tag into Tailscale’s trust credentials page.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "subject",
+          "scope",
+          "tag",
+          "url"
+        ],
+        "type": "object"
+      },
+      "ConnectionUsedBy": {
+        "description": "The SVMs and profiles that use a connection: a count and the first three.",
+        "properties": {
+          "count": {
+            "description": "How many SVMs and profiles use the connection.",
+            "examples": [
+              7
+            ],
+            "type": "integer"
+          },
+          "first": {
+            "description": "The first three users, for a compact list row.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionUsedByItem",
+              "description": "One SVM or profile that uses a connection."
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "first"
+        ],
+        "type": "object"
+      },
+      "ConnectionUsedByItem": {
+        "description": "One SVM or profile that uses a connection.",
+        "properties": {
+          "id": {
+            "description": "The SVM id, or the profile id.",
+            "examples": [
+              "6f1c0f0e8a"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "description": "Whether the user is an SVM or a profile.",
+            "enum": [
+              "svm",
+              "profile"
+            ],
+            "examples": [
+              "svm"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the SVM or profile.",
+            "examples": [
+              "api"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -1772,9 +2418,11 @@
           "cli_outdated",
           "conflict",
           "connect_failed",
+          "connection_conflict",
           "connection_exists",
           "connection_failed",
           "connection_in_use",
+          "connection_not_active",
           "connection_not_found",
           "connection_refused",
           "cpu_busy",
@@ -1863,6 +2511,7 @@
           "no_listener",
           "no_webhook",
           "not_connected",
+          "not_available",
           "not_found",
           "not_ready",
           "not_supported_by_image",
@@ -1877,6 +2526,7 @@
           "project_not_empty",
           "project_not_found",
           "project_required",
+          "provider_refused",
           "provider_unavailable",
           "public_ports_not_allowed",
           "push_failed",
@@ -2654,6 +3304,14 @@
             ],
             "type": "number"
           },
+          "connections": {
+            "description": "The connections attached to the profile; an SVM that copies the profile gets them.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachment",
+              "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
+            },
+            "type": "array"
+          },
           "created_ms": {
             "description": "The creation time in milliseconds since the Unix epoch.",
             "examples": [
@@ -2757,6 +3415,25 @@
               "enabled",
               "allowed_senders"
             ],
+            "type": "object"
+          },
+          "labels": {
+            "description": "String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            "examples": [
+              {
+                "app": "web",
+                "tier": "api"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "A label value: any text of at most 128 UTF-8 bytes.",
+                "examples": [
+                  "web"
+                ],
+                "type": "string"
+              }
+            },
             "type": "object"
           },
           "name": {
@@ -2959,6 +3636,21 @@
             ],
             "type": "number"
           },
+          "connections": {
+            "description": "The connections attached to the profile.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachment",
+              "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
+            },
+            "type": "array"
+          },
+          "default": {
+            "description": "Make the profile the default of its project for the console and the CLI.",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "egress": {
             "description": "The optional domain filter of a workload; filtering is off by default.",
             "properties": {
@@ -3002,6 +3694,13 @@
             },
             "type": "object"
           },
+          "from_svm": {
+            "description": "Copy the settings of this SVM into the profile; fields given win.",
+            "examples": [
+              "api"
+            ],
+            "type": "string"
+          },
           "github": {
             "description": "A GitHub connection id of the organization.",
             "examples": [
@@ -3043,6 +3742,25 @@
               }
             },
             "required": [],
+            "type": "object"
+          },
+          "labels": {
+            "description": "String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            "examples": [
+              {
+                "app": "web",
+                "tier": "api"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "A label value: any text of at most 128 UTF-8 bytes.",
+                "examples": [
+                  "web"
+                ],
+                "type": "string"
+              }
+            },
             "type": "object"
           },
           "name": {
@@ -3204,6 +3922,14 @@
             ],
             "type": "number"
           },
+          "connections": {
+            "description": "Replaces the connections attached to the profile whole.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachment",
+              "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
+            },
+            "type": "array"
+          },
           "egress": {
             "description": "The optional domain filter of a workload; filtering is off by default.",
             "properties": {
@@ -3288,6 +4014,25 @@
               }
             },
             "required": [],
+            "type": "object"
+          },
+          "labels": {
+            "description": "String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            "examples": [
+              {
+                "app": "web",
+                "tier": "api"
+              }
+            ],
+            "patternProperties": {
+              "^.*$": {
+                "description": "A label value: any text of at most 128 UTF-8 bytes.",
+                "examples": [
+                  "web"
+                ],
+                "type": "string"
+              }
+            },
             "type": "object"
           },
           "name": {
@@ -3440,6 +4185,16 @@
             ],
             "type": "integer"
           },
+          "default_profile": {
+            "description": "The profile id that the console and the CLI preselect.",
+            "examples": [
+              "prof_6f1c0f0e8a"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "description": "The project id: `proj_` and ten symbols of the SVM id alphabet.",
             "examples": [
@@ -3500,8 +4255,18 @@
         ]
       },
       "ProjectUpdate": {
-        "description": "The new name of the project.",
+        "description": "The new name of the project, or its default profile.",
         "properties": {
+          "default_profile": {
+            "description": "The profile id that the project preselects in the console and the CLI.",
+            "examples": [
+              "prof_6f1c0f0e8a"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.",
             "examples": [
@@ -3510,9 +4275,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": [],
         "type": "object"
       },
       "ProtectedResourceMetadata": {
@@ -5159,6 +5922,14 @@
             ],
             "type": "number"
           },
+          "connections": {
+            "description": "The connections attached to the SVM, in attachment order.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentAnswer",
+              "description": "One attached connection with its display fields."
+            },
+            "type": "array"
+          },
           "cpu_millis": {
             "description": "The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.",
             "examples": [
@@ -5653,6 +6424,14 @@
             ],
             "type": "number"
           },
+          "connections": {
+            "description": "The connections attached to the SVM; a create with one needs `connections:use`, and the route ships in a later release.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachment",
+              "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
+            },
+            "type": "array"
+          },
           "egress": {
             "description": "The optional domain filter of a workload; filtering is off by default.",
             "properties": {
@@ -6057,6 +6836,14 @@
       "SvmCreated": {
         "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`.",
         "properties": {
+          "connections": {
+            "description": "The connections attached to the SVM, in attachment order.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentAnswer",
+              "description": "One attached connection with its display fields."
+            },
+            "type": "array"
+          },
           "exec": {
             "anyOf": [
               {
@@ -6252,6 +7039,14 @@
               64
             ],
             "type": "number"
+          },
+          "connections": {
+            "description": "The connections attached to the SVM, in attachment order.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentAnswer",
+              "description": "One attached connection with its display fields."
+            },
+            "type": "array"
           },
           "cpu_millis": {
             "description": "The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.",
@@ -6551,7 +7346,9 @@
                       "access_rules:write",
                       "keys:write",
                       "ssh_keys:write",
+                      "connections:read",
                       "connections:write",
+                      "connections:use",
                       "usage:read",
                       "audit:read",
                       "infrastructure:write"
@@ -6561,7 +7358,7 @@
                     ],
                     "type": "string"
                   },
-                  "maxItems": 26,
+                  "maxItems": 28,
                   "minItems": 1,
                   "type": "array"
                 },
@@ -6932,6 +7729,14 @@
             ],
             "type": "number"
           },
+          "connections": {
+            "description": "The connections attached to the SVM; a patch replaces the list whole.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachment",
+              "description": "One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`."
+            },
+            "type": "array"
+          },
           "egress": {
             "description": "The optional domain filter of a workload; filtering is off by default.",
             "properties": {
@@ -7179,6 +7984,14 @@
               64
             ],
             "type": "number"
+          },
+          "connections": {
+            "description": "The connections attached to the SVM, in attachment order.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentAnswer",
+              "description": "One attached connection with its display fields."
+            },
+            "type": "array"
           },
           "cpu_millis": {
             "description": "The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.",
@@ -8344,7 +9157,9 @@
                     "access_rules:write",
                     "keys:write",
                     "ssh_keys:write",
+                    "connections:read",
                     "connections:write",
+                    "connections:use",
                     "usage:read",
                     "audit:read",
                     "infrastructure:write"
@@ -8354,7 +9169,7 @@
                   ],
                   "type": "string"
                 },
-                "maxItems": 26,
+                "maxItems": 28,
                 "minItems": 1,
                 "type": "array"
               }
@@ -8933,6 +9748,30 @@
       "get": {
         "description": "Returns every OAuth connection of the organization with its provider, account and refresh state; the tokens stay in the vault and never appear in an answer. An injection rule names a connection as `connection:<id>`.",
         "operationId": "connections.list",
+        "parameters": [
+          {
+            "description": "Only the connections of this project id or name.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "Only the connections of this project id or name.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the connections of this provider id.",
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "description": "Only the connections of this provider id.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -8970,6 +9809,17 @@
               }
             },
             "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -8997,23 +9847,23 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionCreate",
-                "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
+                "description": "An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection."
               }
             },
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionCreate",
-                "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
+                "description": "An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection."
               }
             },
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionCreate",
-                "description": "An OAuth provider to connect, or a registry connection with its host and credentials."
+                "description": "An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection."
               }
             }
           },
-          "description": "An OAuth provider to connect, or a registry connection with its host and credentials.",
+          "description": "An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection.",
           "required": true
         },
         "responses": {
@@ -9021,12 +9871,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConnectionAuthorization",
-                  "description": "The authorize URL of the provider; the connection exists only after its callback."
+                  "$ref": "#/components/schemas/ConnectionCreateAnswer",
+                  "description": "The authorize URL of a redirect flow, or the Tailscale setup of a network connection."
                 }
               }
             },
-            "description": "The authorize URL of the provider; the connection exists only after its callback."
+            "description": "The authorize URL of a redirect flow, or the Tailscale setup of a network connection."
           },
           "201": {
             "content": {
@@ -9082,6 +9932,17 @@
               }
             },
             "description": "`connection_exists`: The organization already has a connection for this host."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
           },
           "502": {
             "content": {
@@ -10421,6 +11282,17 @@
               }
             },
             "description": "`invalid_toolset`: The toolset is not valid."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -10780,6 +11652,17 @@
               }
             },
             "description": "`invalid_toolset`: The toolset is not valid."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -11188,23 +12071,23 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectUpdate",
-                "description": "The new name of the project."
+                "description": "The new name of the project, or its default profile."
               }
             },
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectUpdate",
-                "description": "The new name of the project."
+                "description": "The new name of the project, or its default profile."
               }
             },
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectUpdate",
-                "description": "The new name of the project."
+                "description": "The new name of the project, or its default profile."
               }
             }
           },
-          "description": "The new name of the project.",
+          "description": "The new name of the project, or its default profile.",
           "required": true
         },
         "responses": {
@@ -11273,6 +12156,17 @@
               }
             },
             "description": "`default_project`: The default project cannot be changed.\n`name_taken`: This name is already used."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [
@@ -11377,7 +12271,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 26 permissions from the list; any other shape answers 400 `invalid_access_rules`.",
+        "description": "Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 28 permissions from the list; any other shape answers 400 `invalid_access_rules`.",
         "operationId": "projects.accessRules.set",
         "parameters": [
           {
@@ -13412,6 +14306,17 @@
             },
             "description": "`internal`: Something went wrong on our side."
           },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
+          },
           "503": {
             "content": {
               "application/json": {
@@ -14374,6 +15279,17 @@
               }
             },
             "description": "`invalid_toolset`: The toolset is not valid."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`not_available`: This is not available yet."
+                }
+              }
+            },
+            "description": "`not_available`: This is not available yet."
           }
         },
         "security": [

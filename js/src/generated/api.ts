@@ -454,7 +454,7 @@ export interface paths {
     get: operations["projects.accessRules.get"];
     /**
      * Replace the access rules of a project
-     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 26 permissions from the list; any other shape answers 400 `invalid_access_rules`.
+     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 28 permissions from the list; any other shape answers 400 `invalid_access_rules`.
      */
     put: operations["projects.accessRules.set"];
     post?: never;
@@ -1504,7 +1504,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description The permissions that the rule grants, 1 to 26 from the list; stored deduplicated and in canonical order.
+       * @description The permissions that the rule grants, 1 to 28 from the list; stored deduplicated and in canonical order.
        * @example [
        *       "svms:read",
        *       "svms:write"
@@ -1533,7 +1533,9 @@ export interface components {
         | "access_rules:write"
         | "keys:write"
         | "ssh_keys:write"
+        | "connections:read"
         | "connections:write"
+        | "connections:use"
         | "usage:read"
         | "audit:read"
         | "infrastructure:write"
@@ -2208,16 +2210,78 @@ export interface components {
        */
       id: string;
       /**
+       * @description The name of the connection, unique in its project.
+       * @example github
+       */
+      name?: string;
+      /**
+       * @description The id of the project that owns the connection.
+       * @example proj_6f1c0f0e8a
+       */
+      project?: string;
+      /**
        * @description The provider id of the vault registry.
        * @example github
        */
       provider: string;
       /**
-       * @description `active` after the callback, or `error` after a refresh failed; a token that is still valid keeps working.
+       * @description `active` while the connection works, or `reconnect` when a person must connect it again.
        * @example active
        * @enum {string}
        */
-      status: "active" | "error";
+      status: "active" | "reconnect";
+      /** @description The SVMs and profiles that use a connection: a count and the first three. */
+      used_by?: components["schemas"]["ConnectionUsedBy"];
+    };
+    /**
+     * @description One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`.
+     * @example github
+     * @example {
+     *       "connection": "github"
+     *     }
+     */
+    ConnectionAttachment:
+      | string
+      | {
+          /**
+           * @description The connection id or name in the project.
+           * @example github
+           */
+          connection: string;
+        };
+    /** @description One attached connection with its display fields. */
+    ConnectionAttachmentAnswer: {
+      /**
+       * @description The Tailscale address when connected.
+       * @example 100.64.0.1
+       */
+      address?: string;
+      /**
+       * @description The connection id or name.
+       * @example github
+       */
+      connection: string;
+      /**
+       * @description The connection name.
+       * @example github
+       */
+      name: string;
+      /**
+       * @description The provider id.
+       * @example github
+       */
+      provider: string;
+      /**
+       * @description The Tailscale state when the connection is a network connection.
+       * @example connected
+       */
+      state?: string;
+      /**
+       * @description The connection status.
+       * @example active
+       * @enum {string}
+       */
+      status: "active" | "reconnect";
     };
     /** @description The authorize URL of the provider; the connection exists only after its callback. */
     ConnectionAuthorization: {
@@ -2232,7 +2296,7 @@ export interface components {
        */
       id: string;
     };
-    /** @description An OAuth provider to connect, or a registry connection with its host and credentials. */
+    /** @description An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection. */
     ConnectionCreate:
       | {
           /** @constant */
@@ -2242,6 +2306,10 @@ export interface components {
            * @example ghcr.io
            */
           host: string;
+          /** @description The connection name, unique in its project. */
+          name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "registry";
           /** @description The registry token. */
@@ -2260,6 +2328,10 @@ export interface components {
            * @example 123456789012.dkr.ecr.eu-west-1.amazonaws.com
            */
           host: string;
+          /** @description The connection name, unique in its project. */
+          name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "registry";
           /** @description The AWS role that the platform assumes with the organization id as ExternalId. */
@@ -2275,16 +2347,162 @@ export interface components {
           host: string;
           /** @description The service-account JSON key. */
           key: string;
+          /** @description The connection name, unique in its project. */
+          name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
           /** @constant */
           provider: "registry";
         }
       | {
+          /** @description The env placeholders of the workload. */
+          env?: {
+            [key: string]: string;
+          };
           /**
-           * @description The provider id of the registry, such as `github`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.
+           * @description The header that carries the token.
+           * @example authorization
+           */
+          header?: string;
+          /** @description The exact hosts that the token is injected into. */
+          hosts?: string[];
+          /**
+           * @description The connection name, unique in its project.
+           * @example stripe
+           */
+          name: string;
+          /**
+           * @description The prefix before the token in the header.
+           * @example Bearer
+           */
+          prefix?: string;
+          /** @constant */
+          provider: "token";
+          /**
+           * @description A catalog service whose hosts, header, prefix and env the token uses.
+           * @example stripe
+           */
+          service?: string;
+          /** @description The pasted API token; never answered again. */
+          token: string;
+        }
+      | {
+          /** @description The authorization URL of the app. */
+          authorize_url: string;
+          /** @description The OAuth client id of the app. */
+          client_id: string;
+          /** @description The OAuth client secret; sealed in the vault and never answered. */
+          client_secret: string;
+          /**
+           * @description The header that carries the token.
+           * @example authorization
+           */
+          header?: string;
+          /** @description The exact hosts that the token is injected into. */
+          hosts: string[];
+          /**
+           * @description The connection name, unique in its project.
+           * @example own-app
+           */
+          name: string;
+          /** @constant */
+          provider: "oauth_app";
+          /** @description The scopes that the app requests. */
+          scopes: string[];
+          /**
+           * @description The built-in provider whose OAuth endpoints and hosts the app uses.
+           * @example linear
+           */
+          service?: string;
+          /** @description The token URL of the app. */
+          token_url: string;
+        }
+      | {
+          /** @description The OAuth client id of the app. */
+          client_id: string;
+          /** @description The OAuth client secret; sealed in the vault and never answered. */
+          client_secret: string;
+          /**
+           * @description The header that carries the token.
+           * @example authorization
+           */
+          header?: string;
+          /** @description The exact hosts that the token is injected into. */
+          hosts: string[];
+          /** @description An OAuth issuer whose RFC 8414 metadata names the endpoints. */
+          issuer: string;
+          /**
+           * @description The connection name, unique in its project.
+           * @example own-app
+           */
+          name: string;
+          /** @constant */
+          provider: "oauth_app";
+          /** @description The scopes that the app requests. */
+          scopes: string[];
+          /**
+           * @description The built-in provider whose OAuth hosts the app uses.
+           * @example linear
+           */
+          service?: string;
+        }
+      | {
+          /** @description The OAuth client id of the app. */
+          client_id: string;
+          /** @description The OAuth client secret; sealed in the vault and never answered. */
+          client_secret: string;
+          /** @description The connection name; the service id when omitted. */
+          name?: string;
+          /** @constant */
+          provider: "oauth_app";
+          /** @description The scopes that the app requests; the catalog default when omitted. */
+          scopes?: string[];
+          /**
+           * @description The built-in provider whose OAuth endpoints, hosts and scopes the app uses.
+           * @example linear
+           */
+          service: string;
+        }
+      | {
+          /** @description The OAuth client id, when the server needs one. */
+          client_id?: string;
+          /** @description The OAuth client secret, when the server needs one. */
+          client_secret?: string;
+          /** @description The connection name; the server host when omitted. */
+          name?: string;
+          /** @constant */
+          provider: "mcp";
+          /** @description A fixed token for a server without sign-in. */
+          token?: string;
+          /** @description The HTTPS URL of the remote MCP server. */
+          url: string;
+        }
+      | {
+          /** @constant */
+          provider: "tailscale";
+          /**
+           * @description The tailnet tag of the connection.
+           * @example tag:slashinfra
+           */
+          tag?: string;
+        }
+      | {
+          /** @description The connection name, unique in its project. */
+          name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
+          /**
+           * @description The provider id of the catalog, such as `github` or `linear`, or `registry` for a registry connection. A provider whose kind is not enabled answers 400 `provider_unavailable`.
            * @example github
            */
           provider: string;
+          /** @description The scopes that the redirect provider requests. */
+          scopes?: string[];
         };
+    /** @description The authorize URL of a redirect flow, or the Tailscale setup of a network connection. */
+    ConnectionCreateAnswer:
+      | components["schemas"]["ConnectionAuthorization"]
+      | components["schemas"]["ConnectionTailscaleAuthorization"];
     /** @description One connection with the rules that attach it to an SVM: the preset expansion of its provider. */
     ConnectionDetail: {
       /**
@@ -2311,6 +2529,16 @@ export interface components {
        * @example conn_6f1c0f0e8a
        */
       id: string;
+      /**
+       * @description The name of the connection, unique in its project.
+       * @example github
+       */
+      name?: string;
+      /**
+       * @description The id of the project that owns the connection.
+       * @example proj_6f1c0f0e8a
+       */
+      project?: string;
       /**
        * @description The provider id of the vault registry.
        * @example github
@@ -2357,11 +2585,77 @@ export interface components {
         value_prefix: string;
       }[];
       /**
-       * @description `active` after the callback, or `error` after a refresh failed; a token that is still valid keeps working.
+       * @description `active` while the connection works, or `reconnect` when a person must connect it again.
        * @example active
        * @enum {string}
        */
-      status: "active" | "error";
+      status: "active" | "reconnect";
+      /** @description The SVMs and profiles that use a connection: a count and the first three. */
+      used_by?: components["schemas"]["ConnectionUsedBy"];
+    };
+    /** @description The Tailscale setup of a new network connection. */
+    ConnectionTailscaleAuthorization: {
+      /**
+       * @description The connection id: `conn_` and ten symbols of the SVM id alphabet.
+       * @example conn_6f1c0f0e8a
+       */
+      id: string;
+      /** @description The Tailscale workload identity federation settings to paste into Tailscale. */
+      setup: components["schemas"]["ConnectionTailscaleSetup"];
+    };
+    /** @description The Tailscale workload identity federation settings to paste into Tailscale. */
+    ConnectionTailscaleSetup: {
+      /**
+       * @description The issuer URL that Tailscale signs tokens for.
+       * @example https://api.tailscale.com
+       */
+      issuer: string;
+      /**
+       * @description The scope that the setup needs.
+       * @example auth_keys
+       */
+      scope: string;
+      /**
+       * @description The exact subject for this connection.
+       * @example connection:conn_6f1c0f0e8a
+       */
+      subject: string;
+      /**
+       * @description The tailnet tag of the connection.
+       * @example tag:slashinfra
+       */
+      tag: string;
+      /** @description The URL to paste the issuer, subject, scope and tag into Tailscale’s trust credentials page. */
+      url: string;
+    };
+    /** @description The SVMs and profiles that use a connection: a count and the first three. */
+    ConnectionUsedBy: {
+      /**
+       * @description How many SVMs and profiles use the connection.
+       * @example 7
+       */
+      count: number;
+      /** @description The first three users, for a compact list row. */
+      first: components["schemas"]["ConnectionUsedByItem"][];
+    };
+    /** @description One SVM or profile that uses a connection. */
+    ConnectionUsedByItem: {
+      /**
+       * @description The SVM id, or the profile id.
+       * @example 6f1c0f0e8a
+       */
+      id: string;
+      /**
+       * @description Whether the user is an SVM or a profile.
+       * @example svm
+       * @enum {string}
+       */
+      kind: "svm" | "profile";
+      /**
+       * @description The name of the SVM or profile.
+       * @example api
+       */
+      name: string;
     };
     Error: {
       /** @description The storage check that failed, when the error is a failed check. */
@@ -2390,9 +2684,11 @@ export interface components {
       | "cli_outdated"
       | "conflict"
       | "connect_failed"
+      | "connection_conflict"
       | "connection_exists"
       | "connection_failed"
       | "connection_in_use"
+      | "connection_not_active"
       | "connection_not_found"
       | "connection_refused"
       | "cpu_busy"
@@ -2406,6 +2702,7 @@ export interface components {
       | "exec_timeout"
       | "file_read_failed"
       | "file_write_failed"
+      | "finish_refused"
       | "forbidden"
       | "forbidden_permission"
       | "generation_mismatch"
@@ -2418,6 +2715,8 @@ export interface components {
       | "image_unsupported"
       | "inbox_disabled"
       | "inbox_not_allowed"
+      | "installation_permissions"
+      | "installation_too_many_repositories"
       | "installation_unavailable"
       | "internal"
       | "invalid_access"
@@ -2478,6 +2777,7 @@ export interface components {
       | "no_listener"
       | "no_webhook"
       | "not_connected"
+      | "not_available"
       | "not_found"
       | "not_ready"
       | "not_supported_by_image"
@@ -2492,6 +2792,7 @@ export interface components {
       | "project_not_empty"
       | "project_not_found"
       | "project_required"
+      | "provider_refused"
       | "provider_unavailable"
       | "public_ports_not_allowed"
       | "push_failed"
@@ -2510,6 +2811,7 @@ export interface components {
       | "secret_unavailable"
       | "service_busy"
       | "session_not_found"
+      | "setup_expired"
       | "size_not_allowed"
       | "size_unavailable"
       | "sleep_shared_auto"
@@ -2855,6 +3157,8 @@ export interface components {
        * @example 64
        */
       concurrency: number;
+      /** @description The connections attached to the profile; an SVM that copies the profile gets them. */
+      connections?: components["schemas"]["ConnectionAttachment"][];
       /**
        * @description The creation time in milliseconds since the Unix epoch.
        * @example 1767225600000
@@ -2902,6 +3206,16 @@ export interface components {
          * @example true
          */
         enabled: boolean;
+      };
+      /**
+       * @description String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.
+       * @example {
+       *       "app": "web",
+       *       "tier": "api"
+       *     }
+       */
+      labels?: {
+        [key: string]: string;
       };
       /**
        * @description The name of the profile, unique in its project.
@@ -3014,6 +3328,13 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
+      /** @description The connections attached to the profile. */
+      connections?: components["schemas"]["ConnectionAttachment"][];
+      /**
+       * @description Make the profile the default of its project for the console and the CLI.
+       * @example true
+       */
+      default?: boolean;
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
         allowed_domains?: string[];
@@ -3033,6 +3354,11 @@ export interface components {
         [key: string]: string;
       };
       /**
+       * @description Copy the settings of this SVM into the profile; fields given win.
+       * @example api
+       */
+      from_svm?: string;
+      /**
        * @description A GitHub connection id of the organization.
        * @example conn_6f1c0f0e8a
        */
@@ -3051,6 +3377,16 @@ export interface components {
          * @example true
          */
         enabled?: boolean;
+      };
+      /**
+       * @description String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.
+       * @example {
+       *       "app": "web",
+       *       "tier": "api"
+       *     }
+       */
+      labels?: {
+        [key: string]: string;
       };
       /**
        * @description The name of the profile, unique in its project: `^[a-z][a-z0-9-]{0,31}$`, and never a valid id; an existing name answers 409 `name_taken`.
@@ -3147,6 +3483,8 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
+      /** @description Replaces the connections attached to the profile whole. */
+      connections?: components["schemas"]["ConnectionAttachment"][];
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
         allowed_domains?: string[];
@@ -3184,6 +3522,16 @@ export interface components {
          * @example true
          */
         enabled?: boolean;
+      };
+      /**
+       * @description String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.
+       * @example {
+       *       "app": "web",
+       *       "tier": "api"
+       *     }
+       */
+      labels?: {
+        [key: string]: string;
       };
       /**
        * @description The new name: `^[a-z][a-z0-9-]{0,31}$`, unique in the project; omit it to keep the name.
@@ -3276,6 +3624,11 @@ export interface components {
        */
       created_ms: number;
       /**
+       * @description The profile id that the console and the CLI preselect.
+       * @example prof_6f1c0f0e8a
+       */
+      default_profile?: string | null;
+      /**
        * @description The project id: `proj_` and ten symbols of the SVM id alphabet.
        * @example proj_6f1c0f0e8a
        */
@@ -3301,13 +3654,18 @@ export interface components {
      *     ]
      */
     ProjectScope: "*" | string[];
-    /** @description The new name of the project. */
+    /** @description The new name of the project, or its default profile. */
     ProjectUpdate: {
+      /**
+       * @description The profile id that the project preselects in the console and the CLI.
+       * @example prof_6f1c0f0e8a
+       */
+      default_profile?: string | null;
       /**
        * @description The project name, `^[a-z][a-z0-9-]{0,31}$`: lowercase letters, digits and hyphens, a letter first, and never shaped like an id.
        * @example staging
        */
-      name: string;
+      name?: string;
     };
     /** @description The RFC 9728 metadata of a protected resource. */
     ProtectedResourceMetadata: {
@@ -4141,6 +4499,8 @@ export interface components {
        * @example 64
        */
       concurrency: number;
+      /** @description The connections attached to the SVM, in attachment order. */
+      connections?: components["schemas"]["ConnectionAttachmentAnswer"][];
       /**
        * @description The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.
        * @example 1000
@@ -4411,6 +4771,8 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
+      /** @description The connections attached to the SVM; a create with one needs `connections:use`, and the route ships in a later release. */
+      connections?: components["schemas"]["ConnectionAttachment"][];
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
         allowed_domains?: string[];
@@ -4626,6 +4988,8 @@ export interface components {
     };
     /** @description The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`. */
     SvmCreated: {
+      /** @description The connections attached to the SVM, in attachment order. */
+      connections?: components["schemas"]["ConnectionAttachmentAnswer"][];
       /** @description The command that the create ran, when the request named one. */
       exec?:
         | {
@@ -4733,6 +5097,8 @@ export interface components {
        * @example 64
        */
       concurrency: number;
+      /** @description The connections attached to the SVM, in attachment order. */
+      connections?: components["schemas"]["ConnectionAttachmentAnswer"][];
       /**
        * @description The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.
        * @example 1000
@@ -4917,7 +5283,9 @@ export interface components {
           | "access_rules:write"
           | "keys:write"
           | "ssh_keys:write"
+          | "connections:read"
           | "connections:write"
+          | "connections:use"
           | "usage:read"
           | "audit:read"
           | "infrastructure:write"
@@ -5097,6 +5465,8 @@ export interface components {
        * @example 64
        */
       concurrency?: number;
+      /** @description The connections attached to the SVM; a patch replaces the list whole. */
+      connections?: components["schemas"]["ConnectionAttachment"][];
       /** @description The optional domain filter of a workload; filtering is off by default. */
       egress?: {
         allowed_domains?: string[];
@@ -5228,6 +5598,8 @@ export interface components {
        * @example 64
        */
       concurrency: number;
+      /** @description The connections attached to the SVM, in attachment order. */
+      connections?: components["schemas"]["ConnectionAttachmentAnswer"][];
       /**
        * @description The base CPU of the SVM in millicores: `memory_mib * 1000 / 2048`. 2048 MiB is 1000 millicores.
        * @example 1000
@@ -5869,7 +6241,9 @@ export interface components {
             | "access_rules:write"
             | "keys:write"
             | "ssh_keys:write"
+            | "connections:read"
             | "connections:write"
+            | "connections:use"
             | "usage:read"
             | "audit:read"
             | "infrastructure:write"
@@ -6195,7 +6569,12 @@ export interface operations {
   };
   "connections.list": {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only the connections of this project id or name. */
+        project?: string;
+        /** @description Only the connections of this provider id. */
+        provider?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6241,7 +6620,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    /** @description An OAuth provider to connect, or a registry connection with its host and credentials. */
+    /** @description An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection. */
     requestBody: {
       content: {
         "application/json": components["schemas"]["ConnectionCreate"];
@@ -6250,13 +6629,13 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The authorize URL of the provider; the connection exists only after its callback. */
+      /** @description The authorize URL of a redirect flow, or the Tailscale setup of a network connection. */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ConnectionAuthorization"];
+          "application/json": components["schemas"]["ConnectionCreateAnswer"];
         };
       };
       /** @description One connection of the organization, which holds no token. */
@@ -6305,6 +6684,15 @@ export interface operations {
       };
       /** @description `connection_exists`: The organization already has a connection for this host. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `not_available`: This is not available yet. */
+      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -7232,6 +7620,15 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      /** @description `not_available`: This is not available yet. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
     };
   };
   "profiles.get": {
@@ -7390,6 +7787,15 @@ export interface operations {
       };
       /** @description `invalid_toolset`: The toolset is not valid. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `not_available`: This is not available yet. */
+      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -7705,7 +8111,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description The new name of the project. */
+    /** @description The new name of the project, or its default profile. */
     requestBody: {
       content: {
         "application/json": components["schemas"]["ProjectUpdate"];
@@ -7767,6 +8173,15 @@ export interface operations {
        *     `name_taken`: This name is already used.
        */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `not_available`: This is not available yet. */
+      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -9196,6 +9611,15 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
+      /** @description `not_available`: This is not available yet. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
       /** @description `no_capacity`: There is no free capacity right now. */
       503: {
         headers: {
@@ -9856,6 +10280,15 @@ export interface operations {
       };
       /** @description `invalid_toolset`: The toolset is not valid. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `not_available`: This is not available yet. */
+      501: {
         headers: {
           [name: string]: unknown;
         };

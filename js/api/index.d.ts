@@ -4236,7 +4236,7 @@ interface RequestOptions<P extends RequestPath, M extends RequestMethod<P>> {
  */
 type RequestResult<P extends RequestPath, M extends RequestMethod<P>> = ResponseBody<SuccessResponses<OperationAt<P, M>>>;
 /** The named permissions of an API key and of an SVM access rule, in canonical order. */
-export declare const PERMISSIONS: readonly ["svms:read", "svms:write", "svms:exec", "svms:delete", "messages:send", "messages:read", "messages:write", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:write", "usage:read", "audit:read", "infrastructure:write"];
+export declare const PERMISSIONS: readonly ["svms:read", "svms:write", "svms:exec", "svms:delete", "messages:send", "messages:read", "messages:write", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:read", "connections:write", "connections:use", "usage:read", "audit:read", "infrastructure:write"];
 /**
  * One named permission.
  *
