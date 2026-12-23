@@ -2,6 +2,17 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.7.0](https://github.com/slashinfra/sdk/compare/js-v0.6.0...js-v0.7.0) (2026-12-23)
+
+
+### Features
+
+* a job start that fails says why ([f42ca50](https://github.com/slashinfra/sdk/commit/f42ca50604fd4a704ff03dd7fd6f554a8431c07b))
+* apply a profile to an SVM ([e1d441b](https://github.com/slashinfra/sdk/commit/e1d441b1ac90bdbc13aa40d805ef497f423eba0a))
+* connection permissions and types ([84051c6](https://github.com/slashinfra/sdk/commit/84051c61ba45d10733c6fe00a95a65de6ded2292))
+* connections and attachments in the Python and JavaScript clients ([b8dbe9f](https://github.com/slashinfra/sdk/commit/b8dbe9f5356003586f130e29c9d7620489d17d29))
+* mcp connections answer their url ([3878908](https://github.com/slashinfra/sdk/commit/38789087dbd3777bf97c466b29aba6d6640b2c87))
+
 ## [0.6.0](https://github.com/slashinfra/sdk/compare/js-v0.5.0...js-v0.6.0) (2026-12-22)
 
 
