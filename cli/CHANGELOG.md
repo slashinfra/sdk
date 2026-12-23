@@ -1,5 +1,16 @@
 # CLI changelog
 
+## [0.12.0](https://github.com/slashinfra/sdk/compare/cli-v0.11.1...cli-v0.12.0) (2026-12-23)
+
+
+### Features
+
+* a job start that fails says why ([f42ca50](https://github.com/slashinfra/sdk/commit/f42ca50604fd4a704ff03dd7fd6f554a8431c07b))
+* apply a profile to an SVM ([e1d441b](https://github.com/slashinfra/sdk/commit/e1d441b1ac90bdbc13aa40d805ef497f423eba0a))
+* **cli:** profile ls and show name the default profile ([97d7bd5](https://github.com/slashinfra/sdk/commit/97d7bd5260cbc8b8c5fde2cc45500aa4f622c873))
+* **cli:** si connection and si profile ([1bdb8ad](https://github.com/slashinfra/sdk/commit/1bdb8ade66725199a60d93ea84f706866c5a47b5))
+* mcp connections answer their url ([3878908](https://github.com/slashinfra/sdk/commit/38789087dbd3777bf97c466b29aba6d6640b2c87))
+
 ## [0.11.1](https://github.com/slashinfra/sdk/compare/cli-v0.11.0...cli-v0.11.1) (2026-12-22)
 
 
