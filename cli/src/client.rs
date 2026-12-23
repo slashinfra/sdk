@@ -1073,6 +1073,30 @@ pub(super) fn list_candidates(path: &'static str, key: &'static str) -> Vec<Comp
     .unwrap_or_default()
 }
 
+/// The services of `GET /connection-providers` and `oauth-app` as shell completion values.
+pub(super) fn provider_candidates() -> Vec<CompletionCandidate> {
+    let mut values = completion_values(|| {
+        let connection = Connection::api(None)?;
+        let rows: Value = crate::auth::checked(
+            connection.send(Method::GET, "/connection-providers", vec![])?,
+            "run si login",
+        )?
+        .body_json()?;
+        Ok(rows
+            .as_array()
+            .ok_or("the API did not return a list")?
+            .iter()
+            .filter_map(|row| row.get("id").and_then(Value::as_str))
+            .map(|id| if id == "oauth_app" { "oauth-app" } else { id }.to_owned())
+            .collect::<Vec<_>>())
+    })
+    .unwrap_or_default();
+    if !values.iter().any(|value| value == "oauth-app") {
+        values.push("oauth-app".to_owned());
+    }
+    values.into_iter().map(CompletionCandidate::new).collect()
+}
+
 /// Fixed words as shell completion values, such as `auto` and `off` of a sleep mode.
 pub(super) fn fixed_candidates(values: &[&str]) -> Vec<CompletionCandidate> {
     values

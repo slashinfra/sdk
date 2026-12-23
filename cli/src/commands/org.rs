@@ -388,12 +388,12 @@ pub(crate) enum Profile {
 pub(crate) enum ConnectionCommand {
     /// Connect an account of a provider, an API token, an MCP server, an OAuth app, Tailscale or a registry.
     #[command(
-        after_help = "Examples:\n  si connection add github\n  si connection add tailscale\n  si connection add stripe --token-stdin\n  si connection add token --name billing --host api.example.com --token-stdin\n  si connection add mcp https://example.com/mcp\n  si connection add oauth-app --name linear --client-id ID --client-secret-stdin --issuer https://linear.app --scope read --host api.linear.app\n  si connection add registry --host ghcr.io --username octo --token-stdin\n  si connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si connection add registry --host europe-docker.pkg.dev --key-file sa.json"
+        after_help = "Examples:\n  si connection add\n  si connection add sentry\n  si connection add github\n  si connection add tailscale\n  si connection add stripe --token-stdin\n  si connection add token --name billing --host api.example.com --token-stdin\n  si connection add mcp https://example.com/mcp\n  si connection add oauth-app --name linear --client-id ID --client-secret-stdin --issuer https://linear.app --scope read --host api.linear.app\n  si connection add registry --host ghcr.io --username octo --token-stdin\n  si connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si connection add registry --host europe-docker.pkg.dev --key-file sa.json"
     )]
     Add {
-        /// The provider: github, cloudflare, linear, slack, notion, tailscale, token, mcp, oauth-app, registry, or a pasted-key service.
-        #[arg(add = ArgValueCandidates::new(|| client::fixed_candidates(&["github", "cloudflare", "linear", "slack", "notion", "tailscale", "token", "mcp", "oauth-app", "registry", "stripe", "openai", "anthropic"])))]
-        provider: String,
+        /// The service, such as github, linear or sentry; without one, list them all.
+        #[arg(add = ArgValueCandidates::new(|| client::provider_candidates()))]
+        provider: Option<String>,
         /// The HTTPS URL of an MCP server.
         #[arg(value_name = "URL")]
         url: Option<String>,

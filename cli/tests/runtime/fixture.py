@@ -465,13 +465,15 @@ class RuntimeFixture(unittest.TestCase):
         for name in ['SI_PROJECT', 'SI_JSON', 'SSH_CONNECTION', 'SSH_TTY', 'SI_TELEMETRY_URL', 'SI_FEEDBACK_SURVEY_ID', 'DO_NOT_TRACK', 'CI', 'SI_TIMING', 'SI_DIAG']:
             self.environment.pop(name, None)
 
-    def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None, stderr_pty=False, environment=None):
+    def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None, stderr_pty=False, environment=None, columns=None):
         env = {**self.environment, **(environment or {})}
         if piped:
             process = run([BINARY, *args], input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=4, cwd=cwd)
         else:
             # Most assertions are the text of a terminal user; a pipe is the JSON surface, tested explicitly.
             master, slave = pty.openpty()
+            if columns is not None:
+                fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, columns, 0, 0))
             attributes = termios.tcgetattr(slave)
             attributes[1] &= ~termios.OPOST
             termios.tcsetattr(slave, termios.TCSANOW, attributes)

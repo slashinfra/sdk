@@ -6,14 +6,55 @@ from .fixture import ID, error_body, svm_detail
 class ConnectionsMixin:
     def check_connections_and_profiles(self):
         requests = []
-        state = {'list_polls': 0}
+        state = {'list_polls': 0, 'old_api': False, 'service_rows': False}
+
+        def provider_catalog():
+            rows = [
+                {'id': 'github', 'label': 'GitHub', 'kind': 'github', 'hosts': ['github.com'], 'setup': 'github',
+                 'aliases': ['git', 'repos'], 'description': 'Repositories, pull requests, issues and actions.',
+                 'group': 'Code and CI', 'ways': ['sign_in']},
+                {'id': 'tailscale', 'label': 'Tailscale', 'kind': 'tailscale', 'hosts': ['*.ts.net'], 'setup': 'tailscale',
+                 'description': 'Your private network.', 'group': 'Build and host'},
+                {'id': 'mcp', 'label': 'MCP server', 'kind': 'mcp', 'hosts': [], 'setup': 'mcp'},
+                {'id': 'token', 'label': 'API token', 'kind': 'token', 'hosts': [], 'setup': 'token'},
+                {'id': 'oauth_app', 'label': 'OAuth app', 'kind': 'oauth_app', 'hosts': [], 'setup': 'oauth_app'},
+                {'id': 'registry', 'label': 'Container registry', 'kind': 'registry', 'hosts': [], 'setup': 'registry'},
+                {'id': 'context7', 'label': 'Context7', 'kind': 'mcp', 'hosts': [], 'setup': 'mcp',
+                 'aliases': ['docs'], 'description': 'Current documentation of code libraries.',
+                 'group': 'Agent tools', 'ways': ['sign_in']},
+                {'id': 'openai', 'label': 'OpenAI', 'kind': 'token', 'hosts': ['api.openai.com'], 'setup': 'token',
+                 'aliases': ['gpt'], 'description': 'Models and APIs of OpenAI.', 'group': 'Agent tools',
+                 'ways': ['token']},
+                {'id': 'sentry', 'label': 'Sentry', 'kind': 'mcp', 'hosts': [], 'setup': 'mcp',
+                 'aliases': ['errors'], 'description': 'Errors, issues and performance data of your apps.',
+                 'group': 'Monitoring and analytics', 'ways': ['sign_in', 'token'], 'url': 'https://mcp.sentry.dev/mcp'},
+                {'id': 'slack', 'label': 'Slack', 'kind': 'oauth2', 'hosts': ['slack.com'], 'setup': 'oauth2',
+                 'description': 'Messages, channels and workspaces.', 'group': 'Communication',
+                 'ways': ['sign_in', 'token']},
+                {'id': 'stripe', 'label': 'Stripe', 'kind': 'oauth2', 'hosts': ['api.stripe.com'], 'setup': 'oauth2',
+                 'aliases': ['payments', 'billing'], 'description': 'Payments, customers, invoices and subscriptions.',
+                 'group': 'Business', 'ways': ['sign_in', 'token']},
+                {'id': 'linear', 'label': 'Linear', 'kind': 'oauth2', 'hosts': ['api.linear.app'], 'setup': 'oauth2',
+                 'aliases': ['issues'], 'description': 'Issues, projects and cycles.', 'group': 'Work and design',
+                 'ways': ['sign_in']},
+            ]
+            if state.get('old_api'):
+                for row in rows:
+                    row.pop('ways', None)
+                    row.pop('group', None)
+                    row.pop('description', None)
+            return rows
 
         def connection_rows():
-            return [
+            rows = [
                 {'id': 'conn_a', 'name': 'github', 'provider': 'github', 'account': 'acme', 'status': 'active', 'created_ms': 0},
                 {'id': 'conn_b', 'name': 'tailscale', 'provider': 'tailscale', 'account': 'acme.ts.net', 'status': 'active', 'created_ms': 0},
                 {'id': 'conn_c', 'name': 'slack', 'provider': 'slack', 'account': 'acme.slack.com', 'status': 'reconnect', 'created_ms': 0},
             ]
+            if state.get('service_rows'):
+                rows[0] = {'id': 'conn_a', 'name': 'sentry', 'provider': 'token', 'service': 'sentry',
+                           'account': 'acme', 'status': 'active', 'created_ms': 0}
+            return rows
 
         def profile_row(name='web-team', **overrides):
             row = {
@@ -30,6 +71,8 @@ class ConnectionsMixin:
         def route(method, path, body):
             base = path.split('?', 1)[0]
             requests.append((method, path, body))
+            if method == 'GET' and base == '/connection-providers':
+                return 200, {}, provider_catalog()
             if method == 'GET' and base == '/projects/default':
                 if state.get('project_refused'):
                     return 403, {}, error_body('forbidden_permission')
@@ -55,17 +98,26 @@ class ConnectionsMixin:
                         },
                     }
                 if provider == 'token':
-                    return 201, {}, {
+                    service = data.get('service', data['name'])
+                    answer = {
                         'id': 'conn_s', 'project': 'proj_x', 'name': data['name'],
-                        'provider': 'token', 'account': data.get('service', data['name']), 'status': 'active', 'created_ms': 0,
+                        'provider': 'token', 'account': service, 'status': 'active', 'created_ms': 0,
                     }
+                    if not state.get('old_api') and 'service' in data:
+                        answer['service'] = data['service']
+                    if service == 'sentry':
+                        answer['url'] = 'https://mcp.sentry.dev/mcp'
+                    return 201, {}, answer
                 if provider == 'mcp':
                     return 201, {}, {
                         'id': 'conn_m', 'project': 'proj_x', 'name': data.get('name', 'mcp'),
                         'provider': 'mcp', 'account': 'example.com', 'status': 'active', 'created_ms': 0,
+                        'url': data['url'],
                     }
                 if provider == 'oauth_app':
                     return 200, {}, {'id': 'conn_o', 'authorize_url': 'https://example.com/oauth/authorize?state=o'}
+                if provider == 'sentry':
+                    return 200, {}, {'id': 'conn_e', 'authorize_url': 'https://mcp.sentry.dev/oauth?state=e'}
                 if provider == 'linear':
                     return 400, {}, error_body('provider_unavailable')
                 if provider == 'slack':
@@ -92,6 +144,15 @@ class ConnectionsMixin:
                     'id': 'conn_m', 'project': 'proj_x', 'name': 'docs', 'provider': 'mcp', 'account': 'mcp.example.com',
                     'url': 'https://mcp.example.com/mcp', 'status': 'active', 'created_ms': 0, 'used_by': {'count': 0, 'first': []},
                 }
+            if method == 'GET' and base == '/connections/sentry':
+                row = {
+                    'id': 'conn_e', 'project': 'proj_x', 'name': 'sentry', 'provider': 'token', 'account': 'sentry',
+                    'url': 'https://mcp.sentry.dev/mcp', 'status': 'active', 'created_ms': 0,
+                    'used_by': {'count': 0, 'first': []},
+                }
+                if not state.get('old_api'):
+                    row['service'] = 'sentry'
+                return 200, {}, row
             if method == 'PATCH' and base == '/connections/github':
                 data = json.loads(body)
                 return 200, {}, {
@@ -162,7 +223,8 @@ class ConnectionsMixin:
             added = self.run_cli('connection', 'add', 'github')
             self.assertIn('connected github', added.stdout.decode())
             self.assertIn('https://github.com/login/oauth/authorize?state=s', added.stdout.decode())
-            self.assertEqual(json.loads(requests[0][2]), {'provider': 'github'})
+            body = json.loads(next(body for method, path, body in requests if method == 'POST' and path == '/connections'))
+            self.assertEqual(body, {'provider': 'github'})
             self.assertTrue(any(method == 'GET' and path == '/connections/conn_a' for method, path, _ in requests))
             self.assertGreaterEqual(state['list_polls'], 2)
 
@@ -194,7 +256,7 @@ class ConnectionsMixin:
                 environment={'SI_PROJECT': 'staging'},
             )
             self.assertEqual(added.stdout.decode().splitlines()[0], 'conn_a')
-            body = json.loads(requests[0][2])
+            body = json.loads(next(body for method, path, body in requests if method == 'POST' and path == '/connections'))
             self.assertEqual(body, {
                 'provider': 'slack', 'name': 'team-slack', 'scopes': ['chat:write'], 'project': 'staging',
             })
@@ -315,6 +377,164 @@ class ConnectionsMixin:
             self.assertEqual(finish[0][1], '/connections/conn_t/finish')
             self.assertEqual(json.loads(finish[0][2]), {'client_id': 'kQ3xCNTRL', 'tag': 'tag:slashinfra'})
             self.assertNotIn(b'kQ3xCNTRL', first.stdout)
+
+        expected_catalog = provider_catalog()
+        with self.subTest(step='T05 point 1: connection add lists the service catalog'):
+            requests.clear()
+            catalog = self.run_cli('connection', 'add')
+            self.assertEqual(catalog.stdout.decode(), (
+                'Code and CI\n'
+                '  github     Repositories, pull requests, issues and actions.\n'
+                'Build and host\n'
+                '  tailscale  Your private network.\n'
+                'Agent tools\n'
+                '  context7   Current documentation of code libraries.\n'
+                '  openai     Models and APIs of OpenAI.\n'
+                'Monitoring and analytics\n'
+                '  sentry     Errors, issues and performance data of your apps.\n'
+                'Communication\n'
+                '  slack      Messages, channels and workspaces.\n'
+                'Business\n'
+                '  stripe     Payments, customers, invoices and subscriptions.\n'
+                'Work and design\n'
+                '  linear     Issues, projects and cycles.\n'
+                'Anything else\n'
+                '  mcp        Any MCP server by its URL.\n'
+                '  token      An API key or token for hosts that you name.\n'
+                '  oauth-app  Your own OAuth app.\n'
+                '  registry   A private container registry.\n'
+                '\n'
+                'Connect one: si connection add <service>\n'
+            ))
+            self.assertEqual(requests, [('GET', '/connection-providers', b'')])
+            requests.clear()
+            catalog_json = self.run_cli('connection', 'add', '--json', piped=True)
+            self.assertEqual(json.loads(catalog_json.stdout), expected_catalog)
+            narrow = self.run_cli('connection', 'add', columns=40)
+            sentry_line = next(line for line in narrow.stdout.decode().splitlines() if line.strip().startswith('sentry'))
+            self.assertEqual(len(sentry_line), 40)
+            self.assertTrue(sentry_line.endswith('…'))
+            piped = self.run_cli('connection', 'add', piped=True)
+            self.assertIn('Errors, issues and performance data of your apps.', piped.stdout.decode())
+            self.assertNotIn('…', piped.stdout.decode())
+
+        with self.subTest(step='T05 point 2: connection add resolves services and checks their ways'):
+            requests.clear()
+            by_label = self.run_cli('connection', 'add', 'SENTRY', '--no-wait')
+            self.assertEqual(by_label.stdout.decode().splitlines(), ['conn_e', 'https://mcp.sentry.dev/oauth?state=e'])
+            self.assertEqual(requests[0][:2], ('GET', '/connection-providers'))
+            self.assertEqual(json.loads(next(body for method, path, body in requests if method == 'POST')), {'provider': 'sentry'})
+            requests.clear()
+            by_alias = self.run_cli('connection', 'add', 'errors', '--token-stdin', input=b'key\n')
+            self.assertEqual(by_alias.stdout.decode(), 'connected sentry\n')
+            self.assertEqual(requests[0][:2], ('GET', '/connection-providers'))
+            self.assertEqual(
+                json.loads(next(body for method, path, body in requests if method == 'POST')),
+                {'provider': 'token', 'service': 'sentry', 'name': 'sentry', 'token': 'key'},
+            )
+            requests.clear()
+            unknown = self.run_cli('connection', 'add', 'sentr', code=2)
+            self.assertIn(b'error: no service "sentr"; did you mean sentry? (invalid_arguments)', unknown.stderr)
+            self.assertIn(b'fix: run si connection add to list the services, or si connection add mcp <url> for any MCP server', unknown.stderr)
+            self.assertEqual([(method, path) for method, path, _ in requests], [('GET', '/connection-providers')])
+            prefixed = self.run_cli('connection', 'add', 'stri', code=2)
+            self.assertIn(b'no service "stri"; did you mean stripe?', prefixed.stderr)
+            distant = self.run_cli('connection', 'add', 'zzzz', code=2)
+            self.assertIn(b'no service "zzzz"', distant.stderr)
+            self.assertNotIn(b'did you mean', distant.stderr)
+            requests.clear()
+            no_key = self.run_cli('connection', 'add', 'openai', code=2)
+            self.assertIn(
+                b'error: OpenAI takes an API key; pipe it in:\n  printf \'%s\' "$TOKEN" | si connection add openai --token-stdin',
+                no_key.stderr,
+            )
+            self.assertEqual([(method, path) for method, path, _ in requests], [('GET', '/connection-providers')])
+            requests.clear()
+            wrong_way = self.run_cli('connection', 'add', 'github', '--token-stdin', input=b'key\n', code=2)
+            self.assertIn(b'error: GitHub connects with a sign-in, not a token; run si connection add github', wrong_way.stderr)
+            self.assertEqual([(method, path) for method, path, _ in requests], [('GET', '/connection-providers')])
+
+        with self.subTest(step='T05 point 2: older API without ways or service still accepts a token and lists'):
+            state['old_api'] = True
+            try:
+                requests.clear()
+                added = self.run_cli('connection', 'add', 'github', '--token-stdin', input=b'old-key\n')
+                self.assertEqual(added.stdout.decode(), 'connected github\n')
+                self.assertEqual(
+                    json.loads(next(body for method, path, body in requests if method == 'POST')),
+                    {'provider': 'token', 'service': 'github', 'name': 'github', 'token': 'old-key'},
+                )
+                listed = self.run_cli('connection', 'ls')
+                self.assertEqual(listed.stdout.decode(), (
+                    'NAME       PROVIDER   ACCOUNT         STATUS\n'
+                    'github     github     acme            active\n'
+                    'tailscale  tailscale  acme.ts.net     active\n'
+                    'slack      slack      acme.slack.com  reconnect\n'
+                ))
+                shown = self.run_cli('connection', 'show', 'sentry')
+                self.assertNotIn(b'service:', shown.stdout)
+            finally:
+                state['old_api'] = False
+
+        with self.subTest(step='T05 point 3: connection add prints the next commands'):
+            requests.clear()
+            direct = self.run_cli('connection', 'add', 'sentry', '--token-stdin', input=b'key\n')
+            self.assertEqual(direct.stdout.decode(), 'connected sentry\n')
+            self.assertEqual(direct.stderr.decode(), (
+                'next:\n'
+                '  si connection attach <SVM> sentry\n'
+                '  claude mcp add --scope user --transport http sentry https://mcp.sentry.dev/mcp     (in the SVM)\n'
+            ))
+            quoted = self.run_cli('connection', 'add', 'mcp', 'https://mcp.example.com/mcp?login', '--name', 'docs')
+            self.assertIn(
+                b"  claude mcp add --scope user --transport http docs 'https://mcp.example.com/mcp?login'     (in the SVM)\n", quoted.stderr,
+            )
+            without_url = self.run_cli('connection', 'add', 'stripe', '--token-stdin', input=b'key\n')
+            self.assertEqual(without_url.stdout.decode(), 'connected stripe\n')
+            self.assertEqual(without_url.stderr.decode(), 'next:\n  si connection attach <SVM> stripe\n')
+            json_add = self.run_cli('connection', 'add', 'sentry', '--token-stdin', '--json', input=b'key\n', piped=True)
+            self.assertEqual(json.loads(json_add.stdout)['name'], 'sentry')
+            self.assertNotIn(b'next:', json_add.stderr)
+            no_wait = self.run_cli(
+                'connection', 'add', 'mcp', 'https://mcp.example.com/sse', '--name', 'docs',
+                '--token-stdin', '--no-wait', input=b'key\n',
+            )
+            self.assertEqual(no_wait.stdout.decode(), 'connected docs\n')
+            self.assertNotIn(b'next:', no_wait.stderr)
+            reconnected = self.run_cli('connection', 'reconnect', 'slack')
+            self.assertIn('connected slack', reconnected.stdout.decode())
+            self.assertNotIn(b'next:', reconnected.stderr)
+
+        with self.subTest(step='T05 point 4: connection ls and show name the service'):
+            state['service_rows'] = True
+            try:
+                listed = self.run_cli('connection', 'ls')
+                self.assertEqual(listed.stdout.decode(), (
+                    'NAME       PROVIDER   ACCOUNT         STATUS\n'
+                    'sentry     sentry     acme            active\n'
+                    'tailscale  tailscale  acme.ts.net     active\n'
+                    'slack      slack      acme.slack.com  reconnect\n'
+                ))
+            finally:
+                state['service_rows'] = False
+            shown = self.run_cli('connection', 'show', 'sentry').stdout.decode().splitlines()
+            provider = shown.index('provider:    token')
+            service = shown.index('service:     sentry')
+            account = shown.index('account:     sentry')
+            self.assertLess(provider, service)
+            self.assertLess(service, account)
+
+        with self.subTest(step='T05 point 5: provider help and completion'):
+            help_output = self.run_cli('connection', 'add', '--help').stdout.decode()
+            self.assertIn('The service, such as github, linear or sentry; without one, list them all', help_output)
+            self.assertIn('Examples:\n  si connection add\n  si connection add sentry\n', help_output)
+            requests.clear()
+            completion = self.complete(['si', 'connection', 'add', ''], 3)
+            self.assertEqual(completion.returncode, 0, completion.stderr.decode())
+            candidates = set(completion.stdout.decode().splitlines())
+            self.assertTrue({'github', 'sentry', 'oauth-app'}.issubset(candidates), candidates)
+            self.assertNotIn('oauth_app', candidates)
+            self.assertTrue(any(method == 'GET' and path == '/connection-providers' for method, path, _ in requests))
 
         with self.subTest(step='profile create from an SVM sends from_svm and the workload flags'):
             requests.clear()

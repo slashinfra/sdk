@@ -41,6 +41,9 @@ pub(super) fn run(
             token_url,
             no_wait,
         } => {
+            let Some(provider) = provider.as_deref() else {
+                return list_providers(&connection, json_output);
+            };
             if provider == "registry" {
                 reject(
                     provider,
@@ -121,6 +124,7 @@ pub(super) fn run(
                         tag,
                         client_id,
                         json_output,
+                        false,
                     );
                 }
                 let mut body = json!({"provider": "tailscale"});
@@ -144,6 +148,7 @@ pub(super) fn run(
                         client_id.as_deref(),
                         project,
                         tag.as_deref().unwrap_or(""),
+                        false,
                     )
                 } else {
                     created_answer(
@@ -344,88 +349,100 @@ pub(super) fn run(
                     false,
                     None,
                 )
-            } else if *token_stdin {
-                reject(
-                    provider,
-                    &[
-                        ("--url", url.is_some()),
-                        ("--scope", !scope.is_empty()),
-                        ("--tag", tag.is_some()),
-                        ("--client-id", client_id.is_some()),
-                        ("--client-secret-stdin", *client_secret_stdin),
-                        ("--host", !host.is_empty()),
-                        ("--username", username.is_some()),
-                        ("--role-arn", role_arn.is_some()),
-                        ("--key-file", key_file.is_some()),
-                        ("--header", header.is_some()),
-                        ("--issuer", issuer.is_some()),
-                        ("--authorize-url", authorize_url.is_some()),
-                        ("--token-url", token_url.is_some()),
-                        ("--no-wait", *no_wait),
-                    ],
-                )?;
-                let token = read_token(provider)?;
-                let mut body = json!({
-                    "provider": "token",
-                    "service": provider,
-                    "name": name.as_deref().unwrap_or(provider),
-                    "token": token,
-                });
-                project_field(&mut body, project);
-                let answer: Value = auth::checked(
-                    connection.send_json(Method::POST, "/connections", &body)?,
-                    "run si connection add --help",
-                )?
-                .body_json()?;
-                created_answer(
-                    &connection,
-                    &answer,
-                    json_output,
-                    provider,
-                    *no_wait,
-                    false,
-                    None,
-                )
             } else {
-                reject(
-                    provider,
-                    &[
-                        ("--url", url.is_some()),
-                        ("--tag", tag.is_some()),
-                        ("--client-id", client_id.is_some()),
-                        ("--client-secret-stdin", *client_secret_stdin),
-                        ("--host", !host.is_empty()),
-                        ("--username", username.is_some()),
-                        ("--role-arn", role_arn.is_some()),
-                        ("--key-file", key_file.is_some()),
-                        ("--header", header.is_some()),
-                        ("--issuer", issuer.is_some()),
-                        ("--authorize-url", authorize_url.is_some()),
-                        ("--token-url", token_url.is_some()),
-                    ],
-                )?;
-                let mut body = json!({"provider": provider});
-                if let Some(name) = name {
-                    field(&mut body, "name", json!(name));
+                let catalog = providers(&connection)?;
+                let row = resolve_service(&catalog, provider)?;
+                let id = row
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or("the API did not name the service")?;
+                let label = row
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .filter(|label| !label.is_empty())
+                    .unwrap_or(id);
+                if let Some(ways) = row.get("ways").and_then(Value::as_array) {
+                    let has_token = ways.iter().any(|way| way.as_str() == Some("token"));
+                    let only_token =
+                        has_token && ways.iter().all(|way| way.as_str() == Some("token"));
+                    if only_token && !*token_stdin {
+                        return Err(usage(format!(
+                            "{label} takes an API key; pipe it in:\n  printf '%s' \"$TOKEN\" | si connection add {id} --token-stdin"
+                        )));
+                    }
+                    if *token_stdin && !has_token {
+                        return Err(usage(format!(
+                            "{label} connects with a sign-in, not a token; run si connection add {id}"
+                        )));
+                    }
                 }
-                if !scope.is_empty() {
-                    field(&mut body, "scopes", json!(scope));
+                if *token_stdin {
+                    reject(
+                        id,
+                        &[
+                            ("--url", url.is_some()),
+                            ("--scope", !scope.is_empty()),
+                            ("--tag", tag.is_some()),
+                            ("--client-id", client_id.is_some()),
+                            ("--client-secret-stdin", *client_secret_stdin),
+                            ("--host", !host.is_empty()),
+                            ("--username", username.is_some()),
+                            ("--role-arn", role_arn.is_some()),
+                            ("--key-file", key_file.is_some()),
+                            ("--header", header.is_some()),
+                            ("--issuer", issuer.is_some()),
+                            ("--authorize-url", authorize_url.is_some()),
+                            ("--token-url", token_url.is_some()),
+                            ("--no-wait", *no_wait),
+                        ],
+                    )?;
+                    let token = read_token(id)?;
+                    let mut body = json!({
+                        "provider": "token",
+                        "service": id,
+                        "name": name.as_deref().unwrap_or(id),
+                        "token": token,
+                    });
+                    project_field(&mut body, project);
+                    let answer: Value = auth::checked(
+                        connection.send_json(Method::POST, "/connections", &body)?,
+                        "run si connection add --help",
+                    )?
+                    .body_json()?;
+                    created_answer(&connection, &answer, json_output, id, *no_wait, false, None)
+                } else {
+                    reject(
+                        id,
+                        &[
+                            ("--url", url.is_some()),
+                            ("--tag", tag.is_some()),
+                            ("--client-id", client_id.is_some()),
+                            ("--client-secret-stdin", *client_secret_stdin),
+                            ("--host", !host.is_empty()),
+                            ("--username", username.is_some()),
+                            ("--role-arn", role_arn.is_some()),
+                            ("--key-file", key_file.is_some()),
+                            ("--header", header.is_some()),
+                            ("--issuer", issuer.is_some()),
+                            ("--authorize-url", authorize_url.is_some()),
+                            ("--token-url", token_url.is_some()),
+                        ],
+                    )?;
+                    let mut body = json!({"provider": id});
+                    if let Some(name) = name {
+                        field(&mut body, "name", json!(name));
+                    }
+                    if !scope.is_empty() {
+                        field(&mut body, "scopes", json!(scope));
+                    }
+                    project_field(&mut body, project);
+                    let answer: Value = auth::checked(
+                        connection.send_json(Method::POST, "/connections", &body)?,
+                        "run si connection add --help",
+                    )?
+                    .body_json()?;
+                    created_answer(&connection, &answer, json_output, id, *no_wait, false, None)
                 }
-                project_field(&mut body, project);
-                let answer: Value = auth::checked(
-                    connection.send_json(Method::POST, "/connections", &body)?,
-                    "run si connection add --help",
-                )?
-                .body_json()?;
-                created_answer(
-                    &connection,
-                    &answer,
-                    json_output,
-                    provider,
-                    *no_wait,
-                    false,
-                    None,
-                )
             }
         }
         ConnectionCommand::Ls => list(&connection, json_output),
@@ -453,6 +470,9 @@ pub(super) fn run(
                 println!("name:        {}", name_of(&row, reference));
                 println!("project:     {}", text(&row, "project"));
                 println!("provider:    {}", text(&row, "provider"));
+                if let Some(service) = row.get("service").and_then(Value::as_str) {
+                    println!("service:     {service}");
+                }
                 println!("account:     {}", text(&row, "account"));
                 if let Some(url) = row.get("url").and_then(Value::as_str) {
                     println!("url:         {url}");
@@ -495,7 +515,7 @@ pub(super) fn run(
             )?
             .body_json()?;
             if answer.get("setup").is_some() {
-                tailscale_flow(&connection, &answer, json_output, None, project, "")
+                tailscale_flow(&connection, &answer, json_output, None, project, "", true)
             } else {
                 created_answer(
                     &connection,
@@ -609,7 +629,10 @@ fn list(connection: &Connection, json_output: bool) -> Result<u8> {
             .map(|row| {
                 vec![
                     name_of(row, "connection"),
-                    text(row, "provider"),
+                    row.get("service")
+                        .and_then(Value::as_str)
+                        .filter(|service| !service.is_empty())
+                        .map_or_else(|| text(row, "provider"), str::to_owned),
                     text(row, "account"),
                     text(row, "status"),
                 ]
@@ -617,6 +640,187 @@ fn list(connection: &Connection, json_output: bool) -> Result<u8> {
             .collect(),
     )?;
     Ok(0)
+}
+
+fn providers(connection: &Connection) -> Result<Value> {
+    auth::checked(
+        connection.send(Method::GET, "/connection-providers", vec![])?,
+        "run si connection add --help",
+    )?
+    .body_json()
+}
+
+fn provider_id(row: &Value) -> String {
+    let id = row.get("id").and_then(Value::as_str).unwrap_or("");
+    if id == "oauth_app" {
+        "oauth-app".into()
+    } else {
+        id.into()
+    }
+}
+
+fn provider_description(row: &Value) -> String {
+    match row.get("id").and_then(Value::as_str) {
+        Some("mcp") => "Any MCP server by its URL.".into(),
+        Some("token") => "An API key or token for hosts that you name.".into(),
+        Some("oauth_app" | "oauth-app") => "Your own OAuth app.".into(),
+        Some("registry") => "A private container registry.".into(),
+        _ => row
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .into(),
+    }
+}
+
+fn fit_description(description: &str, columns: usize, prefix: usize) -> String {
+    let available = columns.saturating_sub(prefix);
+    if description.chars().count() <= available {
+        return description.into();
+    }
+    if available == 0 {
+        return String::new();
+    }
+    let mut cut: String = description.chars().take(available - 1).collect();
+    cut.push('…');
+    cut
+}
+
+fn list_providers(connection: &Connection, json_output: bool) -> Result<u8> {
+    let catalog = providers(connection)?;
+    if json_output {
+        write_json(&catalog)?;
+        return Ok(0);
+    }
+    let rows = catalog
+        .as_array()
+        .ok_or("the API did not return a provider list")?;
+    let ids: Vec<String> = rows.iter().map(provider_id).collect();
+    let width = ids.iter().map(|id| id.chars().count()).max().unwrap_or(0);
+    let columns = io::stdout().is_terminal().then(|| {
+        crossterm::terminal::size().map_or(80, |(columns, _)| {
+            if columns == 0 {
+                80
+            } else {
+                usize::from(columns)
+            }
+        })
+    });
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut ungrouped = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        if let Some(group) = row
+            .get("group")
+            .and_then(Value::as_str)
+            .filter(|group| !group.is_empty())
+        {
+            if let Some((_, indexes)) = groups.iter_mut().find(|(name, _)| name == group) {
+                indexes.push(index);
+            } else {
+                groups.push((group.to_owned(), vec![index]));
+            }
+        } else {
+            ungrouped.push(index);
+        }
+    }
+    if !ungrouped.is_empty() {
+        groups.push(("Anything else".into(), ungrouped));
+    }
+    for (group, indexes) in groups {
+        println!("{group}");
+        for index in indexes {
+            let id = ids.get(index).map_or("", String::as_str);
+            let description = rows
+                .get(index)
+                .map_or_else(String::new, provider_description);
+            let description = columns.map_or(description.clone(), |columns| {
+                fit_description(&description, columns, 2 + width + 2)
+            });
+            let padding = " ".repeat(width.saturating_sub(id.chars().count()));
+            println!("  {id}{padding}  {description}");
+        }
+    }
+    println!();
+    println!("Connect one: si connection add <service>");
+    Ok(0)
+}
+
+fn resolve_service<'a>(catalog: &'a Value, word: &str) -> Result<&'a Value> {
+    let rows = catalog
+        .as_array()
+        .ok_or("the API did not return a provider list")?;
+    if let Some(row) = rows
+        .iter()
+        .find(|row| row.get("id").and_then(Value::as_str) == Some(word))
+    {
+        return Ok(row);
+    }
+    if let Some(row) = rows.iter().find(|row| {
+        row.get("label")
+            .and_then(Value::as_str)
+            .is_some_and(|label| label.eq_ignore_ascii_case(word))
+            || row
+                .get("aliases")
+                .and_then(Value::as_array)
+                .is_some_and(|aliases| {
+                    aliases.iter().any(|alias| {
+                        alias
+                            .as_str()
+                            .is_some_and(|alias| alias.eq_ignore_ascii_case(word))
+                    })
+                })
+    }) {
+        return Ok(row);
+    }
+    let lowercase = word.to_lowercase();
+    let suggestion = rows
+        .iter()
+        .filter_map(|row| row.get("id").and_then(Value::as_str))
+        .filter_map(|id| {
+            let candidate = id.to_lowercase();
+            let distance = edit_distance(&lowercase, &candidate);
+            (distance <= if lowercase.chars().count() < 5 { 1 } else { 2 }
+                || candidate.starts_with(&lowercase)
+                || lowercase.starts_with(&candidate))
+            .then_some((distance, id))
+        })
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, id)| id);
+    let message = match suggestion {
+        Some(id) => format!("no service \"{word}\"; did you mean {id}?"),
+        None => format!("no service \"{word}\""),
+    };
+    Err(crate::refusal(
+        "invalid_arguments",
+        message,
+        "run si connection add to list the services, or si connection add mcp <url> for any MCP server",
+        None,
+    ))
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left_char) in left.chars().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right_char) in right.iter().enumerate() {
+            let substitution = previous
+                .get(column)
+                .copied()
+                .unwrap_or(column)
+                .saturating_add(usize::from(left_char != *right_char));
+            let deletion = previous
+                .get(column + 1)
+                .copied()
+                .unwrap_or(column + 1)
+                .saturating_add(1);
+            let insertion = current.last().copied().unwrap_or(0).saturating_add(1);
+            let value = substitution.min(deletion).min(insertion);
+            current.push(value);
+        }
+        previous = current;
+    }
+    previous.last().copied().unwrap_or(0)
 }
 
 fn reject(provider: &str, flags: &[(&str, bool)]) -> Result<()> {
@@ -813,6 +1017,9 @@ fn created_answer(
         };
         let row = wait_for(connection, id, provider, reconnect.is_some(), &retry)?;
         println!("connected {}", name_of(&row, provider));
+        if reconnect.is_none() {
+            print_next(&row, provider);
+        }
         return Ok(0);
     }
     if json_output {
@@ -827,7 +1034,34 @@ fn created_answer(
     } else {
         println!("connected {}", name_of(answer, provider));
     }
+    if !json_output && !no_wait && !registry && reconnect.is_none() {
+        print_next(answer, provider);
+    }
     Ok(0)
+}
+
+/// A value as one shell word: single quotes around it when a shell would read a character of it.
+fn shell_word(value: &str) -> String {
+    if value
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || ":/._-".contains(character))
+    {
+        value.to_owned()
+    } else {
+        format!("'{}'", value.replace('\'', "'\\''"))
+    }
+}
+
+fn print_next(answer: &Value, fallback: &str) {
+    let name = name_of(answer, fallback);
+    eprintln!("next:");
+    eprintln!("  si connection attach <SVM> {name}");
+    if let Some(url) = answer.get("url").and_then(Value::as_str) {
+        eprintln!(
+            "  claude mcp add --scope user --transport http {name} {}     (in the SVM)",
+            shell_word(url)
+        );
+    }
 }
 
 /// Polls `GET /connections/:id` until the callback stored the connection (404 until then) or the flow expires.
@@ -872,6 +1106,7 @@ fn tailscale_flow(
     client_id: Option<&str>,
     project: Option<&str>,
     fallback_tag: &str,
+    reconnect: bool,
 ) -> Result<u8> {
     let setup = answer
         .get("setup")
@@ -889,7 +1124,7 @@ fn tailscale_flow(
     let key = pending_key(connection, project);
     set_pending_tailscale(&key, id, tag)?;
     if let Some(client_id) = client_id {
-        return finish_tailscale(connection, &key, id, tag, client_id, json_output);
+        return finish_tailscale(connection, &key, id, tag, client_id, json_output, reconnect);
     }
     let interactive = io::stdin().is_terminal() && io::stderr().is_terminal() && !json_output;
     if !interactive {
@@ -920,7 +1155,7 @@ fn tailscale_flow(
             "enter the Client ID from Tailscale, or pass --client-id; run si connection add tailscale --help",
         ));
     }
-    finish_tailscale(connection, &key, id, tag, client_id, json_output)
+    finish_tailscale(connection, &key, id, tag, client_id, json_output, reconnect)
 }
 
 fn finish_tailscale(
@@ -930,6 +1165,7 @@ fn finish_tailscale(
     tag: &str,
     client_id: &str,
     json_output: bool,
+    reconnect: bool,
 ) -> Result<u8> {
     let body = json!({"client_id": client_id, "tag": tag});
     let answer: Value = auth::checked(
@@ -946,6 +1182,9 @@ fn finish_tailscale(
         write_json(&answer)?;
     } else {
         println!("connected {}", name_of(&answer, "tailscale"));
+        if !reconnect {
+            print_next(&answer, "tailscale");
+        }
     }
     Ok(0)
 }
