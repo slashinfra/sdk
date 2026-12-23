@@ -226,10 +226,50 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Rename a connection
-     * @description Changes the name of a connection; it changes only `name`, unique in its project under the secret name rules.
+     * Update a connection
+     * @description Changes the name of a connection, or replaces the client secret of its own OAuth app. A new secret needs no new sign-in; the next refresh uses it. A sign-in in progress for the same connection ends. A connection without a client secret answers 400 `bad_request`.
      */
     patch: operations["connections.update"];
+    trace?: never;
+  };
+  "/connections/{ref}/attach": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Attach a connection to many SVMs
+     * @description Attaches one connection to up to 100 SVMs of its project, named in `svms` or selected by `labels`. Every SVM is changed on its own: the answer lists it in `attached` or, with an error code, in `failed`, so one refusal does not stop the others. An SVM that already has the connection counts as attached. More than 100 matching SVMs answer `next_cursor`; send it with the same labels to continue. Needs `svms:write` and `connections:use`; an SVM credential needs an access rule for each target. A connection in `reconnect` answers 409 `connection_not_active` and changes nothing.
+     */
+    post: operations["connections.attach"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/connections/{ref}/detach": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Detach a connection from many SVMs
+     * @description Detaches one connection from up to 100 SVMs of its project, named in `svms` or selected by `labels`. Every SVM is changed on its own: the answer lists it in `detached` or, with an error code, in `failed`. An SVM without the connection counts as detached. More than 100 matching SVMs answer `next_cursor`; send it with the same labels to continue. Needs `svms:write`, never `connections:use`. Awake SVMs lose the access at their next request.
+     */
+    post: operations["connections.detach"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/connections/{ref}/reconnect": {
@@ -2407,6 +2447,29 @@ export interface components {
       /** @description The SVMs and profiles that use a connection: a count and the first three. */
       used_by?: components["schemas"]["ConnectionUsedBy"];
     };
+    /** @description How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header. */
+    ConnectionApiKeySendAs:
+      | "bearer"
+      | {
+          /** @description Basic authentication: a username, and the key as its password. */
+          basic: {
+            /** @description The username that goes before the key, without a colon. */
+            username: string;
+          };
+        }
+      | {
+          /** @description The header that carries the key. */
+          header: string;
+        };
+    /** @description The result of an attach for each SVM. */
+    ConnectionAttachAnswer: {
+      /** @description The SVMs that have the connection. */
+      attached: components["schemas"]["ConnectionAttachmentTarget"][];
+      /** @description The SVMs that were not changed. */
+      failed: components["schemas"]["ConnectionAttachmentFailure"][];
+      /** @description The cursor of the next label page. */
+      next_cursor: string | null;
+    };
     /**
      * @description One connection attached to an SVM or a profile: a connection id or name, or `{ connection }`.
      * @example github
@@ -2461,6 +2524,42 @@ export interface components {
        * @enum {string}
        */
       status: "active" | "reconnect";
+    };
+    /** @description The SVMs to change: by name or id, or by labels. */
+    ConnectionAttachmentBody:
+      | {
+          /** @description 1 to 100 SVM names or ids. */
+          svms: components["schemas"]["ConnectionAttachmentRef"][];
+        }
+      | {
+          /** @description The `next_cursor` of the previous answer. */
+          cursor?: string;
+          /** @description 1 to 32 labels; an SVM must have all of them. */
+          labels: {
+            [key: string]: string;
+          };
+        };
+    /** @description One SVM that was not changed, and why. */
+    ConnectionAttachmentFailure: {
+      /** @description The error code of the refusal. */
+      code: string;
+      /** @description The details of the error code, such as the `host` of a conflict. */
+      details?: {
+        [key: string]: unknown;
+      };
+      /** @description The SVM id; absent when no SVM matches the reference. */
+      id?: string;
+      /** @description The SVM name, or the reference that was sent when no SVM matches it. */
+      name: string;
+    };
+    /** @description The id or the name of one SVM. */
+    ConnectionAttachmentRef: string;
+    /** @description One SVM that now has the requested state. */
+    ConnectionAttachmentTarget: {
+      /** @description The SVM id. */
+      id: string;
+      /** @description The SVM name. */
+      name: string;
     };
     /** @description The authorize URL of the provider; the connection exists only after its callback. */
     ConnectionAuthorization: {
@@ -2586,6 +2685,26 @@ export interface components {
           service?: string;
           /** @description The pasted API token; never answered again. */
           token: string;
+        }
+      | {
+          /** @description Environment variables that the SVM sees, with placeholder values. */
+          env?: {
+            [key: string]: string;
+          };
+          /** @description The exact hosts that receive the key; required without `service`. */
+          hosts?: string[];
+          /** @description The API key; sealed in the vault and never answered. */
+          key: string;
+          /** @description The connection name, unique in its project. */
+          name?: string;
+          /** @description The project id or name that owns the connection; `default` when omitted. */
+          project?: string;
+          /** @constant */
+          provider: "api_key";
+          /** @description How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header. */
+          send_as?: components["schemas"]["ConnectionApiKeySendAs"];
+          /** @description A catalog service whose hosts and header the key uses; excludes `hosts`, `send_as` and `env`. */
+          service?: string;
         }
       | {
           /** @description The authorization URL of the app. */
@@ -2748,6 +2867,15 @@ export interface components {
     ConnectionCreateAnswer:
       | components["schemas"]["ConnectionAuthorization"]
       | components["schemas"]["ConnectionTailscaleAuthorization"];
+    /** @description The result of a detach for each SVM. */
+    ConnectionDetachAnswer: {
+      /** @description The SVMs that do not have the connection. */
+      detached: components["schemas"]["ConnectionAttachmentTarget"][];
+      /** @description The SVMs that were not changed. */
+      failed: components["schemas"]["ConnectionAttachmentFailure"][];
+      /** @description The cursor of the next label page. */
+      next_cursor: string | null;
+    };
     /** @description One connection with the rules that attach it to an SVM: the preset expansion of its provider. */
     ConnectionDetail: {
       /**
@@ -2769,6 +2897,11 @@ export interface components {
       env: {
         [key: string]: string;
       };
+      /**
+       * @description Present when the connection signs in with an OAuth app of yours that has a client secret: `PATCH` can replace it.
+       * @constant
+       */
+      has_client_secret?: true;
       /**
        * @description The connection id: `conn_` and ten symbols of the SVM id alphabet.
        * @example conn_6f1c0f0e8a
@@ -3102,13 +3235,15 @@ export interface components {
       /** @description The URL to paste the issuer, subject, scope and tag into Tailscale’s trust credentials page. */
       url: string;
     };
-    /** @description The new name of a connection. */
+    /** @description The new name, the new client secret, or both. */
     ConnectionUpdate: {
+      /** @description The new client secret of an own OAuth app; sealed in the vault and never answered. */
+      client_secret?: string;
       /**
        * @description The new name under the SVM name rules.
        * @example work-github
        */
-      name: string;
+      name?: string;
     };
     /** @description The SVMs and profiles that use a connection: a count and the first three. */
     ConnectionUsedBy: {
@@ -7597,7 +7732,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    /** @description The new name of a connection. */
+    /** @description The new name, the new client secret, or both. */
     requestBody: {
       content: {
         "application/json": components["schemas"]["ConnectionUpdate"];
@@ -7615,7 +7750,11 @@ export interface operations {
           "application/json": components["schemas"]["Connection"];
         };
       };
-      /** @description `invalid_name`: The name is not valid. */
+      /**
+       * @description `bad_request`: The request is not valid.
+       *     `connection_failed`: The connection could not be completed.
+       *     `invalid_name`: The name is not valid.
+       */
       400: {
         headers: {
           [name: string]: unknown;
@@ -7660,6 +7799,173 @@ export interface operations {
       };
       /** @description `name_taken`: This name is already used. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.attach": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The connection id, or its name in the project. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    /** @description The SVMs to change: by name or id, or by labels. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionAttachmentBody"];
+        "application/x-www-form-urlencoded": components["schemas"]["ConnectionAttachmentBody"];
+        "multipart/form-data": components["schemas"]["ConnectionAttachmentBody"];
+      };
+    };
+    responses: {
+      /** @description The result of an attach for each SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionAttachAnswer"];
+        };
+      };
+      /**
+       * @description `bad_request`: The request is not valid.
+       *     `invalid_cursor`: The cursor is not valid.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `connection_not_found`: This connection does not exist.
+       *     `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `connection_not_active`: This connection needs reconnecting. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "connections.detach": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The connection id, or its name in the project. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    /** @description The SVMs to change: by name or id, or by labels. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConnectionAttachmentBody"];
+        "application/x-www-form-urlencoded": components["schemas"]["ConnectionAttachmentBody"];
+        "multipart/form-data": components["schemas"]["ConnectionAttachmentBody"];
+      };
+    };
+    responses: {
+      /** @description The result of a detach for each SVM. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConnectionDetachAnswer"];
+        };
+      };
+      /**
+       * @description `bad_request`: The request is not valid.
+       *     `invalid_cursor`: The cursor is not valid.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `connection_not_found`: This connection does not exist.
+       *     `project_not_found`: This project does not exist.
+       *     `project_required`: This key covers several projects; name one.
+       */
+      404: {
         headers: {
           [name: string]: unknown;
         };

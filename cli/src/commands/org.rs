@@ -388,7 +388,7 @@ pub(crate) enum Profile {
 pub(crate) enum ConnectionCommand {
     /// Connect an account of a provider, an API token, an MCP server, an OAuth app, Tailscale or a registry.
     #[command(
-        after_help = "Examples:\n  si connection add\n  si connection add sentry\n  si connection add github\n  si connection add tailscale\n  si connection add stripe --token-stdin\n  si connection add token --name billing --host api.example.com --token-stdin\n  si connection add mcp https://example.com/mcp\n  si connection add oauth-app --name linear --client-id ID --client-secret-stdin --issuer https://linear.app --scope read --host api.linear.app\n  si connection add registry --host ghcr.io --username octo --token-stdin\n  si connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si connection add registry --host europe-docker.pkg.dev --key-file sa.json"
+        after_help = "Examples:\n  si connection add\n  si connection add sentry\n  si connection add github\n  si connection add tailscale\n  si connection add stripe --key-stdin\n  si connection add api-key --name billing --host api.example.com --key-stdin\n  si connection add mcp https://example.com/mcp\n  si connection add oauth-app --name linear --client-id ID --client-secret-stdin --issuer https://linear.app --scope read --host api.linear.app\n  si connection add registry --host ghcr.io --username octo --token-stdin\n  si connection add registry --host 123456789012.dkr.ecr.eu-west-1.amazonaws.com --role-arn arn:aws:iam::…:role/slashinfra-pull\n  si connection add registry --host europe-docker.pkg.dev --key-file sa.json"
     )]
     Add {
         /// The service, such as github, linear or sentry; without one, list them all.
@@ -412,6 +412,9 @@ pub(crate) enum ConnectionCommand {
         /// Read the OAuth client secret from standard input.
         #[arg(long = "client-secret-stdin")]
         client_secret_stdin: bool,
+        /// Read the API key from standard input; it is never a command-line argument.
+        #[arg(long = "key-stdin")]
+        key_stdin: bool,
         /// Read the token from standard input; it is never a command-line argument.
         #[arg(long = "token-stdin")]
         token_stdin: bool,
@@ -471,23 +474,35 @@ pub(crate) enum ConnectionCommand {
         #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
         connection: String,
     },
-    /// Attach connections to an SVM.
+    /// Attach connections to an SVM, or to every SVM with a label.
+    #[command(
+        override_usage = "si connection attach <SVM> <NAME>...\n       si connection attach --label KEY=VALUE <NAME>..."
+    )]
     Attach {
+        /// Every SVM with this label instead of one SVM; repeat it to narrow.
+        #[arg(long = "label", value_name = "KEY=VALUE")]
+        label: Vec<String>,
         /// The SVM to change.
-        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
-        svm: String,
+        #[arg(value_name = "SVM", required_unless_present = "label", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
         /// The connection ids or names to attach; repeat them.
-        #[arg(value_name = "NAME", required = true, add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        #[arg(value_name = "NAME", required_unless_present = "label", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
         connections: Vec<String>,
     },
-    /// Detach a connection from an SVM.
+    /// Detach connections from an SVM, or from every SVM with a label.
+    #[command(
+        override_usage = "si connection detach <SVM> <NAME>...\n       si connection detach --label KEY=VALUE <NAME>..."
+    )]
     Detach {
+        /// Every SVM with this label instead of one SVM; repeat it to narrow.
+        #[arg(long = "label", value_name = "KEY=VALUE")]
+        label: Vec<String>,
         /// The SVM to change.
-        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
-        svm: String,
-        /// The connection id or name to detach.
-        #[arg(value_name = "NAME", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
-        connection: String,
+        #[arg(value_name = "SVM", required_unless_present = "label", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// The connection ids or names to detach; repeat them.
+        #[arg(value_name = "NAME", required_unless_present = "label", add = ArgValueCandidates::new(|| client::list_candidates("/connections", "name")))]
+        connections: Vec<String>,
     },
 }
 #[derive(Subcommand)]

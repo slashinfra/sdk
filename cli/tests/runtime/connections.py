@@ -6,7 +6,8 @@ from .fixture import ID, error_body, svm_detail
 class ConnectionsMixin:
     def check_connections_and_profiles(self):
         requests = []
-        state = {'list_polls': 0, 'old_api': False, 'service_rows': False}
+        state = {'list_polls': 0, 'old_api': False, 'service_rows': False, 'old_attach': False, 'batch_pages': False,
+                 'batch_no_match': False, 'batch_fail': False}
 
         def provider_catalog():
             rows = [
@@ -97,6 +98,11 @@ class ConnectionsMixin:
                             'url': 'https://console.tailscale.com/admin/settings/trust-credentials/add',
                         },
                     }
+                if provider == 'api_key':
+                    return 201, {}, {
+                        'id': 'conn_k', 'project': 'proj_x', 'name': data['name'],
+                        'provider': 'token', 'account': data['hosts'][0], 'status': 'active', 'created_ms': 0,
+                    }
                 if provider == 'token':
                     service = data.get('service', data['name'])
                     answer = {
@@ -122,6 +128,31 @@ class ConnectionsMixin:
                     return 400, {}, error_body('provider_unavailable')
                 if provider == 'slack':
                     return 200, {}, {'id': 'conn_a', 'authorize_url': 'https://slack.com/oauth/v2/authorize?state=s'}
+            if method == 'POST' and base.startswith('/connections/') and base.endswith(('/attach', '/detach')):
+                if state.get('old_attach'):
+                    return 404, {}, error_body('not_found')
+                data = json.loads(body)
+                key = 'attached' if base.endswith('/attach') else 'detached'
+                if state.get('batch_no_match'):
+                    return 200, {}, {key: [], 'failed': [], 'next_cursor': None}
+                if state.get('batch_pages'):
+                    if data.get('cursor') == 'page2':
+                        return 200, {}, {key: [{'id': 'svm_2', 'name': 'ui'}], 'failed': [], 'next_cursor': None}
+                    return 200, {}, {
+                        key: [{'id': 'svm_1', 'name': 'api'}],
+                        'failed': [
+                            {'name': 'web', 'code': 'connection_conflict', 'details': {'host': 'api.example.com'}},
+                            {'name': 'ghost', 'code': 'svm_not_found'},
+                        ],
+                        'next_cursor': 'page2',
+                    }
+                if state.get('batch_fail'):
+                    return 200, {}, {
+                        key: [],
+                        'failed': [{'name': 'web', 'code': 'forbidden_permission'}],
+                        'next_cursor': None,
+                    }
+                return 200, {}, {key: [{'id': 'svm_1', 'name': 'api'}], 'failed': [], 'next_cursor': None}
             if method == 'GET' and base == '/connections/conn_a':
                 state['list_polls'] += 1
                 if state['list_polls'] == 1:
@@ -410,7 +441,7 @@ class ConnectionsMixin:
                 '  linear     Issues, projects and cycles.\n'
                 'Anything else\n'
                 '  mcp        Any MCP server by its URL.\n'
-                '  token      An API key or token for hosts that you name.\n'
+                '  api-key    An API key for hosts that you name.\n'
                 '  oauth-app  Your own OAuth app.\n'
                 '  registry   A private container registry.\n'
                 '\n'
@@ -455,7 +486,7 @@ class ConnectionsMixin:
             requests.clear()
             no_key = self.run_cli('connection', 'add', 'openai', code=2)
             self.assertIn(
-                b'error: OpenAI takes an API key; pipe it in:\n  printf \'%s\' "$TOKEN" | si connection add openai --token-stdin',
+                b'error: OpenAI takes an API key; pipe it in:\n  printf \'%s\' "$KEY" | si connection add openai --key-stdin',
                 no_key.stderr,
             )
             self.assertEqual([(method, path) for method, path, _ in requests], [('GET', '/connection-providers')])
@@ -538,13 +569,176 @@ class ConnectionsMixin:
             help_output = self.run_cli('connection', 'add', '--help').stdout.decode()
             self.assertIn('The service, such as github, linear or sentry; without one, list them all', help_output)
             self.assertIn('Examples:\n  si connection add\n  si connection add sentry\n', help_output)
+            self.assertIn('--key-stdin', help_output)
+            self.assertIn('--token-stdin', help_output)
+            self.assertNotIn('si connection add token', help_output)
+            self.assertIn('si connection add api-key --name billing --host api.example.com --key-stdin', help_output)
             requests.clear()
             completion = self.complete(['si', 'connection', 'add', ''], 3)
             self.assertEqual(completion.returncode, 0, completion.stderr.decode())
             candidates = set(completion.stdout.decode().splitlines())
-            self.assertTrue({'github', 'sentry', 'oauth-app'}.issubset(candidates), candidates)
+            self.assertTrue({'github', 'sentry', 'oauth-app', 'api-key'}.issubset(candidates), candidates)
             self.assertNotIn('oauth_app', candidates)
+            self.assertNotIn('token', candidates)
             self.assertTrue(any(method == 'GET' and path == '/connection-providers' for method, path, _ in requests))
+
+        with self.subTest(step='T17 point 1: connection attach and detach with labels'):
+            requests.clear()
+            state.update(batch_pages=False, batch_no_match=False, batch_fail=False, old_attach=False)
+            attached = self.run_cli('connection', 'attach', '--label', 'role=agent', 'sentry')
+            self.assertEqual(attached.stdout, b'')
+            self.assertEqual(attached.stderr.decode(), 'attached sentry to 1 SVM\n')
+            self.assertEqual(
+                [(method, path, json.loads(body)) for method, path, body in requests],
+                [('POST', '/connections/sentry/attach', {'labels': {'role': 'agent'}})],
+            )
+            requests.clear()
+            detached = self.run_cli('connection', 'detach', '--label', 'role=agent', 'sentry')
+            self.assertEqual(detached.stdout, b'')
+            self.assertEqual(detached.stderr.decode(), 'detached sentry from 1 SVM\n')
+            self.assertEqual(
+                [(method, path, json.loads(body)) for method, path, body in requests],
+                [('POST', '/connections/sentry/detach', {'labels': {'role': 'agent'}})],
+            )
+            requests.clear()
+            state['batch_pages'] = True
+            paged = self.run_cli('connection', 'attach', '--label', 'role=agent', '--label', 'env=prod', 'sentry', code=1)
+            self.assertEqual(
+                paged.stderr.decode(),
+                'attached sentry to 2 SVMs\n'
+                'web: This connection conflicts with another rule for the same host. (api.example.com)\n'
+                'ghost: This SVM does not exist.\n',
+            )
+            self.assertEqual(
+                [json.loads(body) for _, _, body in requests],
+                [
+                    {'labels': {'role': 'agent', 'env': 'prod'}},
+                    {'labels': {'role': 'agent', 'env': 'prod'}, 'cursor': 'page2'},
+                ],
+            )
+            state['batch_pages'] = False
+            requests.clear()
+            paged_json = self.run_cli(
+                'connection', 'attach', '--label', 'role=agent', 'sentry', '--json', piped=True
+            )
+            self.assertEqual(
+                json.loads(paged_json.stdout),
+                {'attached': [{'id': 'svm_1', 'name': 'api'}], 'failed': []},
+            )
+            requests.clear()
+            state['batch_pages'] = True
+            json_pages = self.run_cli(
+                'connection', 'attach', '--label', 'role=agent', 'sentry', 'linear', '--json', piped=True, code=1
+            )
+            self.assertEqual(
+                json.loads(json_pages.stdout),
+                [
+                    {
+                        'connection': 'sentry',
+                        'attached': [{'id': 'svm_1', 'name': 'api'}, {'id': 'svm_2', 'name': 'ui'}],
+                        'failed': [
+                            {'name': 'web', 'code': 'connection_conflict', 'details': {'host': 'api.example.com'}},
+                            {'name': 'ghost', 'code': 'svm_not_found'},
+                        ],
+                    },
+                    {
+                        'connection': 'linear',
+                        'attached': [{'id': 'svm_1', 'name': 'api'}, {'id': 'svm_2', 'name': 'ui'}],
+                        'failed': [
+                            {'name': 'web', 'code': 'connection_conflict', 'details': {'host': 'api.example.com'}},
+                            {'name': 'ghost', 'code': 'svm_not_found'},
+                        ],
+                    },
+                ],
+            )
+            state['batch_pages'] = False
+            requests.clear()
+            state['batch_no_match'] = True
+            no_match = self.run_cli('connection', 'attach', '--label', 'role=agent', 'sentry')
+            self.assertEqual(no_match.stderr.decode(), 'no SVM has the label role=agent\n')
+            many = self.run_cli(
+                'connection', 'detach', '--label', 'role=agent', '--label', 'env=prod', 'sentry'
+            )
+            self.assertEqual(many.stderr.decode(), 'no SVM has the labels role=agent, env=prod\n')
+            state['batch_no_match'] = False
+            state['batch_fail'] = True
+            failed = self.run_cli('connection', 'attach', '--label', 'role=agent', 'sentry', code=1)
+            self.assertEqual(failed.stderr.decode(), 'web: The credential does not have this permission.\n')
+            state['batch_fail'] = False
+            state['old_attach'] = True
+            old = self.run_cli('connection', 'attach', '--label', 'role=agent', 'sentry', code=1)
+            self.assertIn(b'this API does not support --label yet', old.stderr)
+            state['old_attach'] = False
+            requests.clear()
+            old_no_label = self.run_cli('connection', 'detach', 'api', 'linear', 'sentry')
+            self.assertEqual(
+                [(method, path) for method, path, _ in requests],
+                [
+                    ('DELETE', '/svms/api/connections/linear'),
+                    ('DELETE', '/svms/api/connections/sentry'),
+                ],
+            )
+            self.assertEqual(old_no_label.stdout, b'')
+
+        with self.subTest(step='T17 point 2: api-key add sends the send_as choice'):
+            requests.clear()
+            added = self.run_cli(
+                'connection', 'add', 'api-key', '--name', 'billing', '--host', 'api.example.com',
+                '--key-stdin', input=b'sk_live_fixture\n',
+            )
+            self.assertEqual(added.stdout.decode().strip(), 'connected billing')
+            self.assertNotIn(b'sk_live_fixture', added.stdout + added.stderr)
+            self.assertEqual(
+                json.loads(requests[0][2]),
+                {
+                    'provider': 'api_key', 'name': 'billing', 'hosts': ['api.example.com'],
+                    'key': 'sk_live_fixture', 'send_as': 'bearer',
+                },
+            )
+            requests.clear()
+            self.run_cli(
+                'connection', 'add', 'api-key', '--name', 'billing', '--host', 'api.example.com',
+                '--header', 'Authorization: Bearer', '--key-stdin', input=b'key\n',
+            )
+            self.assertEqual(json.loads(requests[0][2])['send_as'], 'bearer')
+            requests.clear()
+            self.run_cli(
+                'connection', 'add', 'api-key', '--name', 'billing', '--host', 'api.example.com',
+                '--username', 'acme', '--key-stdin', input=b'key\n',
+            )
+            self.assertEqual(json.loads(requests[0][2])['send_as'], {'basic': {'username': 'acme'}})
+            requests.clear()
+            self.run_cli(
+                'connection', 'add', 'api-key', '--name', 'billing', '--host', 'api.example.com',
+                '--header', 'x-api-key', '--key-stdin', input=b'key\n',
+            )
+            self.assertEqual(json.loads(requests[0][2])['send_as'], {'header': 'x-api-key'})
+            requests.clear()
+            refused = self.run_cli(
+                'connection', 'add', 'api-key', '--name', 'billing', '--host', 'api.example.com',
+                '--header', 'x-api-key: value', '--key-stdin', input=b'key\n', code=2,
+            )
+            self.assertIn(
+                b'put what comes before the key into the key itself; --header takes only the header name',
+                refused.stderr,
+            )
+            attach_help = self.run_cli('connection', 'attach', '--help').stdout.decode()
+            self.assertIn(
+                'Usage: si connection attach <SVM> <NAME>...\n'
+                '       si connection attach --label KEY=VALUE <NAME>...',
+                attach_help,
+            )
+            self.assertIn('Attach connections to an SVM, or to every SVM with a label', attach_help)
+            self.assertIn('Every SVM with this label instead of one SVM; repeat it to narrow', attach_help)
+            detach_help = self.run_cli('connection', 'detach', '--help').stdout.decode()
+            self.assertIn(
+                'Usage: si connection detach <SVM> <NAME>...\n'
+                '       si connection detach --label KEY=VALUE <NAME>...',
+                detach_help,
+            )
+            self.assertIn('Detach connections from an SVM, or from every SVM with a label', detach_help)
+            api_key_help = self.run_cli('connection', 'add', 'api-key', '--help').stdout.decode()
+            self.assertIn('--key-stdin', api_key_help)
 
         with self.subTest(step='profile create from an SVM sends from_svm and the workload flags'):
             requests.clear()

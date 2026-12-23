@@ -25,8 +25,40 @@ class AsyncSvmConnections:
     def __init__(self, svm: AsyncSvm) -> None:
         self._svm = svm
 
-    async def add(self, name: str) -> _models.SvmDetail:
+    async def attach(self, name: str) -> _models.SvmDetail:
         """Attach one connection to the SVM, by id or name.
+
+        Args:
+            name: The connection id or its name in the project.
+
+        Returns:
+            The SVM detail with its attachments.
+
+        Example:
+            >>> detail = await vm.connections.attach("github")
+            >>> detail.connections[0].status
+            'active'
+        """
+        return _parse_detail(await self._svm._client._send(_spec(self._svm, "PUT", name)))
+
+    async def detach(self, name: str) -> _models.SvmDetail:
+        """Detach one connection from the SVM, by id or name.
+
+        Args:
+            name: The connection id or its name in the project.
+
+        Returns:
+            The SVM detail with its remaining attachments.
+
+        Example:
+            >>> detail = await vm.connections.detach("github")
+            >>> detail.connections
+            []
+        """
+        return _parse_detail(await self._svm._client._send(_spec(self._svm, "DELETE", name)))
+
+    async def add(self, name: str) -> _models.SvmDetail:
+        """Older name of `attach`: attach one connection to the SVM, by id or name.
 
         Args:
             name: The connection id or its name in the project.
@@ -39,10 +71,10 @@ class AsyncSvmConnections:
             >>> detail.connections[0].status
             'active'
         """
-        return _parse_detail(await self._svm._client._send(_spec(self._svm, "PUT", name)))
+        return await self.attach(name)
 
     async def remove(self, name: str) -> _models.SvmDetail:
-        """Detach one connection from the SVM, by id or name.
+        """Older name of `detach`: detach one connection from the SVM, by id or name.
 
         Args:
             name: The connection id or its name in the project.
@@ -55,7 +87,7 @@ class AsyncSvmConnections:
             >>> detail.connections
             []
         """
-        return _parse_detail(await self._svm._client._send(_spec(self._svm, "DELETE", name)))
+        return await self.detach(name)
 
 
 def _spec(svm: AsyncSvm, method: str, name: str) -> _core.RequestSpec:

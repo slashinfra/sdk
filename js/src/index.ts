@@ -49,11 +49,17 @@ export type {
 } from "./api/commands.js";
 export type {
   Connection,
+  ConnectionApiKeySendAs,
+  ConnectionAttachAnswer,
   ConnectionAttachment,
+  ConnectionAttachmentBody,
+  ConnectionAttachmentFailure,
+  ConnectionAttachmentTarget,
   ConnectionAuthorization,
   ConnectionCreate,
   ConnectionCreateAnswer,
   ConnectionDetail,
+  ConnectionDetachAnswer,
   ConnectionFinish,
   ConnectionFinishAnswer,
   ConnectionFinishBody,

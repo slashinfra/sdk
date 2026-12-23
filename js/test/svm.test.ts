@@ -311,11 +311,20 @@ it("runs the svm scenarios", async () => {
 
     const added = await vm.connections.add("github");
     const removed = await vm.connections.remove("github");
+    const attached = await vm.connections.attach("github");
+    const detached = await vm.connections.detach("github");
 
     expect(added.connections?.[0]?.status).toBe("active");
     expect(removed.connections?.[0]?.connection).toBe("github");
+    expect(attached.connections?.[0]?.status).toBe("active");
+    expect(detached.connections?.[0]?.connection).toBe("github");
     expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual(
-      ["PUT /svms/6f1c0f0e8a/connections/github", "DELETE /svms/6f1c0f0e8a/connections/github"],
+      [
+        "PUT /svms/6f1c0f0e8a/connections/github",
+        "DELETE /svms/6f1c0f0e8a/connections/github",
+        "PUT /svms/6f1c0f0e8a/connections/github",
+        "DELETE /svms/6f1c0f0e8a/connections/github",
+      ],
     );
     expect(new URL(requests[0]?.url ?? "").searchParams.get("project")).toBe("proj_6f1c0f0e8a");
   });

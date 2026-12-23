@@ -90,6 +90,15 @@
       "project": "body",
       "handle": false
     },
+    "connections.attach": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "attach"
+      ],
+      "project": "query",
+      "handle": false
+    },
     "connections.create": {
       "root": "client",
       "segments": [
@@ -104,6 +113,15 @@
       "segments": [
         "connections",
         "delete"
+      ],
+      "project": "query",
+      "handle": false
+    },
+    "connections.detach": {
+      "root": "client",
+      "segments": [
+        "connections",
+        "detach"
       ],
       "project": "query",
       "handle": false

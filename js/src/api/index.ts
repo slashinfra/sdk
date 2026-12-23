@@ -12,9 +12,12 @@ import { Commands, type ProjectCommands } from "./commands.js";
 import {
   Connections,
   type Connection,
+  type ConnectionAttachAnswer,
+  type ConnectionAttachmentBody,
   type ConnectionCreate,
   type ConnectionCreateAnswer,
   type ConnectionDetail,
+  type ConnectionDetachAnswer,
   type ConnectionReconnected,
   type ConnectionUpdate,
   type ConnectionRepositoryList,
@@ -275,6 +278,16 @@ interface ProjectConnections {
     body: ConnectionUpdate,
     options?: { signal?: AbortSignal },
   ): Promise<Connection>;
+  attach(
+    ref: string,
+    body: ConnectionAttachmentBody,
+    options?: { signal?: AbortSignal },
+  ): Promise<ConnectionAttachAnswer>;
+  detach(
+    ref: string,
+    body: ConnectionAttachmentBody,
+    options?: { signal?: AbortSignal },
+  ): Promise<ConnectionDetachAnswer>;
   delete(ref: string, options?: { signal?: AbortSignal }): Promise<void>;
   reconnect(ref: string, options?: { signal?: AbortSignal }): Promise<ConnectionReconnected>;
   repositories(ref: string, options?: { signal?: AbortSignal }): Promise<ConnectionRepositoryList>;

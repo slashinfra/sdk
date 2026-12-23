@@ -1,7 +1,7 @@
 use crate::auth::JsonBody;
 use crate::{
     Result, auth,
-    client::{Connection, encode},
+    client::{Connection, encode, label_pair},
     commands::{ConnectionCommand, delete_json, reference_name},
     config::{clear_pending_tailscale, pending_tailscale, set_pending_tailscale},
     json::{field, table, text, write_json},
@@ -30,6 +30,7 @@ pub(super) fn run(
             tag,
             client_id,
             client_secret_stdin,
+            key_stdin,
             token_stdin,
             host,
             username,
@@ -44,6 +45,9 @@ pub(super) fn run(
             let Some(provider) = provider.as_deref() else {
                 return list_providers(&connection, json_output);
             };
+            let key_flag = *key_stdin;
+            let token_flag = *token_stdin;
+            let stdin_key = key_flag || token_flag;
             if provider == "registry" {
                 reject(
                     provider,
@@ -68,7 +72,7 @@ pub(super) fn run(
                 let mut body = registry_body(
                     host.first().map(String::as_str),
                     username.as_deref(),
-                    *token_stdin,
+                    stdin_key,
                     role_arn.as_deref(),
                     key_file.as_deref(),
                 )?;
@@ -97,7 +101,8 @@ pub(super) fn run(
                         ("--url", url.is_some()),
                         ("--scope", !scope.is_empty()),
                         ("--client-secret-stdin", *client_secret_stdin),
-                        ("--token-stdin", *token_stdin),
+                        ("--token-stdin", token_flag),
+                        ("--key-stdin", key_flag),
                         ("--host", !host.is_empty()),
                         ("--username", username.is_some()),
                         ("--role-arn", role_arn.is_some()),
@@ -189,7 +194,7 @@ pub(super) fn run(
                         "give --host with the token connection; run si connection add token --help",
                     ));
                 }
-                if !*token_stdin {
+                if !stdin_key {
                     return Err(usage(
                         "read the token from standard input with --token-stdin; run si connection add token --help",
                     ));
@@ -212,6 +217,71 @@ pub(super) fn run(
                 let answer: Value = auth::checked(
                     connection.send_json(Method::POST, "/connections", &body)?,
                     "run si connection add token --help",
+                )?
+                .body_json()?;
+                created_answer(
+                    &connection,
+                    &answer,
+                    json_output,
+                    provider,
+                    false,
+                    false,
+                    None,
+                )
+            } else if provider == "api-key" {
+                reject(
+                    provider,
+                    &[
+                        ("--url", url.is_some()),
+                        ("--scope", !scope.is_empty()),
+                        ("--tag", tag.is_some()),
+                        ("--client-id", client_id.is_some()),
+                        ("--client-secret-stdin", *client_secret_stdin),
+                        ("--role-arn", role_arn.is_some()),
+                        ("--key-file", key_file.is_some()),
+                        ("--issuer", issuer.is_some()),
+                        ("--authorize-url", authorize_url.is_some()),
+                        ("--token-url", token_url.is_some()),
+                        ("--no-wait", *no_wait),
+                    ],
+                )?;
+                let name = name.as_deref().ok_or_else(|| {
+                    usage("name the API key connection with --name; run si connection add api-key --help")
+                })?;
+                if host.is_empty() {
+                    return Err(usage(
+                        "give --host with the API key connection; run si connection add api-key --help",
+                    ));
+                }
+                if !stdin_key {
+                    return Err(usage(
+                        "read the API key from standard input with --key-stdin; run si connection add api-key --help",
+                    ));
+                }
+                if header.is_some() && username.is_some() {
+                    return Err(usage(
+                        "give --header or --username with the API key connection; run si connection add api-key --help",
+                    ));
+                }
+                let send_as = if let Some(header) = header.as_deref() {
+                    api_key_send_as(header)?
+                } else if let Some(username) = username.as_deref() {
+                    json!({"basic": {"username": username}})
+                } else {
+                    json!("bearer")
+                };
+                let key = read_api_key(provider, "--key-stdin")?;
+                let mut body = json!({
+                    "provider": "api_key",
+                    "name": name,
+                    "hosts": host,
+                    "key": key,
+                    "send_as": send_as,
+                });
+                project_field(&mut body, project);
+                let answer: Value = auth::checked(
+                    connection.send_json(Method::POST, "/connections", &body)?,
+                    "run si connection add api-key --help",
                 )?
                 .body_json()?;
                 created_answer(
@@ -250,7 +320,7 @@ pub(super) fn run(
                 if let Some(client_id) = client_id {
                     field(&mut body, "client_id", json!(client_id));
                 }
-                if *token_stdin {
+                if stdin_key {
                     let token = read_token(provider)?;
                     field(&mut body, "token", json!(token));
                 }
@@ -275,7 +345,8 @@ pub(super) fn run(
                     &[
                         ("--url", url.is_some()),
                         ("--tag", tag.is_some()),
-                        ("--token-stdin", *token_stdin),
+                        ("--token-stdin", token_flag),
+                        ("--key-stdin", key_flag),
                         ("--username", username.is_some()),
                         ("--role-arn", role_arn.is_some()),
                         ("--key-file", key_file.is_some()),
@@ -365,18 +436,18 @@ pub(super) fn run(
                     let has_token = ways.iter().any(|way| way.as_str() == Some("token"));
                     let only_token =
                         has_token && ways.iter().all(|way| way.as_str() == Some("token"));
-                    if only_token && !*token_stdin {
+                    if only_token && !stdin_key {
                         return Err(usage(format!(
-                            "{label} takes an API key; pipe it in:\n  printf '%s' \"$TOKEN\" | si connection add {id} --token-stdin"
+                            "{label} takes an API key; pipe it in:\n  printf '%s' \"$KEY\" | si connection add {id} --key-stdin"
                         )));
                     }
-                    if *token_stdin && !has_token {
+                    if stdin_key && !has_token {
                         return Err(usage(format!(
                             "{label} connects with a sign-in, not a token; run si connection add {id}"
                         )));
                     }
                 }
-                if *token_stdin {
+                if stdin_key {
                     reject(
                         id,
                         &[
@@ -396,7 +467,7 @@ pub(super) fn run(
                             ("--no-wait", *no_wait),
                         ],
                     )?;
-                    let token = read_token(id)?;
+                    let token = read_api_key(id, "--key-stdin")?;
                     let mut body = json!({
                         "provider": "token",
                         "service": id,
@@ -547,7 +618,18 @@ pub(super) fn run(
             }
             Ok(0)
         }
-        ConnectionCommand::Attach { svm, connections } => {
+        ConnectionCommand::Attach {
+            label,
+            svm,
+            connections,
+        } => {
+            if !label.is_empty() {
+                let names = label_names(svm.as_deref(), connections, "attach")?;
+                return attach_or_detach_label(&connection, true, label, &names, json_output);
+            }
+            let svm = svm.as_deref().ok_or_else(|| {
+                usage("name the SVM to attach to; run si connection attach --help")
+            })?;
             let reference = connection.reference(Some(svm))?;
             let mut answer = Value::Null;
             for name in connections {
@@ -590,22 +672,210 @@ pub(super) fn run(
             Ok(0)
         }
         ConnectionCommand::Detach {
+            label,
             svm,
-            connection: name,
+            connections,
         } => {
+            if !label.is_empty() {
+                let names = label_names(svm.as_deref(), connections, "detach")?;
+                return attach_or_detach_label(&connection, false, label, &names, json_output);
+            }
+            let svm = svm.as_deref().ok_or_else(|| {
+                usage("name the SVM to detach from; run si connection detach --help")
+            })?;
             let reference = connection.reference(Some(svm))?;
-            let path =
-                connection.svm_endpoint(&reference, &format!("/connections/{}", encode(name)));
-            let answer: Value = auth::checked(
-                connection.send(Method::DELETE, &path, vec![])?,
-                "run si connection ls",
-            )?
-            .body_json()?;
+            let mut answer = Value::Null;
+            for name in connections {
+                if name.is_empty() {
+                    return Err(usage(
+                        "name a connection to detach; run si connection detach --help",
+                    ));
+                }
+                let path =
+                    connection.svm_endpoint(&reference, &format!("/connections/{}", encode(name)));
+                answer = auth::checked(
+                    connection.send(Method::DELETE, &path, vec![])?,
+                    "run si connection ls",
+                )?
+                .body_json()?;
+            }
             if json_output {
                 write_json(&answer)?;
             }
             Ok(0)
         }
+    }
+}
+
+fn label_names(svm: Option<&str>, connections: &[String], verb: &str) -> Result<Vec<String>> {
+    let names: Vec<String> = svm
+        .into_iter()
+        .chain(connections.iter().map(String::as_str))
+        .map(str::to_owned)
+        .collect();
+    if names.is_empty() {
+        return Err(usage(format!(
+            "name a connection to {verb}; run si connection {verb} --help"
+        )));
+    }
+    if names.iter().any(String::is_empty) {
+        return Err(usage(format!(
+            "name a connection to {verb}; run si connection {verb} --help"
+        )));
+    }
+    Ok(names)
+}
+
+fn attach_or_detach_label(
+    connection: &Connection,
+    attach: bool,
+    labels: &[String],
+    names: &[String],
+    json_output: bool,
+) -> Result<u8> {
+    let action = if attach { "attach" } else { "detach" };
+    let changed_key = if attach { "attached" } else { "detached" };
+    let mut pairs = Vec::new();
+    for label in labels {
+        let (key, value) = label_pair(label, &format!("si connection {action} --help"))?;
+        pairs.push((key.to_owned(), value.to_owned()));
+    }
+    let no_match = match pairs.as_slice() {
+        [(key, value)] => format!("no SVM has the label {key}={value}"),
+        _ => format!(
+            "no SVM has the labels {}",
+            pairs
+                .iter()
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    let mut entries = Vec::new();
+    let mut any_failed = false;
+    for name in names {
+        let mut changed = Vec::new();
+        let mut failed = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let mut labels_object = serde_json::Map::new();
+            for (key, value) in &pairs {
+                labels_object.insert(key.clone(), json!(value));
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("labels".into(), Value::Object(labels_object));
+            if let Some(cursor) = &cursor {
+                body.insert("cursor".into(), json!(cursor));
+            }
+            let path = connection.scoped(&format!("/connections/{}/{}", encode(name), action));
+            let answer = batch_answer(
+                connection.send_json(Method::POST, &path, &Value::Object(body))?,
+                &format!("run si connection {action} --help"),
+            )?;
+            if let Some(page) = answer.get(changed_key).and_then(Value::as_array) {
+                changed.extend(page.iter().cloned());
+            }
+            if let Some(page) = answer.get("failed").and_then(Value::as_array) {
+                failed.extend(page.iter().cloned());
+            }
+            cursor = answer
+                .get("next_cursor")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        if !json_output {
+            if !changed.is_empty() {
+                let count = changed.len();
+                let plural = if count == 1 { "" } else { "s" };
+                if attach {
+                    eprintln!("attached {name} to {count} SVM{plural}");
+                } else {
+                    eprintln!("detached {name} from {count} SVM{plural}");
+                }
+            } else if failed.is_empty() {
+                eprintln!("{no_match}");
+            }
+            for failure in &failed {
+                let svm = failure
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                eprintln!("{svm}: {}", failure_text(failure));
+            }
+        }
+        if !failed.is_empty() {
+            any_failed = true;
+        }
+        entries.push((name.clone(), changed, failed));
+    }
+    if json_output {
+        if entries.len() == 1 {
+            if let Some((_, changed, failed)) = entries.first() {
+                let mut object = serde_json::Map::new();
+                object.insert(changed_key.into(), Value::Array(changed.clone()));
+                object.insert("failed".into(), Value::Array(failed.clone()));
+                write_json(&Value::Object(object))?;
+            }
+        } else {
+            let list: Vec<Value> = entries
+                .iter()
+                .map(|(name, changed, failed)| {
+                    let mut object = serde_json::Map::new();
+                    object.insert("connection".into(), json!(name));
+                    object.insert(changed_key.into(), Value::Array(changed.clone()));
+                    object.insert("failed".into(), Value::Array(failed.clone()));
+                    Value::Object(object)
+                })
+                .collect();
+            write_json(&Value::Array(list))?;
+        }
+    }
+    Ok(u8::from(any_failed))
+}
+
+fn batch_answer(response: crate::timing::Response, hint: &str) -> Result<Value> {
+    match auth::checked(response, hint) {
+        Ok(response) => Ok(response.body_json()?),
+        Err(error) => {
+            if error
+                .downcast_ref::<auth::ApiError>()
+                .and_then(auth::ApiError::code)
+                == Some("not_found")
+            {
+                return Err(crate::failure(
+                    "this API does not support --label yet",
+                    1,
+                    Some("not_found"),
+                ));
+            }
+            Err(error)
+        }
+    }
+}
+
+fn failure_text(failure: &Value) -> String {
+    let code = failure.get("code").and_then(Value::as_str).unwrap_or("");
+    match code {
+        "svm_not_found" => "This SVM does not exist.".into(),
+        "connection_conflict" => {
+            let message = "This connection conflicts with another rule for the same host.";
+            match failure
+                .get("details")
+                .and_then(|details| details.get("host"))
+                .and_then(Value::as_str)
+                .filter(|host| !host.is_empty())
+            {
+                Some(host) => format!("{message} ({host})"),
+                None => message.into(),
+            }
+        }
+        "conflict" => "The request conflicts with another change.".into(),
+        "forbidden_permission" => "The credential does not have this permission.".into(),
+        "connection_not_active" => "This connection needs reconnecting.".into(),
+        _ => code.to_owned(),
     }
 }
 
@@ -654,11 +924,11 @@ fn providers(connection: &Connection) -> Result<Value> {
 }
 
 fn provider_id(row: &Value) -> String {
-    let id = row.get("id").and_then(Value::as_str).unwrap_or("");
-    if id == "oauth_app" {
-        "oauth-app".into()
-    } else {
-        id.into()
+    match row.get("id").and_then(Value::as_str) {
+        Some("oauth_app") => "oauth-app".into(),
+        Some("api_key") => "api-key".into(),
+        Some(id) => id.into(),
+        None => String::new(),
     }
 }
 
@@ -666,6 +936,7 @@ fn provider_description(row: &Value) -> String {
     match row.get("id").and_then(Value::as_str) {
         Some("mcp") => "Any MCP server by its URL.".into(),
         Some("token") => "An API key or token for hosts that you name.".into(),
+        Some("api_key" | "api-key") => "An API key for hosts that you name.".into(),
         Some("oauth_app" | "oauth-app") => "Your own OAuth app.".into(),
         Some("registry") => "A private container registry.".into(),
         _ => row
@@ -698,7 +969,32 @@ fn list_providers(connection: &Connection, json_output: bool) -> Result<u8> {
     let rows = catalog
         .as_array()
         .ok_or("the API did not return a provider list")?;
-    let ids: Vec<String> = rows.iter().map(provider_id).collect();
+    let mut display: Vec<Value> = Vec::new();
+    let mut has_api_key = false;
+    for row in rows {
+        match row.get("id").and_then(Value::as_str) {
+            Some("token" | "api_key") => {
+                if !has_api_key {
+                    display.push(api_key_row());
+                    has_api_key = true;
+                }
+            }
+            _ => display.push(row.clone()),
+        }
+    }
+    if !has_api_key {
+        let index = display
+            .iter()
+            .position(|row| {
+                matches!(
+                    row.get("id").and_then(Value::as_str),
+                    Some("oauth_app" | "oauth-app" | "registry")
+                )
+            })
+            .unwrap_or(display.len());
+        display.insert(index, api_key_row());
+    }
+    let ids: Vec<String> = display.iter().map(provider_id).collect();
     let width = ids.iter().map(|id| id.chars().count()).max().unwrap_or(0);
     let columns = io::stdout().is_terminal().then(|| {
         crossterm::terminal::size().map_or(80, |(columns, _)| {
@@ -711,7 +1007,7 @@ fn list_providers(connection: &Connection, json_output: bool) -> Result<u8> {
     });
     let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
     let mut ungrouped = Vec::new();
-    for (index, row) in rows.iter().enumerate() {
+    for (index, row) in display.iter().enumerate() {
         if let Some(group) = row
             .get("group")
             .and_then(Value::as_str)
@@ -733,7 +1029,7 @@ fn list_providers(connection: &Connection, json_output: bool) -> Result<u8> {
         println!("{group}");
         for index in indexes {
             let id = ids.get(index).map_or("", String::as_str);
-            let description = rows
+            let description = display
                 .get(index)
                 .map_or_else(String::new, provider_description);
             let description = columns.map_or(description.clone(), |columns| {
@@ -746,6 +1042,10 @@ fn list_providers(connection: &Connection, json_output: bool) -> Result<u8> {
     println!();
     println!("Connect one: si connection add <service>");
     Ok(0)
+}
+
+fn api_key_row() -> Value {
+    json!({"id": "api_key", "description": "An API key for hosts that you name."})
 }
 
 fn resolve_service<'a>(catalog: &'a Value, word: &str) -> Result<&'a Value> {
@@ -861,6 +1161,44 @@ fn read_token(provider: &str) -> Result<String> {
         ),
         "the token from standard input is empty",
     )
+}
+
+fn read_api_key(provider: &str, flag: &str) -> Result<String> {
+    crate::read_stdin_secret(
+        &format!(
+            "pipe the API key into standard input; it is never a command-line argument:\n  printf '%s' \"$KEY\" | si connection add {provider} {flag}"
+        ),
+        "the API key from standard input is empty",
+    )
+}
+
+/// The `send_as` form of `--header`: `Authorization: Bearer` is bearer, a bare header name is that header.
+fn api_key_send_as(value: &str) -> Result<Value> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(usage(
+            "--header needs a header name; run si connection add api-key --help",
+        ));
+    }
+    let Some((name, rest)) = value.split_once(':') else {
+        return Ok(json!({"header": value.to_ascii_lowercase()}));
+    };
+    let name = name.trim();
+    let rest = rest.trim();
+    if name.is_empty() {
+        return Err(usage(
+            "--header needs a header name; run si connection add api-key --help",
+        ));
+    }
+    if rest.is_empty() {
+        return Ok(json!({"header": name.to_ascii_lowercase()}));
+    }
+    if name.eq_ignore_ascii_case("authorization") && rest.eq_ignore_ascii_case("bearer") {
+        return Ok(json!("bearer"));
+    }
+    Err(usage(
+        "put what comes before the key into the key itself; --header takes only the header name",
+    ))
 }
 
 /// The header name and value prefix of `--header`: `Authorization: Bearer` is the header `authorization` with the prefix `Bearer `.

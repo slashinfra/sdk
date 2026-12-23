@@ -26,8 +26,10 @@ MAPPING: dict[str, tuple[str, ...]] = {
 
 CALLS: dict[str, Callable[[Any], object]] = {
     "agentSessions.list": lambda view: view.agent_sessions.list(),
+    "connections.attach": lambda view: view.connections.attach("github", svms=["build-1"]),
     "connections.create": lambda view: view.connections.create(provider="github"),
     "connections.delete": lambda view: view.connections.delete("github"),
+    "connections.detach": lambda view: view.connections.detach("github", labels={"role": "agent"}),
     "connections.get": lambda view: view.connections.get("github"),
     "connections.list": lambda view: view.connections.list(),
     "connections.reconnect": lambda view: view.connections.reconnect("github"),

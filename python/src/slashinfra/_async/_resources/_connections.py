@@ -16,6 +16,7 @@ from slashinfra._wait import AsyncSleep
 if TYPE_CHECKING:
     from slashinfra import _fields
     from slashinfra._async._client import AsyncSlashinfra
+    from slashinfra._async._project._types import ConnectionCreateFields
 
 _POLL_S = 1.0
 
@@ -69,19 +70,23 @@ class AsyncConnections:
 
     async def create(
         self,
-        **fields: Unpack[_fields.ConnectionCreate],  # ty: ignore[invalid-type-form]
+        **fields: Unpack[ConnectionCreateFields],
     ) -> _models.ConnectionAuthorization | _models.ConnectionTailscaleAuthorization | _models.Connection:
         """Start connecting an account of a provider, or add a pasted connection.
 
         Args:
-            **fields: The create fields, such as `provider` or a registry's `host` and credentials.
+            **fields: The create fields, such as `provider` or an `api_key`
+                connection's `key` and `hosts`.
 
         Returns:
             The authorization URL, Tailscale setup, or created connection.
 
         Example:
-            >>> (await si.connections.create(provider="github")).authorize_url
-            'https://github.com/login/oauth/authorize?...'
+            >>> created = await si.connections.create(
+            ...     provider="api_key", name="billing", hosts=["api.example.com"], key="sk_test"
+            ... )
+            >>> created.provider
+            'token'
         """
         return _parse_connection_create(await self._client._send(_create_spec(self._client._config, fields)))
 
@@ -108,21 +113,89 @@ class AsyncConnections:
         project: str | None = None,
         **fields: Unpack[_fields.ConnectionUpdate],
     ) -> _models.Connection:
-        """Rename a connection.
+        """Change the name of a connection, or replace its OAuth client secret.
 
         Args:
             ref: The connection id or its name in the project.
             project: The project id or name; the client's project when omitted.
-            **fields: The new `name`.
+            **fields: The new `name` or `client_secret`.
 
         Returns:
-            The renamed connection.
+            The changed connection.
 
         Example:
             >>> (await si.connections.update("github", name="work-github")).name
             'work-github'
         """
         return _parse_connection(await self._client._send(_update_spec(self._client._config, ref, project, fields)))
+
+    async def attach(
+        self,
+        ref: str,
+        *,
+        svms: builtins.list[str] | None = None,
+        labels: Mapping[str, str] | None = None,
+        cursor: str | None = None,
+        project: str | None = None,
+    ) -> _models.ConnectionAttachAnswer:
+        """Attach one connection to up to 100 SVMs, named or selected by labels.
+
+        Each SVM is changed on its own: check failed.
+
+        Args:
+            ref: The connection id or its name in the project.
+            svms: 1 to 100 SVM names or ids.
+            labels: 1 to 32 labels that every SVM must carry.
+            cursor: The `next_cursor` of the previous label page.
+            project: The project id or name; the client's project when omitted.
+
+        Returns:
+            The SVMs that changed and the failures.
+
+        Example:
+            >>> page = await si.connections.attach("sentry", labels={"role": "agent"})
+            >>> [svm.name for svm in page.attached]
+            ['api']
+        """
+        return _parse_connection_attach(
+            await self._client._send(
+                _attachment_spec(self._client._config, ref, "attach", svms, labels, cursor, project)
+            )
+        )
+
+    async def detach(
+        self,
+        ref: str,
+        *,
+        svms: builtins.list[str] | None = None,
+        labels: Mapping[str, str] | None = None,
+        cursor: str | None = None,
+        project: str | None = None,
+    ) -> _models.ConnectionDetachAnswer:
+        """Detach one connection from up to 100 SVMs, named or selected by labels.
+
+        Each SVM is changed on its own: check failed.
+
+        Args:
+            ref: The connection id or its name in the project.
+            svms: 1 to 100 SVM names or ids.
+            labels: 1 to 32 labels that every SVM must carry.
+            cursor: The `next_cursor` of the previous label page.
+            project: The project id or name; the client's project when omitted.
+
+        Returns:
+            The SVMs that changed and the failures.
+
+        Example:
+            >>> page = await si.connections.detach("sentry", svms=["api"])
+            >>> [svm.name for svm in page.detached]
+            ['api']
+        """
+        return _parse_connection_detach(
+            await self._client._send(
+                _attachment_spec(self._client._config, ref, "detach", svms, labels, cursor, project)
+            )
+        )
 
     async def finish(  # noqa: PLR0913 - one argument per finish field
         self,
@@ -352,6 +425,40 @@ def _parse_connection_create(
     if isinstance(data, dict) and "setup" in data:
         return _core.validate_model(_models.ConnectionTailscaleAuthorization, data)
     return _core.validate_model(_models.Connection, data)
+
+
+def _attachment_spec(  # noqa: PLR0913, PLR0917 - one argument per request field
+    config: _core.Config,
+    ref: str,
+    action: str,
+    svms: builtins.list[str] | None,
+    labels: Mapping[str, str] | None,
+    cursor: str | None,
+    project: str | None,
+) -> _core.RequestSpec:
+    query = _core.project_query(config, project)
+    body: dict[str, object] = {}
+    if svms is not None:
+        body["svms"] = list(svms)
+    if labels is not None:
+        body["labels"] = dict(labels)
+    if cursor is not None:
+        body["cursor"] = cursor
+    return _core.api_spec(
+        config,
+        "POST",
+        f"/connections/{_core.quote_path(ref)}/{action}",
+        query=query,
+        body=body,
+    )
+
+
+def _parse_connection_attach(response: httpx.Response) -> _models.ConnectionAttachAnswer:
+    return _core.api_model(response, _models.ConnectionAttachAnswer)
+
+
+def _parse_connection_detach(response: httpx.Response) -> _models.ConnectionDetachAnswer:
+    return _core.api_model(response, _models.ConnectionDetachAnswer)
 
 
 def _parse_connection_detail(response: httpx.Response) -> _models.ConnectionDetail:

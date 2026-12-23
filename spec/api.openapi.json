@@ -1471,6 +1471,86 @@
         ],
         "type": "object"
       },
+      "ConnectionApiKeySendAs": {
+        "anyOf": [
+          {
+            "const": "bearer",
+            "type": "string"
+          },
+          {
+            "description": "`Authorization: Basic` with the username and the key.",
+            "properties": {
+              "basic": {
+                "description": "Basic authentication: a username, and the key as its password.",
+                "properties": {
+                  "username": {
+                    "description": "The username that goes before the key, without a colon.",
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "basic"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One header that carries the key exactly as given.",
+            "properties": {
+              "header": {
+                "description": "The header that carries the key.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "header"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header."
+      },
+      "ConnectionAttachAnswer": {
+        "description": "The result of an attach for each SVM.",
+        "properties": {
+          "attached": {
+            "description": "The SVMs that have the connection.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentTarget",
+              "description": "One SVM that now has the requested state."
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "The SVMs that were not changed.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentFailure",
+              "description": "One SVM that was not changed, and why."
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The cursor of the next label page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "attached",
+          "failed",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ConnectionAttachment": {
         "anyOf": [
           {
@@ -1568,6 +1648,105 @@
           "name",
           "provider",
           "status"
+        ],
+        "type": "object"
+      },
+      "ConnectionAttachmentBody": {
+        "anyOf": [
+          {
+            "description": "SVMs by name or id.",
+            "properties": {
+              "svms": {
+                "description": "1 to 100 SVM names or ids.",
+                "items": {
+                  "$ref": "#/components/schemas/ConnectionAttachmentRef",
+                  "description": "The id or the name of one SVM."
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "svms"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "SVMs selected by labels, 100 in one call.",
+            "properties": {
+              "cursor": {
+                "description": "The `next_cursor` of the previous answer.",
+                "type": "string"
+              },
+              "labels": {
+                "description": "1 to 32 labels; an SVM must have all of them.",
+                "maxProperties": 32,
+                "minProperties": 1,
+                "patternProperties": {
+                  "^.*$": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "labels"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "The SVMs to change: by name or id, or by labels."
+      },
+      "ConnectionAttachmentFailure": {
+        "description": "One SVM that was not changed, and why.",
+        "properties": {
+          "code": {
+            "description": "The error code of the refusal.",
+            "type": "string"
+          },
+          "details": {
+            "description": "The details of the error code, such as the `host` of a conflict.",
+            "patternProperties": {
+              "^.*$": {}
+            },
+            "type": "object"
+          },
+          "id": {
+            "description": "The SVM id; absent when no SVM matches the reference.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The SVM name, or the reference that was sent when no SVM matches it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code"
+        ],
+        "type": "object"
+      },
+      "ConnectionAttachmentRef": {
+        "description": "The id or the name of one SVM.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "ConnectionAttachmentTarget": {
+        "description": "One SVM that now has the requested state.",
+        "properties": {
+          "id": {
+            "description": "The SVM id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The SVM name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -1828,6 +2007,60 @@
             "required": [
               "provider",
               "token"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An API key for a catalog service or for hosts that you name.",
+            "properties": {
+              "env": {
+                "description": "Environment variables that the SVM sees, with placeholder values.",
+                "patternProperties": {
+                  "^.*$": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "hosts": {
+                "description": "The exact hosts that receive the key; required without `service`.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "key": {
+                "description": "The API key; sealed in the vault and never answered.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "description": "The connection name, unique in its project.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "project": {
+                "description": "The project id or name that owns the connection; `default` when omitted.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "const": "api_key",
+                "type": "string"
+              },
+              "send_as": {
+                "$ref": "#/components/schemas/ConnectionApiKeySendAs",
+                "description": "How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header."
+              },
+              "service": {
+                "description": "A catalog service whose hosts and header the key uses; excludes `hosts`, `send_as` and `env`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider",
+              "key"
             ],
             "type": "object"
           },
@@ -2216,6 +2449,40 @@
         ],
         "description": "The authorize URL of a redirect flow, or the Tailscale setup of a network connection."
       },
+      "ConnectionDetachAnswer": {
+        "description": "The result of a detach for each SVM.",
+        "properties": {
+          "detached": {
+            "description": "The SVMs that do not have the connection.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentTarget",
+              "description": "One SVM that now has the requested state."
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "The SVMs that were not changed.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAttachmentFailure",
+              "description": "One SVM that was not changed, and why."
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The cursor of the next label page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "detached",
+          "failed",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "ConnectionDetail": {
         "description": "One connection with the rules that attach it to an SVM: the preset expansion of its provider.",
         "properties": {
@@ -2246,6 +2513,11 @@
               }
             },
             "type": "object"
+          },
+          "has_client_secret": {
+            "const": true,
+            "description": "Present when the connection signs in with an OAuth app of yours that has a client secret: `PATCH` can replace it.",
+            "type": "boolean"
           },
           "id": {
             "description": "The connection id: `conn_` and ten symbols of the SVM id alphabet.",
@@ -2910,8 +3182,13 @@
         "type": "object"
       },
       "ConnectionUpdate": {
-        "description": "The new name of a connection.",
+        "description": "The new name, the new client secret, or both.",
         "properties": {
+          "client_secret": {
+            "description": "The new client secret of an own OAuth app; sealed in the vault and never answered.",
+            "minLength": 1,
+            "type": "string"
+          },
           "name": {
             "description": "The new name under the SVM name rules.",
             "examples": [
@@ -2921,9 +3198,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": [],
         "type": "object"
       },
       "ConnectionUsedBy": {
@@ -11214,7 +11489,7 @@
     },
     "/connections/{ref}": {
       "patch": {
-        "description": "Changes the name of a connection; it changes only `name`, unique in its project under the secret name rules.",
+        "description": "Changes the name of a connection, or replaces the client secret of its own OAuth app. A new secret needs no new sign-in; the next refresh uses it. A sign-in in progress for the same connection ends. A connection without a client secret answers 400 `bad_request`.",
         "operationId": "connections.update",
         "parameters": [
           {
@@ -11250,23 +11525,23 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionUpdate",
-                "description": "The new name of a connection."
+                "description": "The new name, the new client secret, or both."
               }
             },
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionUpdate",
-                "description": "The new name of a connection."
+                "description": "The new name, the new client secret, or both."
               }
             },
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/ConnectionUpdate",
-                "description": "The new name of a connection."
+                "description": "The new name, the new client secret, or both."
               }
             }
           },
-          "description": "The new name of a connection.",
+          "description": "The new name, the new client secret, or both.",
           "required": true
         },
         "responses": {
@@ -11286,11 +11561,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_name`: The name is not valid."
+                  "description": "`bad_request`: The request is not valid.\n`connection_failed`: The connection could not be completed.\n`invalid_name`: The name is not valid."
                 }
               }
             },
-            "description": "`invalid_name`: The name is not valid."
+            "description": "`bad_request`: The request is not valid.\n`connection_failed`: The connection could not be completed.\n`invalid_name`: The name is not valid."
           },
           "401": {
             "content": {
@@ -11342,7 +11617,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Rename a connection",
+        "summary": "Update a connection",
         "tags": [
           "Connections"
         ],
@@ -11351,6 +11626,281 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS -X PATCH \"https://api.slashinfra.com/connections/conn_6f1c0f0e8a\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"work-github\"}'"
+          }
+        ]
+      }
+    },
+    "/connections/{ref}/attach": {
+      "post": {
+        "description": "Attaches one connection to up to 100 SVMs of its project, named in `svms` or selected by `labels`. Every SVM is changed on its own: the answer lists it in `attached` or, with an error code, in `failed`, so one refusal does not stop the others. An SVM that already has the connection counts as attached. More than 100 matching SVMs answer `next_cursor`; send it with the same labels to continue. Needs `svms:write` and `connections:use`; an SVM credential needs an access rule for each target. A connection in `reconnect` answers 409 `connection_not_active` and changes nothing.",
+        "operationId": "connections.attach",
+        "parameters": [
+          {
+            "description": "The connection id, or its name in the project.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The connection id, or its name in the project.",
+              "examples": [
+                "github"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionAttachmentBody",
+                "description": "The SVMs to change: by name or id, or by labels."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionAttachmentBody",
+                "description": "The SVMs to change: by name or id, or by labels."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionAttachmentBody",
+                "description": "The SVMs to change: by name or id, or by labels."
+              }
+            }
+          },
+          "description": "The SVMs to change: by name or id, or by labels.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionAttachAnswer",
+                  "description": "The result of an attach for each SVM."
+                }
+              }
+            },
+            "description": "The result of an attach for each SVM."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`bad_request`: The request is not valid.\n`invalid_cursor`: The cursor is not valid."
+                }
+              }
+            },
+            "description": "`bad_request`: The request is not valid.\n`invalid_cursor`: The cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_found`: This connection does not exist.\n`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
+                }
+              }
+            },
+            "description": "`connection_not_found`: This connection does not exist.\n`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_active`: This connection needs reconnecting."
+                }
+              }
+            },
+            "description": "`connection_not_active`: This connection needs reconnecting."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Attach a connection to many SVMs",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/connections/sentry/attach\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"labels\":{\"role\":\"agent\"}}'"
+          }
+        ]
+      }
+    },
+    "/connections/{ref}/detach": {
+      "post": {
+        "description": "Detaches one connection from up to 100 SVMs of its project, named in `svms` or selected by `labels`. Every SVM is changed on its own: the answer lists it in `detached` or, with an error code, in `failed`. An SVM without the connection counts as detached. More than 100 matching SVMs answer `next_cursor`; send it with the same labels to continue. Needs `svms:write`, never `connections:use`. Awake SVMs lose the access at their next request.",
+        "operationId": "connections.detach",
+        "parameters": [
+          {
+            "description": "The connection id, or its name in the project.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The connection id, or its name in the project.",
+              "examples": [
+                "github"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionAttachmentBody",
+                "description": "The SVMs to change: by name or id, or by labels."
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionAttachmentBody",
+                "description": "The SVMs to change: by name or id, or by labels."
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionAttachmentBody",
+                "description": "The SVMs to change: by name or id, or by labels."
+              }
+            }
+          },
+          "description": "The SVMs to change: by name or id, or by labels.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDetachAnswer",
+                  "description": "The result of a detach for each SVM."
+                }
+              }
+            },
+            "description": "The result of a detach for each SVM."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`bad_request`: The request is not valid.\n`invalid_cursor`: The cursor is not valid."
+                }
+              }
+            },
+            "description": "`bad_request`: The request is not valid.\n`invalid_cursor`: The cursor is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`connection_not_found`: This connection does not exist.\n`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
+                }
+              }
+            },
+            "description": "`connection_not_found`: This connection does not exist.\n`project_not_found`: This project does not exist.\n`project_required`: This key covers several projects; name one."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Detach a connection from many SVMs",
+        "tags": [
+          "Connections"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS -X POST \"https://api.slashinfra.com/connections/sentry/detach\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"svms\":[\"api\",\"web\"]}'"
           }
         ]
       }

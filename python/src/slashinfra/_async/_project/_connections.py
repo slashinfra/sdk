@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import builtins
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol, Unpack
 
 from slashinfra import _models
 
 if TYPE_CHECKING:
     from slashinfra import _fields
+
+    from ._types import ProjectConnectionCreateFields
 
 
 class AsyncProjectConnections(Protocol):
@@ -36,7 +39,7 @@ class AsyncProjectConnections(Protocol):
 
     async def create(
         self,
-        **fields: Unpack[_fields.ConnectionCreate],  # ty: ignore[invalid-type-form]
+        **fields: Unpack[ProjectConnectionCreateFields],
     ) -> _models.ConnectionAuthorization | _models.ConnectionTailscaleAuthorization | _models.Connection:
         """Start a connection in the view's project.
 
@@ -48,6 +51,62 @@ class AsyncProjectConnections(Protocol):
 
         Example:
             >>> await acme.connections.create(provider="github")
+        """
+        ...
+
+    async def attach(
+        self,
+        ref: str,
+        *,
+        svms: builtins.list[str] | None = None,
+        labels: Mapping[str, str] | None = None,
+        cursor: str | None = None,
+    ) -> _models.ConnectionAttachAnswer:
+        """Attach one connection to up to 100 SVMs, named or selected by labels.
+
+        Each SVM is changed on its own: check failed.
+
+        Args:
+            ref: The connection id or its name in the project.
+            svms: 1 to 100 SVM names or ids.
+            labels: 1 to 32 labels that every SVM must carry.
+            cursor: The `next_cursor` of the previous label page.
+
+        Returns:
+            The SVMs that changed and the failures.
+
+        Example:
+            >>> page = await acme.connections.attach("sentry", labels={"role": "agent"})
+            >>> [svm.name for svm in page.attached]
+            ['api']
+        """
+        ...
+
+    async def detach(
+        self,
+        ref: str,
+        *,
+        svms: builtins.list[str] | None = None,
+        labels: Mapping[str, str] | None = None,
+        cursor: str | None = None,
+    ) -> _models.ConnectionDetachAnswer:
+        """Detach one connection from up to 100 SVMs, named or selected by labels.
+
+        Each SVM is changed on its own: check failed.
+
+        Args:
+            ref: The connection id or its name in the project.
+            svms: 1 to 100 SVM names or ids.
+            labels: 1 to 32 labels that every SVM must carry.
+            cursor: The `next_cursor` of the previous label page.
+
+        Returns:
+            The SVMs that changed and the failures.
+
+        Example:
+            >>> page = await acme.connections.detach("sentry", svms=["api"])
+            >>> [svm.name for svm in page.detached]
+            ['api']
         """
         ...
 
@@ -70,14 +129,14 @@ class AsyncProjectConnections(Protocol):
         ref: str,
         **fields: Unpack[_fields.ConnectionUpdate],
     ) -> _models.Connection:
-        """Rename a connection of the view's project.
+        """Update a connection of the view's project: its name or client secret.
 
         Args:
             ref: The connection id or its name in the project.
-            **fields: The new `name`.
+            **fields: The new `name` or `client_secret`.
 
         Returns:
-            The renamed connection.
+            The changed connection.
 
         Example:
             >>> (await acme.connections.update("github", name="work-github")).name

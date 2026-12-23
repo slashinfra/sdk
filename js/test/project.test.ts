@@ -13,8 +13,10 @@ const SHARED = operations.operations;
 
 const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "agentSessions.list": (view) => view.agentSessions.list(),
+  "connections.attach": (view) => view.connections.attach("github", { svms: ["build-1"] }),
   "connections.create": (view) => view.connections.create({ provider: "github" }),
   "connections.delete": (view) => view.connections.delete("github"),
+  "connections.detach": (view) => view.connections.detach("github", { labels: { role: "agent" } }),
   "connections.get": (view) => view.connections.get("github"),
   "connections.list": (view) => view.connections.list(),
   "connections.reconnect": (view) => view.connections.reconnect("github"),

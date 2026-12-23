@@ -68,3 +68,33 @@ class SecretCreateFields(TypedDict):
     description: NotRequired[str | None]
     name: str
     value: str
+
+
+class ProjectConnectionCreateFields(TypedDict):
+    auth: NotRequired[Literal["basic", "ecr", "gcp"]]
+    authorize_url: NotRequired[str]
+    client_id: NotRequired[str]
+    client_secret: NotRequired[str]
+    env: NotRequired[dict[str, str]]
+    header: NotRequired[str]
+    host: NotRequired[str]
+    hosts: NotRequired[list[str]]
+    install: NotRequired[bool]
+    issuer: NotRequired[str]
+    key: NotRequired[str]
+    name: NotRequired[str]
+    prefix: NotRequired[str]
+    provider: str
+    role_arn: NotRequired[str]
+    scopes: NotRequired[list[str]]
+    send_as: NotRequired[_fields.ConnectionApiKeySendAs]
+    service: NotRequired[str]
+    tag: NotRequired[str]
+    token: NotRequired[str]
+    token_url: NotRequired[str]
+    url: NotRequired[str]
+    username: NotRequired[str]
+
+
+class ConnectionCreateFields(ProjectConnectionCreateFields):
+    project: NotRequired[str]

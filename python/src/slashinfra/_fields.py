@@ -203,6 +203,21 @@ class CommandWriteFilesResults(TypedDict):
     results: list[CommandWriteFileResult | CommandFailure]
 
 
+class Basic(TypedDict):
+    username: str
+
+
+class ConnectionApiKeySendAs1(TypedDict):
+    basic: Basic
+
+
+class ConnectionApiKeySendAs2(TypedDict):
+    header: str
+
+
+ConnectionApiKeySendAs: TypeAlias = Literal["bearer"] | ConnectionApiKeySendAs1 | ConnectionApiKeySendAs2
+
+
 class ConnectionAttachment1(TypedDict, closed=True):
     connection: str
 
@@ -218,6 +233,26 @@ class ConnectionAttachmentAnswer(TypedDict):
     service: NotRequired[str]
     state: NotRequired[str]
     status: Literal["active", "reconnect"]
+
+
+class ConnectionAttachmentBody2(TypedDict):
+    cursor: NotRequired[str]
+    labels: dict[str, str]
+
+
+class ConnectionAttachmentFailure(TypedDict):
+    code: str
+    details: NotRequired[dict[str, Any]]
+    id: NotRequired[str]
+    name: str
+
+
+ConnectionAttachmentRef: TypeAlias = str
+
+
+class ConnectionAttachmentTarget(TypedDict):
+    id: str
+    name: str
 
 
 class ConnectionAuthorization(TypedDict):
@@ -272,10 +307,21 @@ class ConnectionCreate4(TypedDict):
     token: str
 
 
+class ConnectionCreate5(TypedDict):
+    env: NotRequired[dict[str, str]]
+    hosts: NotRequired[list[Host]]
+    key: str
+    name: NotRequired[str]
+    project: NotRequired[str]
+    provider: Literal["api_key"]
+    send_as: NotRequired[ConnectionApiKeySendAs]
+    service: NotRequired[str]
+
+
 Scope: TypeAlias = str
 
 
-class ConnectionCreate5(TypedDict):
+class ConnectionCreate6(TypedDict):
     authorize_url: str
     client_id: str
     client_secret: str
@@ -290,7 +336,7 @@ class ConnectionCreate5(TypedDict):
     token_url: str
 
 
-class ConnectionCreate6(TypedDict):
+class ConnectionCreate7(TypedDict):
     client_id: str
     client_secret: str
     header: NotRequired[str]
@@ -304,7 +350,7 @@ class ConnectionCreate6(TypedDict):
     service: NotRequired[str]
 
 
-class ConnectionCreate7(TypedDict):
+class ConnectionCreate8(TypedDict):
     client_id: str
     client_secret: str
     install: NotRequired[bool]
@@ -315,7 +361,7 @@ class ConnectionCreate7(TypedDict):
     service: str
 
 
-class ConnectionCreate8(TypedDict):
+class ConnectionCreate9(TypedDict):
     client_id: NotRequired[str]
     client_secret: NotRequired[str]
     install: NotRequired[bool]
@@ -326,7 +372,7 @@ class ConnectionCreate8(TypedDict):
     url: str
 
 
-class ConnectionCreate9(TypedDict):
+class ConnectionCreate10(TypedDict):
     install: NotRequired[bool]
     name: NotRequired[str]
     project: NotRequired[str]
@@ -334,7 +380,7 @@ class ConnectionCreate9(TypedDict):
     tag: NotRequired[str]
 
 
-class ConnectionCreate10(TypedDict):
+class ConnectionCreate11(TypedDict):
     install: NotRequired[bool]
     name: NotRequired[str]
     project: NotRequired[str]
@@ -354,7 +400,14 @@ ConnectionCreate: TypeAlias = (
     | ConnectionCreate8
     | ConnectionCreate9
     | ConnectionCreate10
+    | ConnectionCreate11
 )
+
+
+class ConnectionDetachAnswer(TypedDict):
+    detached: list[ConnectionAttachmentTarget]
+    failed: list[ConnectionAttachmentFailure]
+    next_cursor: str | None
 
 
 class SecretInjection(TypedDict):
@@ -425,7 +478,8 @@ class ConnectionTailscaleSetup(TypedDict):
 
 
 class ConnectionUpdate(TypedDict):
-    name: str
+    client_secret: NotRequired[str]
+    name: NotRequired[str]
 
 
 class ConnectionUsedByItem(TypedDict):
@@ -1510,6 +1564,19 @@ class CommandWriteFiles(TypedDict, closed=True):
     svms: list[SvmRef]
 
 
+class ConnectionAttachAnswer(TypedDict):
+    attached: list[ConnectionAttachmentTarget]
+    failed: list[ConnectionAttachmentFailure]
+    next_cursor: str | None
+
+
+class ConnectionAttachmentBody1(TypedDict):
+    svms: list[ConnectionAttachmentRef]
+
+
+ConnectionAttachmentBody: TypeAlias = ConnectionAttachmentBody1 | ConnectionAttachmentBody2
+
+
 ConnectionFinishBody: TypeAlias = ConnectionFinish | ConnectionTailscaleFinish
 
 
@@ -1857,6 +1924,7 @@ class ConnectionDetail(TypedDict):
     account: str
     created_ms: int
     env: dict[str, str]
+    has_client_secret: NotRequired[Literal[True]]
     id: str
     name: NotRequired[str]
     project: NotRequired[str]

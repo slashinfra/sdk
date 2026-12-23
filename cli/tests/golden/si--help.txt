@@ -106,8 +106,8 @@ Organization:
   connection rename              Rename a connection
   connection reconnect           Reconnect a connection that needs a person
   connection rm                  Delete a connection and its tokens; detach it from every SVM first
-  connection attach              Attach connections to an SVM
-  connection detach              Detach a connection from an SVM
+  connection attach              Attach connections to an SVM, or to every SVM with a label
+  connection detach              Detach connections from an SVM, or from every SVM with a label
   profile ls                     List the workload profiles of the project, by name
   profile create                 Create a reusable workload profile of the project
   profile show                   Show one profile by id or name

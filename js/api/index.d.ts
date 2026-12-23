@@ -984,6 +984,32 @@ declare class Connections {
     signal?: AbortSignal;
   }): Promise<Connection>;
   /**
+   * Attach one connection to up to 100 SVMs, named or selected by labels.
+   *
+   * Each SVM is changed on its own: check failed.
+   *
+   * @example
+   * const page = await si.connections.attach("sentry", { labels: { role: "agent" } });
+   * console.log(page.attached.length, page.failed.length);
+   */
+  attach(ref: string, body: ConnectionAttachmentBody, options?: {
+    project?: string;
+    signal?: AbortSignal;
+  }): Promise<ConnectionAttachAnswer>;
+  /**
+   * Detach one connection from up to 100 SVMs, named or selected by labels.
+   *
+   * Each SVM is changed on its own: check failed.
+   *
+   * @example
+   * const page = await si.connections.detach("sentry", { svms: ["api"] });
+   * console.log(page.detached.length, page.failed.length);
+   */
+  detach(ref: string, body: ConnectionAttachmentBody, options?: {
+    project?: string;
+    signal?: AbortSignal;
+  }): Promise<ConnectionDetachAnswer>;
+  /**
    * Finish a redirect flow the callback held for the signed-in person.
    *
    * @example
@@ -1053,6 +1079,50 @@ declare class Connections {
  * console.log(connections[0]?.provider);
  */
 type Connection = components["schemas"]["Connection"];
+/**
+ * The answer of `connections.attach`: the SVMs that changed and the failures.
+ *
+ * @example
+ * const page = await si.connections.attach("sentry", { svms: ["api"] });
+ * console.log(page.attached.length);
+ */
+type ConnectionAttachAnswer = components["schemas"]["ConnectionAttachAnswer"];
+/**
+ * The answer of `connections.detach`: the SVMs that changed and the failures.
+ *
+ * @example
+ * const page = await si.connections.detach("sentry", { svms: ["api"] });
+ * console.log(page.detached.length);
+ */
+type ConnectionDetachAnswer = components["schemas"]["ConnectionDetachAnswer"];
+/**
+ * The SVMs to change: by name or id, or by labels and a cursor.
+ *
+ * @example
+ * await si.connections.attach("sentry", { labels: { role: "agent" }, cursor: page.next_cursor });
+ */
+type ConnectionAttachmentBody = components["schemas"]["ConnectionAttachmentBody"];
+/**
+ * One SVM that an attach or detach could not change, and why.
+ *
+ * @example
+ * console.log(page.failed[0]?.code);
+ */
+type ConnectionAttachmentFailure = components["schemas"]["ConnectionAttachmentFailure"];
+/**
+ * One SVM that an attach or detach changed.
+ *
+ * @example
+ * console.log(page.attached[0]?.name);
+ */
+type ConnectionAttachmentTarget = components["schemas"]["ConnectionAttachmentTarget"];
+/**
+ * How an `api_key` connection sends its key: bearer, basic with a username, or one header.
+ *
+ * @example
+ * await si.connections.create({ provider: "api_key", name: "billing", hosts: ["api.example.com"], key, send_as: { header: "x-api-key" } });
+ */
+type ConnectionApiKeySendAs = components["schemas"]["ConnectionApiKeySendAs"];
 /**
  * The answer of `connections.create`: the id and the authorization URL.
  *
@@ -3822,7 +3892,7 @@ interface TerminalStream extends AsyncIterable<Uint8Array> {
  * The connections attached to one SVM.
  *
  * @example
- * const detail = await vm.connections.add("github");
+ * const detail = await vm.connections.attach("github");
  * console.log(detail.connections);
  */
 declare class SvmConnections {
@@ -3835,13 +3905,31 @@ declare class SvmConnections {
    * Attach one connection to the SVM, by id or name.
    *
    * @example
+   * await vm.connections.attach("github");
+   */
+  attach(name: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<SvmDetail$1>;
+  /**
+   * Detach one connection from the SVM, by id or name.
+   *
+   * @example
+   * await vm.connections.detach("github");
+   */
+  detach(name: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<SvmDetail$1>;
+  /**
+   * Older name of {@link attach}: attach one connection to the SVM by id or name.
+   *
+   * @example
    * await vm.connections.add("github");
    */
   add(name: string, options?: {
     signal?: AbortSignal;
   }): Promise<SvmDetail$1>;
   /**
-   * Detach one connection from the SVM, by id or name.
+   * Older name of {@link detach}: detach one connection from the SVM by id or name.
    *
    * @example
    * await vm.connections.remove("github");
@@ -4346,6 +4434,12 @@ interface ProjectConnections {
   update(ref: string, body: ConnectionUpdate, options?: {
     signal?: AbortSignal;
   }): Promise<Connection>;
+  attach(ref: string, body: ConnectionAttachmentBody, options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionAttachAnswer>;
+  detach(ref: string, body: ConnectionAttachmentBody, options?: {
+    signal?: AbortSignal;
+  }): Promise<ConnectionDetachAnswer>;
   delete(ref: string, options?: {
     signal?: AbortSignal;
   }): Promise<void>;
@@ -4699,4 +4793,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionAttachment, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionRepositoryList, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionApiKeySendAs, ConnectionAttachAnswer, ConnectionAttachment, ConnectionAttachmentBody, ConnectionAttachmentFailure, ConnectionAttachmentTarget, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetachAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionRepositoryList, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };

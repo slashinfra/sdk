@@ -5,7 +5,7 @@ import type { ApiCalls } from "./shared.js";
  * The connections attached to one SVM.
  *
  * @example
- * const detail = await vm.connections.add("github");
+ * const detail = await vm.connections.attach("github");
  * console.log(detail.connections);
  */
 export class SvmConnections {
@@ -22,9 +22,9 @@ export class SvmConnections {
    * Attach one connection to the SVM, by id or name.
    *
    * @example
-   * await vm.connections.add("github");
+   * await vm.connections.attach("github");
    */
-  add(name: string, options?: { signal?: AbortSignal }): Promise<SvmDetail> {
+  attach(name: string, options?: { signal?: AbortSignal }): Promise<SvmDetail> {
     return this.#api.call<SvmDetail>(
       "PUT",
       `/svms/${encodeURIComponent(this.#api.ref())}/connections/${encodeURIComponent(name)}`,
@@ -36,14 +36,34 @@ export class SvmConnections {
    * Detach one connection from the SVM, by id or name.
    *
    * @example
-   * await vm.connections.remove("github");
+   * await vm.connections.detach("github");
    */
-  remove(name: string, options?: { signal?: AbortSignal }): Promise<SvmDetail> {
+  detach(name: string, options?: { signal?: AbortSignal }): Promise<SvmDetail> {
     return this.#api.call<SvmDetail>(
       "DELETE",
       `/svms/${encodeURIComponent(this.#api.ref())}/connections/${encodeURIComponent(name)}`,
       options,
     );
+  }
+
+  /**
+   * Older name of {@link attach}: attach one connection to the SVM by id or name.
+   *
+   * @example
+   * await vm.connections.add("github");
+   */
+  add(name: string, options?: { signal?: AbortSignal }): Promise<SvmDetail> {
+    return this.attach(name, options);
+  }
+
+  /**
+   * Older name of {@link detach}: detach one connection from the SVM by id or name.
+   *
+   * @example
+   * await vm.connections.remove("github");
+   */
+  remove(name: string, options?: { signal?: AbortSignal }): Promise<SvmDetail> {
+    return this.detach(name, options);
   }
 }
 

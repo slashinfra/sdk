@@ -22,7 +22,6 @@ REPLACEMENTS = {
     "AsyncTokenFor": "TokenFor",
     "aclose": "close",
     "aread": "read",
-    "attach": "_attach",
     "async_authorized_spec": "authorized_spec",
     "_acollect_exec": "_collect_exec",
     "_acreate_upload": "_create_upload",
@@ -110,7 +109,18 @@ def main() -> None:
     if SYNC.exists():
         shutil.rmtree(SYNC)
     files = sorted(str(path) for path in ASYNC.rglob("*.py"))
-    unasync.unasync_files(files, [unasync.Rule("/_async/", "/_sync/", additional_replacements=REPLACEMENTS)])
+    unasync.unasync_files(
+        files,
+        [
+            unasync.Rule("/_async/", "/_sync/", additional_replacements=REPLACEMENTS),
+            # The terminal stream is async only, so the sync terminals keep `attach` private.
+            unasync.Rule(
+                "/_async/_svm/_terminals.py",
+                "/_sync/_svm/_terminals.py",
+                additional_replacements=REPLACEMENTS | {"attach": "_attach"},
+            ),
+        ],
+    )
 
 
 if __name__ == "__main__":

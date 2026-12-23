@@ -117,6 +117,56 @@ export class Connections {
   }
 
   /**
+   * Attach one connection to up to 100 SVMs, named or selected by labels.
+   *
+   * Each SVM is changed on its own: check failed.
+   *
+   * @example
+   * const page = await si.connections.attach("sentry", { labels: { role: "agent" } });
+   * console.log(page.attached.length, page.failed.length);
+   */
+  attach(
+    ref: string,
+    body: ConnectionAttachmentBody,
+    options?: { project?: string; signal?: AbortSignal },
+  ): Promise<ConnectionAttachAnswer> {
+    return this.#client.call<ConnectionAttachAnswer>(
+      "POST",
+      `/connections/${encodeURIComponent(ref)}/attach`,
+      {
+        body,
+        query: projectQuery(this.#client, this.#project ?? options?.project),
+        ...withSignal(options?.signal),
+      },
+    );
+  }
+
+  /**
+   * Detach one connection from up to 100 SVMs, named or selected by labels.
+   *
+   * Each SVM is changed on its own: check failed.
+   *
+   * @example
+   * const page = await si.connections.detach("sentry", { svms: ["api"] });
+   * console.log(page.detached.length, page.failed.length);
+   */
+  detach(
+    ref: string,
+    body: ConnectionAttachmentBody,
+    options?: { project?: string; signal?: AbortSignal },
+  ): Promise<ConnectionDetachAnswer> {
+    return this.#client.call<ConnectionDetachAnswer>(
+      "POST",
+      `/connections/${encodeURIComponent(ref)}/detach`,
+      {
+        body,
+        query: projectQuery(this.#client, this.#project ?? options?.project),
+        ...withSignal(options?.signal),
+      },
+    );
+  }
+
+  /**
    * Finish a redirect flow the callback held for the signed-in person.
    *
    * @example
@@ -254,6 +304,56 @@ export class Connections {
  * console.log(connections[0]?.provider);
  */
 export type Connection = components["schemas"]["Connection"];
+
+/**
+ * The answer of `connections.attach`: the SVMs that changed and the failures.
+ *
+ * @example
+ * const page = await si.connections.attach("sentry", { svms: ["api"] });
+ * console.log(page.attached.length);
+ */
+export type ConnectionAttachAnswer = components["schemas"]["ConnectionAttachAnswer"];
+
+/**
+ * The answer of `connections.detach`: the SVMs that changed and the failures.
+ *
+ * @example
+ * const page = await si.connections.detach("sentry", { svms: ["api"] });
+ * console.log(page.detached.length);
+ */
+export type ConnectionDetachAnswer = components["schemas"]["ConnectionDetachAnswer"];
+
+/**
+ * The SVMs to change: by name or id, or by labels and a cursor.
+ *
+ * @example
+ * await si.connections.attach("sentry", { labels: { role: "agent" }, cursor: page.next_cursor });
+ */
+export type ConnectionAttachmentBody = components["schemas"]["ConnectionAttachmentBody"];
+
+/**
+ * One SVM that an attach or detach could not change, and why.
+ *
+ * @example
+ * console.log(page.failed[0]?.code);
+ */
+export type ConnectionAttachmentFailure = components["schemas"]["ConnectionAttachmentFailure"];
+
+/**
+ * One SVM that an attach or detach changed.
+ *
+ * @example
+ * console.log(page.attached[0]?.name);
+ */
+export type ConnectionAttachmentTarget = components["schemas"]["ConnectionAttachmentTarget"];
+
+/**
+ * How an `api_key` connection sends its key: bearer, basic with a username, or one header.
+ *
+ * @example
+ * await si.connections.create({ provider: "api_key", name: "billing", hosts: ["api.example.com"], key, send_as: { header: "x-api-key" } });
+ */
+export type ConnectionApiKeySendAs = components["schemas"]["ConnectionApiKeySendAs"];
 
 /**
  * The answer of `connections.create`: the id and the authorization URL.

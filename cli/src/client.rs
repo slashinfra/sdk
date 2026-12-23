@@ -1087,12 +1087,16 @@ pub(super) fn provider_candidates() -> Vec<CompletionCandidate> {
             .ok_or("the API did not return a list")?
             .iter()
             .filter_map(|row| row.get("id").and_then(Value::as_str))
+            .filter(|id| *id != "token")
             .map(|id| if id == "oauth_app" { "oauth-app" } else { id }.to_owned())
             .collect::<Vec<_>>())
     })
     .unwrap_or_default();
     if !values.iter().any(|value| value == "oauth-app") {
         values.push("oauth-app".to_owned());
+    }
+    if !values.iter().any(|value| value == "api-key") {
+        values.push("api-key".to_owned());
     }
     values.into_iter().map(CompletionCandidate::new).collect()
 }

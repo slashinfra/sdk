@@ -276,6 +276,22 @@ it("runs the resources scenarios", async () => {
         if (path.endsWith("/uses")) {
           return json(uses);
         }
+        if (path === "/connections/github/attach") {
+          return json({
+            attached: [{ id: "6f1c0f0e8a", name: "api" }],
+            failed: [
+              { name: "web", code: "connection_conflict", details: { host: "api.example.com" } },
+            ],
+            next_cursor: null,
+          });
+        }
+        if (path === "/connections/github/detach") {
+          return json({
+            detached: [{ id: "6f1c0f0e8a", name: "api" }],
+            failed: [],
+            next_cursor: null,
+          });
+        }
         if (path === "/connections/conn_6f1c0f0e8a" && request.method === "GET") {
           return json(detail);
         }
@@ -290,6 +306,9 @@ it("runs the resources scenarios", async () => {
       const created = await si.connections.create({ provider: "github" });
       const got = await si.connections.get("conn_6f1c0f0e8a");
       const updated = await si.connections.update("github", { name: "work-github" });
+      const resaved = await si.connections.update("github", { client_secret: "new-secret" });
+      const attached = await si.connections.attach("github", { labels: { role: "agent" } });
+      const detached = await si.connections.detach("github", { svms: ["api"] });
       const reconnected = await si.connections.reconnect("github");
       const used = await si.connections.uses("github");
       const reached = await si.connections.repositories("github");
@@ -302,6 +321,11 @@ it("runs the resources scenarios", async () => {
       expect("authorize_url" in created && created.authorize_url).toBe("https://github.com/login");
       expect(got.id).toBe("conn_6f1c0f0e8a");
       expect(updated.name).toBe("work-github");
+      expect(resaved.name).toBe("work-github");
+      expect(attached.attached[0]?.name).toBe("api");
+      expect(attached.failed[0]?.code).toBe("connection_conflict");
+      expect(attached.failed[0]?.details).toEqual({ host: "api.example.com" });
+      expect(detached.detached[0]?.name).toBe("api");
       expect("authorize_url" in reconnected && reconnected.authorize_url).toBe(
         "https://github.com/login",
       );
@@ -315,6 +339,9 @@ it("runs the resources scenarios", async () => {
         "POST /connections",
         "GET /connections/conn_6f1c0f0e8a",
         "PATCH /connections/github",
+        "PATCH /connections/github",
+        "POST /connections/github/attach",
+        "POST /connections/github/detach",
         "POST /connections/github/reconnect",
         "GET /connections/github/uses",
         "GET /connections/github/repositories",
@@ -327,7 +354,11 @@ it("runs the resources scenarios", async () => {
       expect(first.searchParams.get("provider")).toBe("github");
       expect(await requests[2]?.json()).toEqual({ provider: "github", project: "staging" });
       expect(new URL(requests[4]?.url ?? "").searchParams.get("project")).toBe("staging");
-      expect(await requests[8]?.json()).toEqual({ code: "code-1" });
+      expect(await requests[5]?.json()).toEqual({ client_secret: "new-secret" });
+      expect(await requests[6]?.json()).toEqual({ labels: { role: "agent" } });
+      expect(new URL(requests[6]?.url ?? "").searchParams.get("project")).toBe("staging");
+      expect(await requests[7]?.json()).toEqual({ svms: ["api"] });
+      expect(await requests[11]?.json()).toEqual({ code: "code-1" });
     },
   );
   await step(
@@ -365,7 +396,7 @@ it("runs the resources scenarios", async () => {
       created_ms: 1767225600000,
     };
     const recorder = recordingFetch(async (request) => {
-      const body: unknown = await request.json();
+      const body: unknown = await request.clone().json();
       const provider =
         typeof body === "object" && body !== null && "provider" in body ? body.provider : undefined;
       return provider === "tailscale" ? json(setup) : json(connection, 201);
@@ -383,10 +414,27 @@ it("runs the resources scenarios", async () => {
       name: "stripe",
       token: "sk_test",
     });
+    const apiKey = await si.connections.create({
+      provider: "api_key",
+      name: "billing",
+      hosts: ["api.example.com"],
+      key: "sk_test",
+      send_as: { basic: { username: "acme" } },
+      env: { BILLING_KEY: "placeholder" },
+    });
 
     expect("setup" in tailscale && tailscale.setup.scope).toBe("auth_keys");
     expect("provider" in token && token.provider).toBe("token");
-    expect(recorder.requests).toHaveLength(2);
+    expect("provider" in apiKey && apiKey.provider).toBe("token");
+    expect(recorder.requests).toHaveLength(3);
+    expect(await recorder.requests[2]?.json()).toEqual({
+      provider: "api_key",
+      name: "billing",
+      hosts: ["api.example.com"],
+      key: "sk_test",
+      send_as: { basic: { username: "acme" } },
+      env: { BILLING_KEY: "placeholder" },
+    });
   });
   await step("sends profile from_svm, default and connections without github", async () => {
     const { si, requests } = client(() =>

@@ -1,9 +1,12 @@
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from conftest import Harness, run_modes
+
+from slashinfra._async._project._types import ConnectionCreateFields, ProjectConnectionCreateFields
 
 
 def case_projects_list_and_create(mode: str) -> None:
@@ -592,6 +595,24 @@ def case_connections(mode: str) -> None:
             return httpx.Response(200, json=authorization)
         if path.endswith("/uses"):
             return httpx.Response(200, json=_uses_payload())
+        if path == "/connections/github/attach":
+            return httpx.Response(
+                200,
+                json={
+                    "attached": [{"id": "6f1c0f0e8a", "name": "api"}],
+                    "failed": [{"name": "web", "code": "connection_conflict", "details": {"host": "api.example.com"}}],
+                    "next_cursor": None,
+                },
+            )
+        if path == "/connections/github/detach":
+            return httpx.Response(
+                200,
+                json={
+                    "detached": [{"id": "6f1c0f0e8a", "name": "api"}],
+                    "failed": [],
+                    "next_cursor": None,
+                },
+            )
         if path == "/connections/github/repositories":
             return httpx.Response(
                 200, json={"repositories": ["api", "web"], "manage_url": "https://github.com/settings/installations/1"}
@@ -609,13 +630,30 @@ def case_connections(mode: str) -> None:
             created = si.connections.create(provider="github")
             detail = si.connections.get("conn_6f1c0f0e8a")
             updated = si.connections.update("github", name="work-github")
+            resaved = si.connections.update("github", client_secret="new-secret")  # noqa: S106 - fake value
+            attached = si.connections.attach("github", labels={"role": "agent"})
+            detached = si.connections.detach("github", svms=["api"])
             reconnected = si.connections.reconnect("github")
             uses = si.connections.uses("github")
             repositories = si.connections.repositories("github")
             finished = si.connections.finish("conn_6f1c0f0e8a", code="code-1", name="github")
             waited = si.connections.wait("conn_6f1c0f0e8a", 1)
             si.connections.delete("github")
-            return listed, providers, created, detail, updated, reconnected, uses, repositories, finished, waited
+            return (
+                listed,
+                providers,
+                created,
+                detail,
+                updated,
+                resaved,
+                attached,
+                detached,
+                reconnected,
+                uses,
+                repositories,
+                finished,
+                waited,
+            )
 
         async def go() -> object:
             listed = await si.connections.list(provider="github")
@@ -623,26 +661,62 @@ def case_connections(mode: str) -> None:
             created = await si.connections.create(provider="github")
             detail = await si.connections.get("conn_6f1c0f0e8a")
             updated = await si.connections.update("github", name="work-github")
+            resaved = await si.connections.update("github", client_secret="new-secret")  # noqa: S106 - fake value
+            attached = await si.connections.attach("github", labels={"role": "agent"})
+            detached = await si.connections.detach("github", svms=["api"])
             reconnected = await si.connections.reconnect("github")
             uses = await si.connections.uses("github")
             repositories = await si.connections.repositories("github")
             finished = await si.connections.finish("conn_6f1c0f0e8a", code="code-1", name="github")
             waited = await si.connections.wait("conn_6f1c0f0e8a", 1)
             await si.connections.delete("github")
-            return listed, providers, created, detail, updated, reconnected, uses, repositories, finished, waited
+            return (
+                listed,
+                providers,
+                created,
+                detail,
+                updated,
+                resaved,
+                attached,
+                detached,
+                reconnected,
+                uses,
+                repositories,
+                finished,
+                waited,
+            )
 
         return go()
 
     results = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(
         run
     )
-    listed, providers, created, detail, updated, reconnected, uses, repositories, finished, waited = results
+    (
+        listed,
+        providers,
+        created,
+        detail,
+        updated,
+        resaved,
+        attached,
+        detached,
+        reconnected,
+        uses,
+        repositories,
+        finished,
+        waited,
+    ) = results
 
     assert [item.provider for item in listed] == ["github"]
     assert [item.id for item in providers] == ["github"]
     assert created.authorize_url == "https://github.com/login"
     assert detail.secret_id == "connection:conn_6f1c0f0e8a"  # noqa: S105 - fake value in a contract test
     assert updated.name == "work-github"
+    assert resaved.name == "work-github"
+    assert [item.name for item in attached.attached] == ["api"]
+    assert attached.failed[0].code == "connection_conflict"
+    assert attached.failed[0].details == {"host": "api.example.com"}
+    assert [item.name for item in detached.detached] == ["api"]
     assert reconnected.authorize_url == "https://github.com/login"
     assert [item.name for item in uses.uses] == ["api"]
     assert repositories.repositories == ["api", "web"]
@@ -654,6 +728,9 @@ def case_connections(mode: str) -> None:
         ("POST", "/connections"),
         ("GET", "/connections/conn_6f1c0f0e8a"),
         ("PATCH", "/connections/github"),
+        ("PATCH", "/connections/github"),
+        ("POST", "/connections/github/attach"),
+        ("POST", "/connections/github/detach"),
         ("POST", "/connections/github/reconnect"),
         ("GET", "/connections/github/uses"),
         ("GET", "/connections/github/repositories"),
@@ -665,7 +742,11 @@ def case_connections(mode: str) -> None:
     assert requests[0].url.params["provider"] == "github"
     assert json.loads(requests[2].content) == {"provider": "github", "project": "staging"}
     assert requests[4].url.params["project"] == "staging"
-    assert json.loads(requests[8].content) == {"code": "code-1", "name": "github"}
+    assert json.loads(requests[5].content) == {"client_secret": "new-secret"}
+    assert json.loads(requests[6].content) == {"labels": {"role": "agent"}}
+    assert requests[6].url.params["project"] == "staging"
+    assert json.loads(requests[7].content) == {"svms": ["api"]}
+    assert json.loads(requests[11].content) == {"code": "code-1", "name": "github"}
 
 
 def case_connections_wait_expires(mode: str) -> None:
@@ -757,7 +838,15 @@ def case_connections_tailscale_and_token(mode: str) -> None:
                 name="stripe",
                 token="sk_test",  # noqa: S106 - fake value
             )
-            return tailscale, token
+            api_key = si.connections.create(
+                provider="api_key",
+                name="billing",
+                hosts=["api.example.com"],
+                key="sk_test",
+                send_as={"basic": {"username": "acme"}},
+                env={"BILLING_KEY": "placeholder"},
+            )
+            return tailscale, token, api_key
 
         async def go() -> object:
             tailscale = await si.connections.create(provider="tailscale", tag="tag:slashinfra")
@@ -767,17 +856,46 @@ def case_connections_tailscale_and_token(mode: str) -> None:
                 name="stripe",
                 token="sk_test",  # noqa: S106 - fake value
             )
-            return tailscale, token
+            api_key = await si.connections.create(
+                provider="api_key",
+                name="billing",
+                hosts=["api.example.com"],
+                key="sk_test",
+                send_as={"basic": {"username": "acme"}},
+                env={"BILLING_KEY": "placeholder"},
+            )
+            return tailscale, token, api_key
 
         return go()
 
-    tailscale, token = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    tailscale, token, api_key = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(
+        run
+    )
     assert tailscale.setup.scope == "auth_keys"
     assert token.provider == "token"
-    assert [json.loads(request.content)["provider"] for request in requests] == ["tailscale", "token"]
+    assert api_key.provider == "token"
+    assert [json.loads(request.content)["provider"] for request in requests] == ["tailscale", "token", "api_key"]
+    assert json.loads(requests[2].content) == {
+        "provider": "api_key",
+        "name": "billing",
+        "hosts": ["api.example.com"],
+        "key": "sk_test",
+        "send_as": {"basic": {"username": "acme"}},
+        "env": {"BILLING_KEY": "placeholder"},
+    }
+
+
+def case_connection_create_fields_match_the_api(mode: str) -> None:
+    schema = json.loads((Path(__file__).parents[2] / "spec" / "api.openapi.json").read_text())
+    variants = schema["components"]["schemas"]["ConnectionCreate"]["anyOf"]
+    wanted = {name for variant in variants for name in variant["properties"]}
+    names = set(ConnectionCreateFields.__annotations__)
+    assert names == wanted, f"{mode}: the create fields differ from the API"
+    assert set(ProjectConnectionCreateFields.__annotations__) == wanted - {"project"}
 
 
 def test_resources(monkeypatch) -> None:
+    run_modes(monkeypatch, case_connection_create_fields_match_the_api)
     run_modes(monkeypatch, case_projects_list_and_create)
     run_modes(monkeypatch, case_projects_get_update_delete)
     run_modes(monkeypatch, case_profiles_create_and_update_use_the_project)

@@ -458,6 +458,27 @@ class Status(StrEnum):
     reconnect = "reconnect"
 
 
+class Basic(BaseModel):
+    username: Annotated[str, Field(description="The username that goes before the key, without a colon.", min_length=1)]
+
+
+class ConnectionApiKeySendAs1(BaseModel):
+    basic: Annotated[Basic, Field(description="Basic authentication: a username, and the key as its password.")]
+
+
+class ConnectionApiKeySendAs2(BaseModel):
+    header: Annotated[str, Field(description="The header that carries the key.", min_length=1)]
+
+
+class ConnectionApiKeySendAs(RootModel[Literal["bearer"] | ConnectionApiKeySendAs1 | ConnectionApiKeySendAs2]):
+    root: Annotated[
+        Literal["bearer"] | ConnectionApiKeySendAs1 | ConnectionApiKeySendAs2,
+        Field(
+            description="How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header."
+        ),
+    ]
+
+
 class ConnectionAttachment1(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -490,6 +511,33 @@ class ConnectionAttachmentAnswer(BaseModel):
         Field(description="The Tailscale state when the connection is a network connection.", examples=["connected"]),
     ] = None
     status: Annotated[Status, Field(description="The connection status.", examples=["active"])]
+
+
+class ConnectionAttachmentBody2(BaseModel):
+    cursor: Annotated[str | None, Field(description="The `next_cursor` of the previous answer.")] = None
+    labels: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(description="1 to 32 labels; an SVM must have all of them."),
+    ]
+
+
+class ConnectionAttachmentFailure(BaseModel):
+    code: Annotated[str, Field(description="The error code of the refusal.")]
+    details: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], Any] | None,
+        Field(description="The details of the error code, such as the `host` of a conflict."),
+    ] = None
+    id: Annotated[str | None, Field(description="The SVM id; absent when no SVM matches the reference.")] = None
+    name: Annotated[str, Field(description="The SVM name, or the reference that was sent when no SVM matches it.")]
+
+
+class ConnectionAttachmentRef(RootModel[str]):
+    root: Annotated[str, Field(description="The id or the name of one SVM.", min_length=1)]
+
+
+class ConnectionAttachmentTarget(BaseModel):
+    id: Annotated[str, Field(description="The SVM id.")]
+    name: Annotated[str, Field(description="The SVM name.")]
 
 
 class ConnectionAuthorization(BaseModel):
@@ -617,11 +665,40 @@ class ConnectionCreate4(BaseModel):
     token: Annotated[str, Field(description="The pasted API token; never answered again.", min_length=1)]
 
 
+class ConnectionCreate5(BaseModel):
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(description="Environment variables that the SVM sees, with placeholder values."),
+    ] = None
+    hosts: Annotated[
+        list[Host] | None, Field(description="The exact hosts that receive the key; required without `service`.")
+    ] = None
+    key: Annotated[str, Field(description="The API key; sealed in the vault and never answered.", min_length=1)]
+    name: Annotated[str | None, Field(description="The connection name, unique in its project.", min_length=1)] = None
+    project: Annotated[
+        str | None,
+        Field(description="The project id or name that owns the connection; `default` when omitted.", min_length=1),
+    ] = None
+    provider: Literal["api_key"]
+    send_as: Annotated[
+        ConnectionApiKeySendAs | None,
+        Field(
+            description="How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header."
+        ),
+    ] = None
+    service: Annotated[
+        str | None,
+        Field(
+            description="A catalog service whose hosts and header the key uses; excludes `hosts`, `send_as` and `env`."
+        ),
+    ] = None
+
+
 class Scope(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
-class ConnectionCreate5(BaseModel):
+class ConnectionCreate6(BaseModel):
     authorize_url: Annotated[str, Field(description="The authorization URL of the app.", min_length=1)]
     client_id: Annotated[str, Field(description="The OAuth client id of the app.", min_length=1)]
     client_secret: Annotated[
@@ -654,7 +731,7 @@ class ConnectionCreate5(BaseModel):
     token_url: Annotated[str, Field(description="The token URL of the app.", min_length=1)]
 
 
-class ConnectionCreate6(BaseModel):
+class ConnectionCreate7(BaseModel):
     client_id: Annotated[str, Field(description="The OAuth client id of the app.", min_length=1)]
     client_secret: Annotated[
         str, Field(description="The OAuth client secret; sealed in the vault and never answered.", min_length=1)
@@ -687,7 +764,7 @@ class ConnectionCreate6(BaseModel):
     ] = None
 
 
-class ConnectionCreate7(BaseModel):
+class ConnectionCreate8(BaseModel):
     client_id: Annotated[str, Field(description="The OAuth client id of the app.", min_length=1)]
     client_secret: Annotated[
         str, Field(description="The OAuth client secret; sealed in the vault and never answered.", min_length=1)
@@ -720,7 +797,7 @@ class ConnectionCreate7(BaseModel):
     ]
 
 
-class ConnectionCreate8(BaseModel):
+class ConnectionCreate9(BaseModel):
     client_id: Annotated[
         str | None, Field(description="The OAuth client id, when the server needs one from the customer.", min_length=1)
     ] = None
@@ -760,7 +837,7 @@ class ConnectionCreate8(BaseModel):
     ]
 
 
-class ConnectionCreate9(BaseModel):
+class ConnectionCreate10(BaseModel):
     install: Annotated[
         bool | None,
         Field(
@@ -782,7 +859,7 @@ class ConnectionCreate9(BaseModel):
     ] = None
 
 
-class ConnectionCreate10(BaseModel):
+class ConnectionCreate11(BaseModel):
     install: Annotated[
         bool | None,
         Field(
@@ -824,6 +901,7 @@ class ConnectionCreate(
         | ConnectionCreate8
         | ConnectionCreate9
         | ConnectionCreate10
+        | ConnectionCreate11
     ]
 ):
     root: Annotated[
@@ -836,11 +914,20 @@ class ConnectionCreate(
         | ConnectionCreate7
         | ConnectionCreate8
         | ConnectionCreate9
-        | ConnectionCreate10,
+        | ConnectionCreate10
+        | ConnectionCreate11,
         Field(
             description="An OAuth provider to connect, a pasted token, an OAuth app, an MCP server, a Tailscale setup, or a registry connection."
         ),
     ]
+
+
+class ConnectionDetachAnswer(BaseModel):
+    detached: Annotated[
+        list[ConnectionAttachmentTarget], Field(description="The SVMs that do not have the connection.")
+    ]
+    failed: Annotated[list[ConnectionAttachmentFailure], Field(description="The SVMs that were not changed.")]
+    next_cursor: Annotated[str | None, Field(description="The cursor of the next label page.")]
 
 
 class ValueFormat(StrEnum):
@@ -1020,9 +1107,16 @@ class ConnectionTailscaleSetup(BaseModel):
 
 
 class ConnectionUpdate(BaseModel):
+    client_secret: Annotated[
+        str | None,
+        Field(
+            description="The new client secret of an own OAuth app; sealed in the vault and never answered.",
+            min_length=1,
+        ),
+    ] = None
     name: Annotated[
-        str, Field(description="The new name under the SVM name rules.", examples=["work-github"], min_length=1)
-    ]
+        str | None, Field(description="The new name under the SVM name rules.", examples=["work-github"], min_length=1)
+    ] = None
 
 
 class Kind2(StrEnum):
@@ -3837,6 +3931,23 @@ class CommandWriteFiles(BaseModel):
     ]
 
 
+class ConnectionAttachAnswer(BaseModel):
+    attached: Annotated[list[ConnectionAttachmentTarget], Field(description="The SVMs that have the connection.")]
+    failed: Annotated[list[ConnectionAttachmentFailure], Field(description="The SVMs that were not changed.")]
+    next_cursor: Annotated[str | None, Field(description="The cursor of the next label page.")]
+
+
+class ConnectionAttachmentBody1(BaseModel):
+    svms: Annotated[list[ConnectionAttachmentRef], Field(description="1 to 100 SVM names or ids.", min_length=1)]
+
+
+class ConnectionAttachmentBody(RootModel[ConnectionAttachmentBody1 | ConnectionAttachmentBody2]):
+    root: Annotated[
+        ConnectionAttachmentBody1 | ConnectionAttachmentBody2,
+        Field(description="The SVMs to change: by name or id, or by labels."),
+    ]
+
+
 class ConnectionFinishBody(RootModel[ConnectionFinish | ConnectionTailscaleFinish]):
     root: Annotated[
         ConnectionFinish | ConnectionTailscaleFinish,
@@ -4968,6 +5079,12 @@ class ConnectionDetail(BaseModel):
             examples=[{"GH_TOKEN": "injected"}],
         ),
     ]
+    has_client_secret: Annotated[
+        Literal[True] | None,
+        Field(
+            description="Present when the connection signs in with an OAuth app of yours that has a client secret: `PATCH` can replace it."
+        ),
+    ] = None
     id: Annotated[
         str,
         Field(

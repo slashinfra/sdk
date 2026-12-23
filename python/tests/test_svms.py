@@ -568,19 +568,35 @@ def case_svm_connections_add_and_remove(mode: str) -> None:
     def run(si: Any) -> object:
         if mode == "sync":
             vm = si.svms.get("user-ada")
-            return vm.connections.add("github"), vm.connections.remove("github")
+            return (
+                vm.connections.add("github"),
+                vm.connections.remove("github"),
+                vm.connections.attach("github"),
+                vm.connections.detach("github"),
+            )
 
         async def go() -> object:
             vm = await si.svms.get("user-ada")
-            return await vm.connections.add("github"), await vm.connections.remove("github")
+            return (
+                await vm.connections.add("github"),
+                await vm.connections.remove("github"),
+                await vm.connections.attach("github"),
+                await vm.connections.detach("github"),
+            )
 
         return go()
 
-    added, removed = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+    added, removed, attached, detached = Harness(
+        mode, handler, api_key="si_key_test.secret", base_url="https://api.test"
+    ).run(run)
     assert (added.connections or [])[0].status == "active"
     assert (removed.connections or [])[0].connection == "github"
+    assert (attached.connections or [])[0].status == "active"
+    assert (detached.connections or [])[0].connection == "github"
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", "/svms/user-ada"),
+        ("PUT", "/svms/6f1c0f0e8a/connections/github"),
+        ("DELETE", "/svms/6f1c0f0e8a/connections/github"),
         ("PUT", "/svms/6f1c0f0e8a/connections/github"),
         ("DELETE", "/svms/6f1c0f0e8a/connections/github"),
     ]

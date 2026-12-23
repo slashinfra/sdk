@@ -11,6 +11,8 @@
 "commands.waitJobs" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
 "commands.writeFiles" = { excluded = "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API" }
 "connections.create" = "connection add"
+"connections.attach" = "connection attach"
+"connections.detach" = "connection detach"
 "connections.delete" = "connection rm"
 "connections.get" = "connection show"
 "connections.list" = "connection ls"
