@@ -1432,6 +1432,13 @@
             ],
             "type": "string"
           },
+          "service": {
+            "description": "The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
+            "examples": [
+              "sentry"
+            ],
+            "type": "string"
+          },
           "status": {
             "description": "`active` while the connection works, or `reconnect` when a person must connect it again.",
             "enum": [
@@ -1525,6 +1532,13 @@
           },
           "provider": {
             "description": "The provider id.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "description": "The catalog service id when the connection is a service.",
             "examples": [
               "github"
             ],
@@ -1813,7 +1827,6 @@
             },
             "required": [
               "provider",
-              "name",
               "token"
             ],
             "type": "object"
@@ -2175,6 +2188,11 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "token": {
+                "description": "A pasted API token for a catalog service that has the token way; never answered again.",
+                "minLength": 1,
+                "type": "string"
               }
             },
             "required": [
@@ -2257,6 +2275,13 @@
             ],
             "type": "string"
           },
+          "repositories": {
+            "description": "For a GitHub connection, how many repositories it may use, read from the repository ids stored in the vault; absent for other providers or a vault that cannot answer.",
+            "examples": [
+              8
+            ],
+            "type": "integer"
+          },
           "secret_id": {
             "description": "The reference that an injection rule names: `connection:<id>`.",
             "examples": [
@@ -2327,6 +2352,13 @@
             },
             "type": "array"
           },
+          "service": {
+            "description": "The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
+            "examples": [
+              "sentry"
+            ],
+            "type": "string"
+          },
           "status": {
             "description": "`active` while the connection works, or `reconnect` when a person must connect it again.",
             "enum": [
@@ -2379,7 +2411,7 @@
             "type": "string"
           },
           "name": {
-            "description": "The connection name, unique in its project; the name chosen at the start when omitted.",
+            "description": "The connection name, unique in its project; when omitted the stored name or the first free name after it is saved.",
             "minLength": 1,
             "type": "string"
           },
@@ -2404,10 +2436,10 @@
           },
           {
             "$ref": "#/components/schemas/ConnectionFinishPreview",
-            "description": "The held connection before the person finishes it: one account and repository count, or the installations to choose from."
+            "description": "The held connection before the person finishes it: one account with `repositories` only for GitHub, or the installations to choose from."
           }
         ],
-        "description": "The new connection, or the held result when `preview` was true."
+        "description": "The new or updated connection, or the held preview when `preview` was true."
       },
       "ConnectionFinishBody": {
         "anyOf": [
@@ -2455,14 +2487,14 @@
         "anyOf": [
           {
             "$ref": "#/components/schemas/ConnectionFinishPreviewSingle",
-            "description": "The held connection before the person finishes it: no tokens and nothing consumed."
+            "description": "The held connection before the person finishes it: no tokens and nothing consumed; `repositories` only for GitHub."
           },
           {
             "$ref": "#/components/schemas/ConnectionFinishPreviewInstallations",
             "description": "The held GitHub installations before the person chooses one: no tokens and nothing consumed."
           }
         ],
-        "description": "The held connection before the person finishes it: one account and repository count, or the installations to choose from."
+        "description": "The held connection before the person finishes it: one account with `repositories` only for GitHub, or the installations to choose from."
       },
       "ConnectionFinishPreviewInstallations": {
         "description": "The held GitHub installations before the person chooses one: no tokens and nothing consumed.",
@@ -2483,10 +2515,35 @@
             "minItems": 2,
             "type": "array"
           },
+          "name": {
+            "description": "What a finish without a name saves: the stored name, or the first free name after it.",
+            "examples": [
+              "github"
+            ],
+            "type": "string"
+          },
           "provider": {
             "description": "The provider id of the vault registry.",
             "examples": [
               "github"
+            ],
+            "type": "string"
+          },
+          "reconnect": {
+            "description": "True when the connection already exists, so the finish reconnects it instead of creating one.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "started": {
+            "description": "`you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.",
+            "enum": [
+              "you",
+              "automation"
+            ],
+            "examples": [
+              "you"
             ],
             "type": "string"
           }
@@ -2494,12 +2551,15 @@
         "required": [
           "id",
           "provider",
-          "installations"
+          "installations",
+          "name",
+          "reconnect",
+          "started"
         ],
         "type": "object"
       },
       "ConnectionFinishPreviewSingle": {
-        "description": "The held connection before the person finishes it: no tokens and nothing consumed.",
+        "description": "The held connection before the person finishes it: no tokens and nothing consumed; `repositories` only for GitHub.",
         "properties": {
           "account": {
             "description": "The account at the provider, for display.",
@@ -2515,6 +2575,13 @@
             ],
             "type": "string"
           },
+          "name": {
+            "description": "What a finish without a name saves: the stored name, or the first free name after it.",
+            "examples": [
+              "linear"
+            ],
+            "type": "string"
+          },
           "provider": {
             "description": "The provider id of the vault registry.",
             "examples": [
@@ -2522,16 +2589,36 @@
             ],
             "type": "string"
           },
+          "reconnect": {
+            "description": "True when the connection already exists, so the finish reconnects it instead of creating one.",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "repositories": {
             "$ref": "#/components/schemas/ConnectionRepositories",
             "description": "The repository ceiling of a connection waiting to finish."
+          },
+          "started": {
+            "description": "`you` when a person started the flow in the console or the CLI, `automation` when an API key or an SVM started it.",
+            "enum": [
+              "you",
+              "automation"
+            ],
+            "examples": [
+              "you"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "id",
           "provider",
           "account",
-          "repositories"
+          "name",
+          "reconnect",
+          "started"
         ],
         "type": "object"
       },
@@ -2548,10 +2635,35 @@
             },
             "type": "array"
           },
+          "description": {
+            "description": "A short description of what the provider connects.",
+            "examples": [
+              "Issues and projects."
+            ],
+            "type": "string"
+          },
           "docs_url": {
             "description": "The provider documentation URL.",
             "examples": [
               "https://linear.app/docs"
+            ],
+            "type": "string"
+          },
+          "group": {
+            "description": "The heading of the catalog group that the provider is listed under.",
+            "enum": [
+              "Agent tools",
+              "Code and CI",
+              "Build and host",
+              "Databases",
+              "Monitoring and analytics",
+              "Communication",
+              "Marketing and SEO",
+              "Work and design",
+              "Business"
+            ],
+            "examples": [
+              "Work and design"
             ],
             "type": "string"
           },
@@ -2606,6 +2718,32 @@
               "oauth2"
             ],
             "type": "string"
+          },
+          "url": {
+            "description": "The MCP server address of the service, when it has one.",
+            "examples": [
+              "https://mcp.example.com/mcp"
+            ],
+            "type": "string"
+          },
+          "ways": {
+            "description": "How the provider is connected, sign-in first when it has both ways.",
+            "examples": [
+              [
+                "sign_in",
+                "token"
+              ]
+            ],
+            "items": {
+              "description": "One way of connecting the provider.",
+              "enum": [
+                "sign_in",
+                "open",
+                "token"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -10378,7 +10516,7 @@
     },
     "/connection-providers": {
       "get": {
-        "description": "Returns the providers that the deployment offers: id, label, kind, hosts and setup kind, with no client ids or secrets. An OAuth2 provider without both stored client credentials, or disabled by an operator, is left out; a pasted-key service needs no credentials.",
+        "description": "Returns the providers that the deployment offers: id, label, kind, hosts and setup kind, and for a catalog service its group, description, ways and MCP address, with no client ids or secrets. An OAuth2 provider without both stored client credentials, or disabled by an operator, is left out; a pasted-key service needs no credentials.",
         "operationId": "connections.providers",
         "responses": {
           "200": {
@@ -10791,7 +10929,7 @@
         ]
       },
       "get": {
-        "description": "Returns one connection and the rules that attach it to an SVM: the provider's `inject` list, expanded with `secret_id` = `connection:<id>`. Submit those rules in `POST /svms` or a profile.",
+        "description": "Returns one connection and the rules that attach it to an SVM: the provider's `inject` list, expanded with `secret_id` = `connection:<id>`. Submit those rules in `POST /svms` or a profile. A GitHub connection also answers `repositories`, the count of repository ids stored in the vault; any other provider, or a vault that lacks or fails the count, leaves it out.",
         "operationId": "connections.get",
         "parameters": [
           {
@@ -10888,7 +11026,7 @@
     },
     "/connections/{id}/finish": {
       "post": {
-        "description": "Finishes the flow that the callback held for the person who started it: consumes the single-use finish code, commits the held tokens and stores or updates the connection in the project that started the flow. With two or more GitHub installations, `installation_id` chooses one from the preview and its absence answers `bad_request` without consuming anything. `name` sets the connection name at the finish; `preview: true` answers the held result without consuming anything. Only a person signed in to the console may call it.",
+        "description": "Finishes the flow that the callback held for the person who started it: consumes the single-use finish code, commits the held tokens and stores or updates the connection in the project that started the flow. With two or more GitHub installations, `installation_id` chooses one from the preview and its absence answers `bad_request` without consuming anything. `name` sets the connection name at the finish; `preview: true` answers the held result without consuming anything, with `name` set to what a finish without one saves, whether it reconnects (`reconnect`) and who started it (`started`), and `repositories` only for GitHub. Without `name` the stored name or the first free name after it is saved; a taken given name answers `name_taken`. Only a person signed in to the console may call it.",
         "operationId": "connections.finish",
         "parameters": [
           {
@@ -10936,11 +11074,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConnectionFinishAnswer",
-                  "description": "The new connection, or the held result when `preview` was true."
+                  "description": "The new or updated connection, or the held preview when `preview` was true."
                 }
               }
             },
-            "description": "The new connection, or the held result when `preview` was true."
+            "description": "The new or updated connection, or the held preview when `preview` was true."
           },
           "400": {
             "content": {
