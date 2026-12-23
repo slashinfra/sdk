@@ -1,5 +1,19 @@
 # CLI changelog
 
+## [0.13.0](https://github.com/slashinfra/sdk/compare/cli-v0.12.0...cli-v0.13.0) (2026-12-23)
+
+
+### Features
+
+* attach connections to many SVMs by label, and API key connections ([7d8f9b4](https://github.com/slashinfra/sdk/commit/7d8f9b420456f4bba548e14359adb74389cd5f49))
+* **cli:** connect a service by name and list the services ([8aad699](https://github.com/slashinfra/sdk/commit/8aad699e8e817e6579452b677f3d373e6849dc5e))
+* **connections:** list the repositories a GitHub connection reaches ([a7b6495](https://github.com/slashinfra/sdk/commit/a7b6495f2629422228f72ed7eb85b20c3c42014e))
+
+
+### Bug Fixes
+
+* **cli:** say once that no SVM has a label ([f4d4595](https://github.com/slashinfra/sdk/commit/f4d45957e1992a3b2f5f461cb85aa95dd7ccd404))
+
 ## [0.12.0](https://github.com/slashinfra/sdk/compare/cli-v0.11.1...cli-v0.12.0) (2026-12-23)
 
 
