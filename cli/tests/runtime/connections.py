@@ -654,7 +654,7 @@ class ConnectionsMixin:
             state['batch_pages'] = False
             requests.clear()
             state['batch_no_match'] = True
-            no_match = self.run_cli('connection', 'attach', '--label', 'role=agent', 'sentry')
+            no_match = self.run_cli('connection', 'attach', '--label', 'role=agent', 'sentry', 'linear')
             self.assertEqual(no_match.stderr.decode(), 'no SVM has the label role=agent\n')
             many = self.run_cli(
                 'connection', 'detach', '--label', 'role=agent', '--label', 'env=prod', 'sentry'

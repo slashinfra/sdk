@@ -795,8 +795,6 @@ fn attach_or_detach_label(
                 } else {
                     eprintln!("detached {name} from {count} SVM{plural}");
                 }
-            } else if failed.is_empty() {
-                eprintln!("{no_match}");
             }
             for failure in &failed {
                 let svm = failure
@@ -810,6 +808,12 @@ fn attach_or_detach_label(
             any_failed = true;
         }
         entries.push((name.clone(), changed, failed));
+    }
+    let matched = entries
+        .iter()
+        .any(|(_, changed, failed)| !changed.is_empty() || !failed.is_empty());
+    if !json_output && !matched {
+        eprintln!("{no_match}");
     }
     if json_output {
         if entries.len() == 1 {
