@@ -462,7 +462,7 @@ class RuntimeFixture(unittest.TestCase):
         # A fresh cache keeps the update notice out of these commands and keeps the background refresh off the network.
         (pathlib.Path(self.home.name)/'latest.json').write_text(json.dumps({'checked_at': int(time.time()), 'version': VERSION}))
         # The developer's environment and SSH session must not change the paths or the output that a test asserts.
-        for name in ['SI_PROJECT', 'SI_JSON', 'SSH_CONNECTION', 'SSH_TTY', 'SI_TELEMETRY_URL', 'SI_FEEDBACK_SURVEY_ID', 'DO_NOT_TRACK', 'CI', 'SI_TIMING', 'SI_DIAG']:
+        for name in ['SI_PROJECT', 'SI_JSON', 'SSH_CONNECTION', 'SSH_TTY', 'SI_TELEMETRY_URL', 'SI_FEEDBACK_SURVEY_ID', 'DO_NOT_TRACK', 'CI', 'SI_TIMING', 'SI_DIAG', 'CLAUDECODE', 'CURSOR_AGENT', 'CODEX_THREAD_ID', 'GEMINI_CLI']:
             self.environment.pop(name, None)
 
     def run_cli(self, *args, input=b'', code=0, piped=False, cwd=None, stderr_pty=False, environment=None, columns=None):

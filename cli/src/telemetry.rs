@@ -134,6 +134,10 @@ pub(super) fn event(
         properties.insert("error".into(), json!(error));
     }
     properties.insert("duration_ms".into(), json!(duration_ms(started)));
+    properties.insert(
+        "agent".into(),
+        json!(environment().map_or("none", |environment| environment.agent)),
+    );
     properties.insert("distinct_id".into(), json!(distinct_id));
     properties.insert("$process_person_profile".into(), json!(false));
     properties.insert("$geoip_disable".into(), json!(true));

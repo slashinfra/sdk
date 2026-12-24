@@ -18,6 +18,7 @@ pub struct Environment {
     pub si_feedback_survey_id: Option<String>,
     pub do_not_track: Option<String>,
     pub ci: Option<String>,
+    pub agent: &'static str,
     pub ssh_connection: bool,
     pub ssh_tty: bool,
     pub si_test_download_origin: Option<String>,
@@ -63,6 +64,7 @@ impl Environment {
             )?,
             do_not_track: text("DO_NOT_TRACK", std::env::var_os("DO_NOT_TRACK"))?,
             ci: text("CI", std::env::var_os("CI"))?,
+            agent: agent(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty())),
             ssh_connection: std::env::var_os("SSH_CONNECTION").is_some(),
             ssh_tty: std::env::var_os("SSH_TTY").is_some(),
             si_test_download_origin: text(
@@ -120,4 +122,17 @@ fn integer(variable: &str, value: Option<OsString>) -> Result<Option<u64>> {
             Err(format!("{variable} is \"{value}\": set it to an integer or unset it").into())
         }
     }
+}
+
+/// The coding agent that runs this command, by the first variable that is set; `none` without one. A value is never read.
+fn agent(is_set: impl Fn(&str) -> bool) -> &'static str {
+    [
+        ("CLAUDECODE", "claude-code"),
+        ("CURSOR_AGENT", "cursor"),
+        ("CODEX_THREAD_ID", "codex"),
+        ("GEMINI_CLI", "gemini-cli"),
+    ]
+    .into_iter()
+    .find(|(variable, _)| is_set(variable))
+    .map_or("none", |(_, name)| name)
 }

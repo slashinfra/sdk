@@ -1,4 +1,5 @@
 import json
+import pathlib
 
 
 class TelemetryFeedbackMixin:
@@ -36,3 +37,43 @@ class TelemetryFeedbackMixin:
         submission_id = json.loads(server.posts[1][2])['properties']['$survey_submission_id']
         self.assertEqual(json.loads(another.stdout), {'sent': True, 'id': submission_id})
         self.assertNotEqual(submission_id, properties['$survey_submission_id'])
+
+        # The completed-command event: its exact properties and the agent from the fixed environment variables.
+        (pathlib.Path(self.home.name)/'config.json').write_text(
+            json.dumps({'api_url': self.environment['SI_API_URL'], 'telemetry_id': '11111111-1111-4111-8111-111111111111'}))
+
+        def command_event(extra):
+            server.posts.clear()
+            server.received.clear()
+            self.run_cli('schema', environment=extra)
+            self.assertTrue(server.received.wait(2), 'no cli command event arrived')
+            posted = list(server.posts)
+            self.assertEqual(len(posted), 1)
+            return json.loads(posted[0][2]), posted[0][2]
+
+        payload, raw = command_event({})
+        self.assertEqual(payload['event'], 'cli command')
+        properties = payload['properties']
+        self.assertEqual(set(properties), {'version', 'os', 'arch', 'ci', 'interactive', 'command', 'success',
+                                           'duration_ms', 'agent', 'distinct_id', '$process_person_profile', '$geoip_disable'})
+        self.assertEqual(properties['command'], 'schema')
+        self.assertTrue(properties['success'])
+        self.assertEqual(properties['agent'], 'none')
+        self.assertEqual(properties['distinct_id'], '11111111-1111-4111-8111-111111111111')
+        self.assertEqual(properties['$process_person_profile'], False)
+        self.assertEqual(properties['$geoip_disable'], True)
+
+        for variables, expected in [
+            ({'CLAUDECODE': 'secret-claude-value'}, 'claude-code'),
+            ({'CURSOR_AGENT': 'secret-cursor-value'}, 'cursor'),
+            ({'CODEX_THREAD_ID': 'secret-codex-value'}, 'codex'),
+            ({'GEMINI_CLI': 'secret-gemini-value'}, 'gemini-cli'),
+            ({'CLAUDECODE': 'secret-one', 'CURSOR_AGENT': 'secret-two', 'CODEX_THREAD_ID': 'secret-three', 'GEMINI_CLI': 'secret-four'}, 'claude-code'),
+            ({'CLAUDECODE': '', 'CURSOR_AGENT': '', 'CODEX_THREAD_ID': '', 'GEMINI_CLI': ''}, 'none'),
+        ]:
+            with self.subTest(agent=expected, variables=sorted(variables)):
+                payload, raw = command_event(variables)
+                self.assertEqual(payload['properties']['agent'], expected)
+                for value in variables.values():
+                    if value:
+                        self.assertNotIn(value.encode(), raw)
