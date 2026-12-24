@@ -1,5 +1,12 @@
 # CLI changelog
 
+## [0.14.0](https://github.com/slashinfra/sdk/compare/cli-v0.13.0...cli-v0.14.0) (2026-12-24)
+
+
+### Features
+
+* **cli:** name the coding agent in the usage event ([fb3bb12](https://github.com/slashinfra/sdk/commit/fb3bb12b0716498b9450a45adc5e4614f4cc154e))
+
 ## [0.13.0](https://github.com/slashinfra/sdk/compare/cli-v0.12.0...cli-v0.13.0) (2026-12-23)
 
 
