@@ -350,7 +350,7 @@ it("runs the browser scenarios", async () => {
     await advanceTimers(1_000);
     expect(FakeWebSocket.all[1]?.protocols).toEqual(["si.grant.jwt.fresh"]);
 
-    // A terminal grant lives 15 minutes at most: the token of the first attempt is no longer the one a reconnect needs.
+    // A terminal grant expires: the token of the first attempt is no longer the one a reconnect needs.
     FakeWebSocket.all[1]?.serverClose(1006);
     await advanceTimers(2_000);
     expect(FakeWebSocket.all[2]?.protocols).toEqual(["si.grant.jwt.newer"]);

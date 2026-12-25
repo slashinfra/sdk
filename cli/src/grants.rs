@@ -13,15 +13,13 @@ pub(super) fn run(command: &GrantCommand, json_output: bool, project: Option<&st
             args,
             ttl,
         } => {
-            if let Some(ttl) = ttl {
-                let seconds = crate::ports::ttl_seconds(ttl)?;
-                if seconds > MAX_GRANT_TTL_S {
-                    return Err(crate::failure(
-                        "a grant lives at most 15 minutes; use --ttl 15m or less",
-                        2,
-                        None,
-                    ));
-                }
+            let ttl_s = ttl.as_deref().map(crate::ports::ttl_seconds).transpose()?;
+            if ttl_s.is_some_and(|seconds| seconds > MAX_GRANT_TTL_S) {
+                return Err(crate::failure(
+                    "a grant lives at most 15 minutes; use --ttl 15m or less",
+                    2,
+                    None,
+                ));
             }
             let connection = Connection::svm(svm.as_deref(), project)?;
             let resource = connection
@@ -44,8 +42,11 @@ pub(super) fn run(command: &GrantCommand, json_output: bool, project: Option<&st
                 })
             };
             let authorization_details = serde_json::to_string(&vec![detail])?;
-            let tokens =
-                crate::oauth::grant_token(&connection.client, &resource, &authorization_details)?;
+            let narrowing = crate::oauth::Narrowing {
+                authorization_details: &authorization_details,
+                ttl_s,
+            };
+            let tokens = crate::oauth::grant_token(&connection.client, &resource, &narrowing)?;
             let expires_at = crate::oauth::now_seconds()
                 .saturating_add(i64::try_from(tokens.expires_in).unwrap_or(i64::MAX))
                 .saturating_mul(1000);

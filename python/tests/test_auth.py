@@ -280,6 +280,7 @@ def case_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:
                 ttl=300,
             )
             terminal = vm.grants.terminal(ttl=900)
+            vm.grants.create(methods=["GET"], paths=["/home/user/**"])
             vm.grants.revoke(grant)
             return grant, terminal, before
 
@@ -296,6 +297,7 @@ def case_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:
                 ttl=300,
             )
             terminal = await vm.grants.terminal(ttl=900)
+            await vm.grants.create(methods=["GET"], paths=["/home/user/**"])
             await vm.grants.revoke(grant)
             return grant, terminal, before
 
@@ -334,7 +336,7 @@ def case_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:
     grant_exchanges = [
         request for request in server.token_requests(EXCHANGE) if "authorization_details" in dict(form_of(request))
     ]
-    assert len(grant_exchanges) == 2
+    assert [dict(form_of(request)).get("ttl_s") for request in grant_exchanges] == ["300", "900", None]
     first = grant_exchanges[0]
     assert first.headers["Authorization"] == BASIC
     details = json.dumps(
@@ -355,6 +357,7 @@ def case_grant_create_shape_invalid_ttl_and_revoke(mode: str) -> None:
         ("subject_token_type", ACCESS_TOKEN_TYPE),
         ("resource", ORIGIN),
         ("authorization_details", details),
+        ("ttl_s", "300"),
     ]
     assert json.loads(dict(form_of(grant_exchanges[1]))["authorization_details"]) == [
         {"type": "si_svm", "locations": [ORIGIN], "actions": ["GET"], "paths": ["/bin/terminal"]}
