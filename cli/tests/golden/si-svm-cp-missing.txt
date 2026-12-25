@@ -1,0 +1,9 @@
+$ si svm cp ./app
+exit 2
+--- stdout
+--- stderr
+error: the following required arguments were not provided: <DESTINATION> (invalid_arguments)
+  fix: add <DESTINATION>
+  docs: https://slashinfra.com/docs/cli/svm.md
+Usage: si svm cp [OPTIONS] <SOURCE> <DESTINATION>
+Example: si svm cp -r --gitignore ./app web:/home/user/app

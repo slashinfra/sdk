@@ -1,0 +1,17 @@
+$ si help exit-codes
+exit 0
+--- stdout
+The exit codes of si.
+
+EXIT CODES
+  0    Success
+  1    Failure not covered by another code
+  2    Usage error: bad arguments, or no SVM to choose
+  3    Not signed in, login denied or expired, or the key lacks access
+  4    Not found
+  5    Plan limit
+  75   Login pending, busy, or connection lost: hand both login links to the user and rerun si login, or retry
+  124  Timeout
+
+si svm exec and si svm job wait exit with the code of the program they ran.
+--- stderr

@@ -1,0 +1,5 @@
+$ si --json svm cp
+exit 2
+--- stdout
+--- stderr
+{"error":"the following required arguments were not provided: <SOURCE> <DESTINATION>","code":"invalid_arguments","fix":"add <SOURCE> <DESTINATION>","docs":"https://slashinfra.com/docs/cli/svm.md","usage":"Usage: si svm cp [OPTIONS] <SOURCE> <DESTINATION>","example":"si svm cp -r --gitignore ./app web:/home/user/app"}
