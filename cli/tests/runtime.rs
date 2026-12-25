@@ -30,6 +30,7 @@ process_test!(test_exact_command_surface_and_help);
 process_test!(test_api_coverage);
 process_test!(test_setup_copies_files_and_keeps_svm_only_files);
 process_test!(test_recursive_roundtrip);
+process_test!(test_grant_create_sends_the_chosen_life);
 process_test!(test_job_start_reports_a_tool_that_did_not_start);
 
 process_test!(test_rate_limit_and_unavailable_retries);

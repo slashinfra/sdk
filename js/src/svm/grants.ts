@@ -17,7 +17,7 @@ function invalidTtlError(): SlashinfraError {
  *
  * A grant is an access token the authorization server exchanges for this SVM
  * host, narrowed by `authorization_details` to the methods, paths and arguments
- * it admits. It lives at most 15 minutes.
+ * it admits. It lives for its `ttl`, or for up to one hour without one.
  *
  * @example
  * const grant = await vm.grants.create({ methods: ["GET"], paths: ["/home/user/**"] });
@@ -36,7 +36,7 @@ export class Grants {
   }
 
   /**
-   * Mint a grant for a scope and a lifetime of at most 15 minutes.
+   * Mint a grant for a scope. Without `ttl` it lives for up to one hour.
    *
    * `ttl` is in seconds; a value above 900 throws an error with code
    * `invalid_ttl` before any request.
@@ -49,7 +49,8 @@ export class Grants {
    * });
    */
   async create(options: GrantOptions): Promise<Grant> {
-    if (options.ttl !== undefined && wholeSeconds(options.ttl) > MAX_GRANT_TTL_S) {
+    const ttlS = options.ttl === undefined ? undefined : wholeSeconds(options.ttl);
+    if (ttlS !== undefined && ttlS > MAX_GRANT_TTL_S) {
       throw invalidTtlError();
     }
     const detail: Record<string, unknown> = {
@@ -61,7 +62,7 @@ export class Grants {
     if (options.args !== undefined) {
       detail.args = options.args;
     }
-    const token = await this.#auth.exchange(this.#origin, [detail], options.signal);
+    const token = await this.#auth.exchange(this.#origin, [detail], ttlS, options.signal);
     return grantOf(this.#origin, token);
   }
 

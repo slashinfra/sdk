@@ -22,7 +22,7 @@ pub(crate) enum GrantCommand {
         /// An exact `arg` value that a run must carry, in order; repeat it.
         #[arg(long = "arg", value_name = "VALUE", allow_hyphen_values = true)]
         args: Vec<String>,
-        /// The life of the grant, as 15m, 900s or seconds; at most 15 minutes (900 seconds).
+        /// The life of the grant, as 15m, 900s or seconds; at most 15 minutes, and up to 1 hour without the flag.
         #[arg(long, value_name = "DURATION")]
         ttl: Option<String>,
     },

@@ -323,17 +323,18 @@ it("runs the auth scenarios", async () => {
             },
           ]),
         ],
+        ["ttl_s", "300"],
       ]);
 
       const terminalGrant = await vm.grants.terminal({ ttl: 900 });
-      const terminalExchanges = server
-        .tokenRequests()
-        .filter((r) => r.form.has("authorization_details"));
-      const terminalExchange = terminalExchanges.at(-1);
+      const terminalExchange = server.tokenRequests().at(-1);
       expect(JSON.parse(terminalExchange?.form.get("authorization_details") ?? "")).toEqual([
         { type: "si_svm", locations: [ORIGIN], actions: ["GET"], paths: ["/bin/terminal"] },
       ]);
       expect(terminalGrant.token).toBe("grant-2");
+      expect(terminalExchange?.form.get("ttl_s")).toBe("900");
+      await vm.grants.create({ methods: ["GET"], paths: ["/home/user/**"] });
+      expect(server.tokenRequests().at(-1)?.form.has("ttl_s")).toBe(false);
 
       await vm.grants.revoke(grant);
       const revoke = server.requests.at(-1);

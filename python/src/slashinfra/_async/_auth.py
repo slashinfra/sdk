@@ -351,7 +351,7 @@ class AsyncAuth:
         source: _Credential,
         subject_token: str,
         resource: str,
-        authorization_details: list[dict[str, object]] | None,
+        narrowing: list[tuple[str, str]],
         discovery: _Discovery,
     ) -> Token:
         pairs = [
@@ -359,9 +359,8 @@ class AsyncAuth:
             ("subject_token", subject_token),
             ("subject_token_type", ACCESS_TOKEN_TYPE),
             ("resource", resource),
+            *narrowing,
         ]
-        if authorization_details is not None:
-            pairs.append(("authorization_details", json.dumps(authorization_details, separators=(",", ":"))))
         return await self._token_request(discovery.token_endpoint, pairs, _basic(source))
 
     async def _jwt_bearer(self, source: _Credential, resource: str, discovery: _Discovery) -> Token:
@@ -396,7 +395,7 @@ class AsyncAuth:
                     token = await self._client_credentials(source, discovery, resource)
                 else:
                     api = await self._token_for(self._api_origin, "control")
-                    token = await self._exchange(source, api, resource, None, discovery)
+                    token = await self._exchange(source, api, resource, [], discovery)
             else:
                 token = await self._jwt_bearer(source, resource, discovery)
             self._tokens[resource] = token
@@ -422,6 +421,7 @@ class AsyncAuth:
         self,
         resource: str,
         authorization_details: list[dict[str, object]] | None = None,
+        ttl_s: int | None = None,
     ) -> Token:
         source = self._resolve()
         if source.kind != "key" and authorization_details is not None:
@@ -430,7 +430,12 @@ class AsyncAuth:
         discovery = await self._discover()
         if source.kind == "key":
             api = await self._token_for(self._api_origin, "control")
-            return await self._exchange(source, api, resource, authorization_details, discovery)
+            narrowing: list[tuple[str, str]] = []
+            if authorization_details is not None:
+                narrowing.append(("authorization_details", json.dumps(authorization_details, separators=(",", ":"))))
+            if ttl_s is not None:
+                narrowing.append(("ttl_s", str(ttl_s)))
+            return await self._exchange(source, api, resource, narrowing, discovery)
         return await self._jwt_bearer(source, resource, discovery)
 
     async def revoke(self, token: str) -> None:
