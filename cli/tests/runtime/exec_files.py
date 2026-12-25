@@ -25,17 +25,6 @@ class ExecFilesMixin:
         self.run_cli('svm', 'cp','-r',ID+':tree',str(destination))
         self.assertEqual((destination/'test.txt').read_bytes(),b'tree bytes')
 
-    def test_grant_create_sends_the_chosen_life(self):
-        def route(method, path, body):
-            return 200, {}, {'id': ID, 'name': 'web', 'state': 'running'}
-        self.server.route = route
-        scope = ('--method', 'GET', '--path', '/home/user/**')
-        self.run_cli('svm', 'grant', 'create', ID, *scope, '--ttl', '5m')
-        self.run_cli('svm', 'grant', 'create', ID, *scope)
-        self.run_cli('svm', 'grant', 'create', ID, *scope, '--ttl', '16m', code=2)
-        grants = [fields for _, _, fields in self.server.token_requests if 'authorization_details' in fields]
-        self.assertEqual([fields.get('ttl_s') for fields in grants], [['300'], None])
-
     def test_job_start_reports_a_tool_that_did_not_start(self):
         def route(method, path, body):
             if path.startswith('/svms/'):

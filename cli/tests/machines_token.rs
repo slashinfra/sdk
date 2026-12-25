@@ -121,7 +121,7 @@ fn first_exec_on_a_second_svm_makes_no_auth_request() -> Result<()> {
 }
 
 #[test]
-fn a_port_host_does_not_get_the_machines_token() -> Result<()> {
+fn an_exchange_names_one_host_and_carries_the_life_of_a_grant() -> Result<()> {
     let home = tempfile::tempdir()?;
     let directory = home.path();
     let port_origin = "https://3000-aaaaaaaaaa.slashinfra.dev";
@@ -191,6 +191,46 @@ fn a_port_host_does_not_get_the_machines_token() -> Result<()> {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+
+    for (ttl, code, sent) in [
+        (Some("5m"), 0, Some("300")),
+        (None, 0, None),
+        (Some("16m"), 2, None),
+    ] {
+        let before = server.requests().len();
+        let mut args = vec![
+            "svm",
+            "grant",
+            "create",
+            "aaaaaaaaaa",
+            "--method",
+            "GET",
+            "--path",
+            "/home/user/**",
+        ];
+        args.extend(ttl.iter().flat_map(|ttl| ["--ttl", ttl]));
+        let output = run_si(
+            directory,
+            &server.base,
+            &args,
+            &[("SI_API_KEY", KEY), ("SI_TEST_SVM_ORIGIN", &server.base)],
+        )?;
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "ttl {ttl:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let grants: Vec<_> = server.requests()[before..]
+            .iter()
+            .map(common::Request::form)
+            .filter(|form| form.contains_key("authorization_details"))
+            .collect();
+        assert_eq!(grants.len(), usize::from(code == 0), "ttl {ttl:?}");
+        if let Some(form) = grants.first() {
+            assert_eq!(form.get("ttl_s").map(String::as_str), sent, "ttl {ttl:?}");
+        }
+    }
     server.assert_clean();
     Ok(())
 }
