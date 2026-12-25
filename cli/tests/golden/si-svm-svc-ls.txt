@@ -6,3 +6,5 @@ error: unknown command svc (invalid_arguments)
   fix: si svm has: create, ls, get, default, rm, shell, exec, cp, start, stop, pause, wait, sleep, toolsets, desktop, port, job, agent, service, terminal, schedule, inbox, snapshot, grant
   next: si svm service ls
   docs: https://slashinfra.com/docs/cli/svm.md
+Usage: si svm [OPTIONS] <COMMAND>
+Example: si svm create --name web

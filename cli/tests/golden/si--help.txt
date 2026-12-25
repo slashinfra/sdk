@@ -1,137 +1,71 @@
 $ si --help
 exit 0
 --- stdout
-si: the /infra CLI. An SVM is a VM in the cloud that comes set up for agents; si creates SVMs and runs commands, files, jobs, ports, services and coding agents on them.
+si is the command line of /infra.
+Agents: run `si skill` before any other command. It teaches every command, the common tasks and how to fix errors.
 
-Usage: si [--json] [--project PROJECT] <command>
+USAGE
+  si <command> <subcommand> [flags]
 
-SVMs:
-  svm create                     Create an SVM and print its name
-  svm ls                         List the SVMs of the project, newest first
-  svm get                        Print everything about one SVM: address, state, email, ports and permissions (inside an SVM: this SVM)
-  svm default                    Set, print or clear the SVM that si svm commands use when they name none
-  svm rm                         Delete an SVM and its disk
-  svm shell                      Open an interactive terminal in an SVM
-  svm exec                       Run a command in an SVM and print its output and exit code
-  svm cp                         Copy files between this computer and an SVM, as scp does
-  svm start                      Start or wake an SVM
-  svm stop                       Stop an SVM; its disk stays
-  svm pause                      Pause an SVM; its memory and processes stay
-  svm wait                       Wait until an SVM reaches a state
-  svm sleep                      Print or set when an SVM sleeps: auto, off or after an idle time
-  svm toolsets                   List the toolsets, or set the toolsets of an SVM
-  svm desktop                    Print the address of the remote desktop of an SVM
-  svm port ls                    List the open ports of an SVM with their addresses
-  svm port open                  Publish a port of an SVM at an HTTPS address, for members or with --public for anyone
-  svm port close                 Close a port and invalidate its links
-  svm port url                   Print a link to an open port
-  svm port rotate                Invalidate every link of a port
-  svm port forward               Forward a port of an SVM to this computer
-  svm job start                  Start a command in the background in an SVM and print its job id
-  svm job ls                     List the jobs of an SVM
-  svm job logs                   Print the output of a job
-  svm job wait                   Wait for a job to end and exit with its exit code
-  svm job kill                   Kill a job
-  svm agent run                  Run a coding agent in an SVM and stream its output
-  svm agent sessions             List the coding agent sessions of an SVM, newest first
-  svm agent send                 Send a message to a coding agent session
-  svm agent attach               Attach to the terminal of a coding agent session
-  svm agent setup                Give the coding agents in an SVM this computer's skills and memories, and sign them in
-  svm service add                Add a service and start it; the command starts after --
-  svm service ls                 List the services: name, state, pid, restarts and port
-  svm service get                Print one service: its definition and state
-  svm service start              Start a service now and after every wake
-  svm service stop               Stop a service; it stays stopped across a sleep
-  svm service restart            Stop a service and start it again
-  svm service rm                 Delete a service and stop it
-  svm service logs               Print the log of a service
-  svm terminal ls                List the terminals of an SVM
-  svm terminal new               Start a terminal that stays after a disconnect; a login shell by default
-  svm terminal read              Print the screen and history of a terminal
-  svm terminal send              Paste text into a terminal and press enter
-  svm terminal keys              Press keys in a terminal
-  svm terminal kill              End the program of a terminal
-  svm terminal rm                Remove an ended terminal
-  svm schedule add               Add a schedule that runs a command or puts a message into the inbox
-  svm schedule ls                List the schedules of an SVM with their next fire
-  svm schedule get               Print one schedule of an SVM
-  svm schedule rm                Delete a schedule and its run history
-  svm schedule run               Run a schedule now without moving its next fire
-  svm schedule runs              List the last runs of a schedule, newest first
-  svm schedule enable            Turn the minute tick on for a schedule
-  svm schedule disable           Turn the minute tick off for a schedule; its next fire stays stored
-  svm inbox                      Print the inbox settings of an SVM and its count of new messages
-  svm inbox ls                   List the new messages of an SVM's inbox, oldest first
-  svm inbox read                 Print one message: sender, subject, text and attachments
-  svm inbox get                  Save one message and its attachments to a directory
-  svm inbox ack                  Mark messages as handled so inbox ls no longer lists them
-  svm inbox reply                Reply to a Telegram message in the chat that sent it
-  svm inbox send                 Send a message to the inbox of an SVM
-  svm inbox enable               Turn email on for an SVM
-  svm inbox disable              Turn email off; mail to the SVM is refused
-  svm inbox senders              Set who may email the SVM: anyone, no one, or listed addresses
-  svm inbox wake                 Set whether a new message wakes a sleeping SVM
-  svm inbox webhook              Set or remove the webhook that receives each message
-  svm inbox telegram connect     Connect a bot; the token comes from a file or standard input, never from a command-line argument
-  svm inbox telegram disconnect  Remove the bot, its webhook and its token
-  svm inbox telegram pair        Make a new pairing code: the user sends `/start <code>` to the bot
-  svm inbox telegram users       Replace the numeric Telegram user ids that may send to the inbox
-  svm snapshot create            Take a snapshot of an SVM's disk
-  svm snapshot ls                List the snapshots of the project, newest first
-  svm snapshot rename            Rename a snapshot
-  svm snapshot rm                Delete a snapshot that no SVM uses
-  svm grant create               Create a link that lets others call chosen paths of an SVM's API; print the link
-  svm grant revoke               Revoke a grant link
+SERVERLESS VIRTUAL MACHINES (SVM)
+  svm create       Create an SVM and print its name
+  svm ls           List the SVMs of the project, newest first
+  svm get          Print everything about one SVM: address, state, email, ports and permissions (inside an SVM: this SVM)
+  svm default      Set, print or clear the SVM that si svm commands use when they name none
+  svm rm           Delete an SVM and its disk
+  svm shell        Open an interactive terminal in an SVM
+  svm exec         Run a command in an SVM and print its output and exit code
+  svm cp           Copy files between this computer and an SVM, as scp does
+  svm start        Start or wake an SVM
+  svm stop         Stop an SVM; its disk stays
+  svm pause        Pause an SVM; its memory and processes stay
+  svm wait         Wait until an SVM reaches a state
+  svm sleep        Print or set when an SVM sleeps: auto, off or after an idle time
+  svm toolsets     List the toolsets, or set the toolsets of an SVM
+  svm desktop      Print the address of the remote desktop of an SVM
 
-Organization:
-  org project create             Create a project and print its name
-  org project rules              Print the access rules of a project; replace them with the JSON object of a file
-  org project ls                 List the projects of the organization, oldest first
-  org project get                Print one project: its id, name and creation time
-  org project rename             Rename a project; its id and resources stay
-  org project rm                 Delete a project that holds no SVM, snapshot, secret, profile or schedule
-  org secret create              Create a secret; the value comes from standard input only
-  org secret ls                  List the secrets of the project, by name
-  org secret describe            Change the description of a secret; empty text clears it
-  org secret replace             Replace the value of a secret; the value comes from standard input only
-  org secret rm                  Delete a secret that no SVM or profile references
-  org ssh-key add                Add a public key from a file or standard input
-  org ssh-key ls                 List the SSH keys of the organization
-  org ssh-key rm                 Remove a key by id, fingerprint or name
-  org audit                      Read the audit log of the organization, newest first
-  org usage                      Print the usage of the project: run time, CPU, memory, disk, network and storage
-  connection add                 Connect an account of a provider, an API token, an MCP server, an OAuth app, Tailscale or a registry
-  connection ls                  List the connections of the project
-  connection show                Show one connection by id or name
-  connection rename              Rename a connection
-  connection reconnect           Reconnect a connection that needs a person
-  connection rm                  Delete a connection and its tokens; detach it from every SVM first
-  connection attach              Attach connections to an SVM, or to every SVM with a label
-  connection detach              Detach connections from an SVM, or from every SVM with a label
-  profile ls                     List the workload profiles of the project, by name
-  profile create                 Create a reusable workload profile of the project
-  profile show                   Show one profile by id or name
-  profile update                 Change the fields of a profile. An omitted field keeps its value
-  profile rm                     Delete a profile. SVMs that copied its settings keep them
-  profile apply                  Add the settings of a profile to an existing SVM; nothing is removed
-  profile default                Set or clear the default profile of the project
+INSIDE AN SVM
+  svm port         Publish the ports of an SVM at HTTPS addresses and forward them to this computer
+  svm job          Run commands in the background in an SVM and read their output
+  svm agent        Run coding agents in an SVM and talk to their sessions
+  svm service      Add, list, start, stop and read the services of an SVM
+  svm terminal     List, start, read, drive and remove the persistent terminals of an SVM
+  svm schedule     Add, list, run and delete cron schedules of an SVM
+  svm inbox        Print the inbox settings of an SVM and its count of new messages
+  svm snapshot     Take, list, rename and delete disk snapshots of SVMs
+  svm grant        Create and revoke links that let others call chosen paths of an SVM's API
 
-Account and CLI:
-  login                          Sign in or create an account in the browser
-  logout                         Sign out and delete the saved login on this computer
-  whoami                         Print the organization, role and identity of this login, key or SVM
-  setup ssh                      Let ssh, scp, rsync and editors on this computer reach every SVM by name
-  update                         Install the latest si release and print what changed since your version
-  feedback                       Send feedback or a bug report to the /infra team
-  schema                         Print the JSON Schema of a record that si --json prints
-  skill                          Print the agent skill that teaches every si command
-  skill install                  Install the si and SDK skills for Claude Code, Codex and OpenCode
-  skill uninstall                Remove the skills that si skill install wrote
-  telemetry status               Print whether anonymous usage data is on, and why it is off
-  telemetry on                   Turn anonymous usage data on
-  telemetry off                  Turn anonymous usage data off
+ORGANIZATION
+  org              The projects, secrets, SSH keys, audit log and usage of the organization
+  connection       Connect provider accounts and attach them to SVMs
+  profile          Create, apply and manage reusable workload profiles
 
-Each command: si <command> --help (flags, examples, JSON fields)
-All commands as JSON: si --cli-schema
-Docs: https://slashinfra.com/docs/reference/cli.md
+ACCOUNT AND CLI
+  login            Sign in or create an account in the browser
+  logout           Sign out and delete the saved login on this computer
+  whoami           Print the organization, role and identity of this login, key or SVM
+  update           Install the latest si release and print what changed since your version
+  feedback         Send feedback or a bug report to the /infra team
+  schema           Print the JSON Schema of a record that si --json prints
+  setup            Configure tools on this computer for /infra
+  skill            Print the agent skill that teaches every si command
+  telemetry        Turn anonymous usage data on or off, or show its state
+
+HELP TOPICS
+  help exit-codes  The exit codes of si and what each one means
+
+FLAGS
+  --json               Print the result as JSON
+  --project <PROJECT>  The project of the command: an id or a name
+  --version            Print the version
+
+EXAMPLES
+  $ si svm create --name web
+  $ si svm exec web -- uname -a
+  $ si svm cp -r --gitignore ./app web:/home/user/app
+
+LEARN MORE
+  si svm                 Every command of SVMs
+  si <command> --help    The flags, examples and JSON fields of a command
+  https://slashinfra.com/docs/reference/cli.md
 --- stderr

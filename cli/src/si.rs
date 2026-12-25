@@ -8,7 +8,7 @@ use commands::{Arguments, Command, OrgCommand, quote};
 use serde_json::json;
 use std::{
     cell::RefCell,
-    io::{self, IsTerminal, Read, Write},
+    io::{self, IsTerminal, Read},
     process::ExitCode,
     time::Instant,
 };
@@ -269,6 +269,7 @@ fn invalid_subcommand_report(error: &clap::Error, values: &[String]) -> Option<R
         *slot = suggestion;
         Some(format!("si {}", shell_join(&words)))
     });
+    let (usage, example) = usage_and_example(&path);
     Some(Report {
         error: format!("unknown command {word}"),
         code: "invalid_arguments".to_owned(),
@@ -276,28 +277,51 @@ fn invalid_subcommand_report(error: &clap::Error, values: &[String]) -> Option<R
         docs: docs::cli_page(top_level_command(values).as_deref()),
         next,
         field: None,
-        usage: None,
+        usage,
+        example,
     })
 }
 
 fn clap_report(error: &clap::Error, values: &[String]) -> Report {
-    let rendered = error.to_string();
-    let line = rendered.lines().next().unwrap_or_default().trim_end();
-    let message = line
-        .strip_prefix("error: ")
-        .unwrap_or(line)
-        .trim()
-        .to_owned();
-    let (path, mut command) = clap_command(values);
-    let usage = command.render_usage().to_string();
+    let (message, tip) = clap_message(&error.to_string());
+    let (path, command) = clap_command(values);
+    let (usage, example) = usage_and_example(&path);
+    let context = |kind| match error.get(kind) {
+        Some(ContextValue::Strings(values)) => values.join(" "),
+        Some(ContextValue::String(value)) => value.clone(),
+        _ => String::new(),
+    };
+    let fix = if error.kind() == ErrorKind::MissingRequiredArgument {
+        format!("add {}", context(ContextKind::InvalidArg))
+    } else if error.kind() == ErrorKind::UnknownArgument {
+        let flags = command
+            .get_arguments()
+            .filter(|argument| !argument.is_hide_set())
+            .filter_map(|argument| argument.get_long().map(|name| format!("--{name}")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let tip = tip.map_or_default(|tip| format!("{tip}; "));
+        format!("{tip}si {path} has: {flags}")
+    } else if error.kind() == ErrorKind::InvalidValue
+        && !context(ContextKind::ValidValue).is_empty()
+    {
+        format!(
+            "set {} to one of: {}",
+            context(ContextKind::InvalidArg),
+            context(ContextKind::ValidValue)
+        )
+    } else {
+        tip.unwrap_or_else(|| help_fix(&path))
+    };
     Report {
         error: message,
         code: "invalid_arguments".to_owned(),
-        fix: help_fix(&path),
+        fix,
         docs: docs::cli_page(top_level_command(values).as_deref()),
         next: None,
         field: None,
-        usage: Some(usage.trim().to_owned()),
+        usage,
+        example,
     }
 }
 
@@ -309,11 +333,7 @@ fn clap_failure(error: &clap::Error, values: &[String]) -> u8 {
         let (path, command) = clap_command(values);
         let root = Arguments::command();
         if (path.is_empty() || help::is_pure_group(&command)) && !help::hidden_path(&root, &path) {
-            if let Err(failure) = help::print_index(&path, &command) {
-                eprintln!("{failure}");
-                return 1;
-            }
-            return 0;
+            return printed(help::print_index(&path, &command));
         }
         if let Err(failure) = error.print() {
             eprintln!("{failure}");
@@ -344,6 +364,52 @@ struct Report {
     next: Option<String>,
     field: Option<String>,
     usage: Option<String>,
+    example: Option<&'static str>,
+}
+
+/// The usage line and an example of the command at `path`, so a wrong command is fixed without a call for its help.
+fn usage_and_example(path: &str) -> (Option<String>, Option<&'static str>) {
+    let mut root = Arguments::command();
+    root.build();
+    let mut command = &mut root;
+    for name in path.split_whitespace() {
+        let Some(child) = command.find_subcommand_mut(name) else {
+            return (None, None);
+        };
+        command = child;
+    }
+    let usage = command.render_usage().to_string();
+    let group = format!("{path} ");
+    let example = outputs::entry(path).or_else(|| {
+        outputs::OUTPUTS
+            .iter()
+            .find(|entry| path.is_empty() || entry.path.starts_with(&group))
+    });
+    (
+        Some(usage.trim().to_owned()),
+        example.map(|entry| entry.example),
+    )
+}
+
+/// The first paragraph of a clap error as one line, with the arguments or values it lists, and its tip when it has one.
+fn clap_message(rendered: &str) -> (String, Option<String>) {
+    let message = rendered
+        .lines()
+        .take_while(|line| !line.trim().is_empty())
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let tip = rendered
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("tip: "))
+        .map(str::to_owned);
+    (
+        message
+            .strip_prefix("error: ")
+            .unwrap_or(&message)
+            .to_owned(),
+        tip,
+    )
 }
 
 fn generic_cli_fix(message: &str) -> String {
@@ -359,6 +425,7 @@ fn cli_error_report(message: &str) -> Report {
         next: None,
         field: None,
         usage: None,
+        example: None,
     }
 }
 
@@ -371,6 +438,7 @@ fn upstream_report(status: u16) -> Report {
         next: None,
         field: None,
         usage: None,
+        example: None,
     }
 }
 
@@ -433,6 +501,7 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
                 next,
                 field: api.field().map(str::to_owned),
                 usage: None,
+                example: None,
             };
         }
         return cli_error_report(api.message());
@@ -446,6 +515,7 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
             next: failure.next.clone(),
             field: None,
             usage: failure.detail.clone(),
+            example: None,
         };
     }
     if error.downcast_ref::<copy::LocalError>().is_some() {
@@ -457,6 +527,7 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
             next: None,
             field: None,
             usage: None,
+            example: None,
         };
     }
     if let Some(failure) = error.downcast_ref::<Failure>() {
@@ -466,6 +537,11 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
             failure.fix.clone()
         };
         if let Some(code) = &failure.error_code {
+            let (usage, example) = if code == "invalid_arguments" {
+                usage_and_example(&current_command_path())
+            } else {
+                (None, None)
+            };
             let docs = if code == "invalid_arguments" {
                 command_docs()
             } else {
@@ -478,7 +554,8 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
                 docs,
                 next: failure.next.clone(),
                 field: None,
-                usage: None,
+                usage,
+                example,
             };
         }
         return Report {
@@ -489,6 +566,7 @@ fn report_of(error: &(dyn std::error::Error + 'static)) -> Report {
             next: failure.next.clone(),
             field: None,
             usage: None,
+            example: None,
         };
     }
     cli_error_report(&error.to_string())
@@ -509,6 +587,10 @@ fn emit_failure(report: &Report, json_output: bool) {
             if let Some(field) = report.field.as_deref() {
                 object.insert("field".to_owned(), json!(field));
             }
+            if let Some(example) = report.example {
+                object.insert("usage".to_owned(), json!(report.usage));
+                object.insert("example".to_owned(), json!(example));
+            }
         }
         eprintln!("{body}");
     } else {
@@ -524,6 +606,9 @@ fn emit_failure(report: &Report, json_output: bool) {
         eprintln!("  docs: {}", report.docs);
         if let Some(usage) = report.usage.as_deref() {
             eprintln!("{usage}");
+        }
+        if let Some(example) = report.example {
+            eprintln!("Example: {example}");
         }
     }
 }
@@ -555,6 +640,29 @@ fn ssh_config_proxy(values: &[String]) -> Option<Vec<String>> {
         }
         _ => None,
     }
+}
+
+/// The exit code of a printed page; a reader that closed the pipe early, such as `head`, is no failure.
+fn printed(result: io::Result<()>) -> u8 {
+    match result {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            eprintln!("{error}");
+            1
+        }
+        Ok(()) | Err(_) => 0,
+    }
+}
+
+/// The words of `si <command> --help` for `si help <command>`.
+fn help_words(values: &[String]) -> Option<Vec<String>> {
+    let (first, command) = values.split_first()?;
+    (first == "help" && !command.iter().any(|word| word == "--help" || word == "-h")).then(|| {
+        command
+            .iter()
+            .cloned()
+            .chain(std::iter::once("--help".to_owned()))
+            .collect()
+    })
 }
 
 fn main() -> ExitCode {
@@ -595,30 +703,17 @@ fn run() -> u8 {
         }
         return 0;
     }
-    if values == ["--cli-schema"] {
-        let mut command = Arguments::command();
-        command.build();
-        let schema = help::command_schema(&command, "");
-        if let Err(error) = writeln!(io::stdout(), "{schema}")
-            && error.kind() != io::ErrorKind::BrokenPipe
-        {
-            eprintln!("{error}");
-            return 1;
-        }
-        return 0;
+    if values == ["help", "exit-codes"] {
+        return printed(help::print_exit_codes());
     }
     // `si ssh setup` of 0.9 wrote `ProxyCommand "<si>" port forward --stdio %h 22` into ~/.ssh/config, which si does not rewrite: that form runs
     // as `si svm port forward` for good, so ssh, scp and editors keep reaching SVMs after an update.
-    let proxy = ssh_config_proxy(&values);
+    let proxy = ssh_config_proxy(&values).or_else(|| help_words(&values));
     let values = proxy.clone().unwrap_or(values);
     let mut root = Arguments::command();
     root.build();
     if let Some((path, command)) = help::index_request(&root, &values) {
-        if let Err(error) = help::print_index(&path, &command) {
-            eprintln!("{error}");
-            return 1;
-        }
-        return 0;
+        return printed(help::print_index(&path, &command));
     }
     let command = help::augment_output_help(Arguments::command(), "");
     let arguments_os: Vec<std::ffi::OsString> = match &proxy {
@@ -673,6 +768,8 @@ fn run() -> u8 {
         Command::Schema { name } => schema::run(name.as_deref()),
         Command::Skill { command, .. } => skill::run(command.as_ref(), arguments.json),
         Command::Telemetry { command } => telemetry::run(command, arguments.json),
+        // `help_words` turned `si help` into `--help` before the parse.
+        Command::Help { .. } => Ok(0),
     };
     let (code, error_code) = match result {
         Ok(code) => (code, None),

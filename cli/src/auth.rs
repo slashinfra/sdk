@@ -32,6 +32,7 @@ pub(super) fn run(arguments: &Arguments) -> Result<u8> {
         | Command::Schema { .. }
         | Command::Skill { .. }
         | Command::Telemetry { .. }
+        | Command::Help { .. }
         | Command::Update { .. } => Err("not an authentication command".into()),
     }
 }

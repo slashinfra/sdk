@@ -4,25 +4,19 @@ import pathlib
 
 class CliSurfaceMixin:
     def test_exact_command_surface_and_help(self):
-        expected = json.loads((pathlib.Path(__file__).parent/'command-surface.json').read_text())
-        actual = json.loads(self.run_cli('--cli-schema').stdout)
-        # The pool, node and storage commands stay callable but hidden from the public surface.
-        hidden = {'org pool', 'org node', 'org storage'}
-        def normalize(command):
-            command['flags']=sorted((flag for flag in command['flags'] if flag['name'] not in ['-h','--help','--pool'] and (command['path']=='' or flag['name'] not in ['--json','--project'])),key=lambda flag:flag['name'])
-            command['commands']=sorted([normalize(child) for child in command['commands'] if child['path'] not in hidden],key=lambda child:child['path'])
-            return command
-        self.assertEqual(normalize(actual),normalize(expected))
+        surface = json.loads((pathlib.Path(__file__).parent/'command-surface.json').read_text())
         def check_help(command):
             help = self.run_cli(*command['path'].split(),'--help').stdout.decode()
+            self.assertEqual(self.run_cli('help', *command['path'].split()).stdout.decode(), help)
             self.assertIn('--help',help)
-            runs = not command['commands'] or command['path'] == 'svm inbox'
+            runs = not command['commands'] or command['path'] in ('svm inbox', 'skill')
             if runs:
                 for flag in command['flags']: self.assertIn(flag['name'],help)
+                self.assertIn('Examples:', help)
             elif command['path']:
-                self.assertIn('Commands:', help)
+                self.assertIn('LEARN MORE', help)
             else:
-                self.assertIn('All commands as JSON: si --cli-schema', help)
+                self.assertIn('si skill', help.splitlines()[1])
             output = command.get('output')
             if output and output['json'] != 'stream' and command['path']:
                 lines = help.splitlines()
@@ -36,7 +30,7 @@ class CliSurfaceMixin:
                     self.assertTrue(line.startswith('  '), line)
                     self.assertLessEqual(len(line), 100, line)
             for child in command['commands']: check_help(child)
-        check_help(actual)
+        check_help(surface)
         # The commands that act on one SVM name it SVM in their usage line: optional for `use` (the picker) and for the default SVM elsewhere.
         for command, usage in [('svm default', '[SVM]'), ('svm start', '[SVM]'), ('svm rm', '[SVM]'), ('svm exec', '[SVM]'), ('svm shell', '[SVM]'),
                                ('svm port forward', '[SVM]'), ('svm port ls', '[SVM]'), ('svm job ls', '[SVM]'), ('svm snapshot create', '[SVM]'),

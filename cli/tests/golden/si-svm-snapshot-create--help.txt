@@ -24,6 +24,9 @@ Options:
       --timeout <TIMEOUT>      Give up waiting after this many seconds; 300 by default
   -h, --help                   Print help
 
+Examples:
+  si svm snapshot create web --name base --wait
+
 Output: the snapshot name. With --json: a Snapshot record
   created_ms, error, error_detail, expires_ms, id, image, kind, logical_bytes, name, phase,
   progress, project, source, state, stored_bytes, used_by

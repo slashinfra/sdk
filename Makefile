@@ -182,4 +182,4 @@ ifeq ($(filter js,$(ACTIVE)),js)
 endif
 
 skill:
-	cd cli && SI_GOLDEN_UPDATE=1 cargo test --locked --quiet skill_file_matches_the_command_tree
+	cd cli && SI_GOLDEN_UPDATE=1 cargo test --locked --quiet generated_files_match_the_command_tree

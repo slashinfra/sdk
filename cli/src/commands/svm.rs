@@ -165,7 +165,7 @@ pub(crate) enum SvmCommand {
     Exec(Execution),
     /// Copy files between this computer and an SVM, as scp does
     #[command(
-        after_help = format!("The SVM side is <svm>:<path>, as in scp. A copy into a directory keeps the source's name.\n\nExamples:\n  si svm cp ./notes.md build-1:{HOME}/\n  si svm cp build-1:{HOME}/out.log .\n  si svm cp -r ./site build-1:{HOME}/site\n  echo hi | si svm cp - build-1:/tmp/hi.txt")
+        after_help = format!("The SVM side is <svm>:<path>, as in scp. A copy into a directory keeps the source's name.\n\nExamples:\n  si svm cp ./notes.md build-1:{HOME}/\n  si svm cp build-1:{HOME}/out.log .\n  si svm cp -r ./site build-1:{HOME}/site\n  si svm cp -r --gitignore ./app build-1:{HOME}/app\n  echo hi | si svm cp - build-1:/tmp/hi.txt")
     )]
     Cp {
         /// The local path, - for standard input, or <svm>:<path>.
@@ -177,6 +177,9 @@ pub(crate) enum SvmCommand {
         /// Copy a directory tree instead of one file.
         #[arg(short, long)]
         recursive: bool,
+        /// With -r to an SVM, leave out the files that .gitignore names; .git is copied.
+        #[arg(long, requires = "recursive")]
+        gitignore: bool,
     },
     /// Start or wake an SVM
     Start {

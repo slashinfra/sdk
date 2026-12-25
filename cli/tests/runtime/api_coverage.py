@@ -17,7 +17,7 @@ class ApiCoverageMixin:
                     operations[operation['operationId']] = (method.upper(), path)
         coverage = tomllib.loads(COVERAGE_PATH.read_text())
 
-        schema = json.loads(self.run_cli('--cli-schema').stdout)
+        schema = json.loads((pathlib.Path(__file__).parent / 'command-surface.json').read_text())
         commands = set()
 
         def collect(command):
@@ -42,7 +42,7 @@ class ApiCoverageMixin:
             if isinstance(entry, str):
                 if entry not in commands:
                     problems.append(
-                        f'unknown command {entry!r} for {operation_id}: not a command of si --cli-schema'
+                        f'unknown command {entry!r} for {operation_id}: not a command of si'
                     )
                 continue
             if not (isinstance(entry, dict) and set(entry) == {'excluded'} and isinstance(entry['excluded'], str)):

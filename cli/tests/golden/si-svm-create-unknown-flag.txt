@@ -1,0 +1,9 @@
+$ si svm create --nmae web
+exit 2
+--- stdout
+--- stderr
+error: unexpected argument '--nmae' found (invalid_arguments)
+  fix: a similar argument exists: '--name'; si svm create has: --name, --compute, --size, --sleep, --ssh-key, --image, --dockerfile, --context, --target, --build-arg, --engine, --archive, --registry, --snapshot, --fork, --email, --allow-sender, --profile, --no-profile, --env, --egress-filter, --allow-domain, --inject, --inject-rule, --connect, --default, --ttl, --get-or-create, --label, --toolsets, --json, --project, --help
+  docs: https://slashinfra.com/docs/cli/svm.md
+Usage: si svm create [OPTIONS]
+Example: si svm create --name web

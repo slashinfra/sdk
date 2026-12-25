@@ -23,6 +23,7 @@ pub(super) fn run(
     source: &str,
     destination: &str,
     recursive: bool,
+    gitignore: bool,
     project: Option<&str>,
 ) -> Result<u8> {
     let source_remote = remote(source);
@@ -43,6 +44,11 @@ pub(super) fn run(
     };
     if recursive && local == "-" {
         return Err(usage("-r needs a local directory path"));
+    }
+    if gitignore && !up {
+        return Err(usage(
+            "--gitignore works on a copy to an SVM; the source must be a directory of this computer",
+        ));
     }
     // A single upload reads its source before the SVM lookup, so a local mistake sends no request.
     let (remote_path, data) = if up && !recursive {
@@ -78,7 +84,7 @@ pub(super) fn run(
                     "source is not a directory; -r copies a directory tree",
                 ));
             }
-            pack(archive.as_file_mut(), Path::new(local))?;
+            pack(archive.as_file_mut(), Path::new(local), gitignore)?;
             upload(&connection, &remote_archive, std::fs::read(archive.path())?)?;
             // Like scp: an existing directory takes the tree under the source's name; a new path holds its contents.
             let nesting = match tree_name(local) {
@@ -421,11 +427,26 @@ pub(super) fn script(connection: &Connection, command: &str) -> Result<()> {
     }
     Ok(())
 }
-fn pack(destination: &mut std::fs::File, directory: &Path) -> Result<()> {
+fn pack(destination: &mut std::fs::File, directory: &Path, gitignore: bool) -> Result<()> {
     let encoder = GzEncoder::new(destination, Compression::default());
     let mut builder = tar::Builder::new(encoder);
     builder.follow_symlinks(false);
-    builder.append_dir_all(".", directory)?;
+    if gitignore {
+        let walk = ignore::WalkBuilder::new(directory)
+            .hidden(false)
+            .ignore(false)
+            .require_git(false)
+            .build();
+        for entry in walk {
+            let entry = entry?;
+            let name = entry.path().strip_prefix(directory)?;
+            if !name.as_os_str().is_empty() {
+                builder.append_path_with_name(entry.path(), name)?;
+            }
+        }
+    } else {
+        builder.append_dir_all(".", directory)?;
+    }
     builder.into_inner()?.finish()?;
     Ok(())
 }

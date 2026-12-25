@@ -619,7 +619,8 @@ pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>
             source,
             destination,
             recursive,
-        } => crate::copy::run(source, destination, *recursive, project),
+            gitignore,
+        } => crate::copy::run(source, destination, *recursive, *gitignore, project),
         SvmCommand::Toolsets {
             svm,
             toolsets: names,

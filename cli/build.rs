@@ -102,6 +102,13 @@ fn main() {
             None => panic!("outputs.toml: {path}: missing json"),
         }
         assert!(!text.is_empty(), "outputs.toml: {path}: empty text");
+        assert!(
+            fields
+                .get("example")
+                .and_then(TomlValue::as_str)
+                .is_some_and(|example| example.contains(&format!("si {path}"))),
+            "outputs.toml: {path}: missing an example that runs si {path}"
+        );
     }
 
     let mut generated = String::new();
@@ -109,6 +116,7 @@ fn main() {
     generated.push_str("    pub(crate) path: &'static str,\n");
     generated.push_str("    pub(crate) text: &'static str,\n");
     generated.push_str("    pub(crate) json: &'static str,\n");
+    generated.push_str("    pub(crate) example: &'static str,\n");
     generated.push_str("}\n\n");
     generated.push_str("pub(crate) const OUTPUTS: &[OutputEntry] = &[\n");
     for (path, fields) in &entries {
@@ -120,8 +128,13 @@ fn main() {
             .get("json")
             .and_then(TomlValue::as_str)
             .unwrap_or_default();
-        let line =
-            format!("    OutputEntry {{ path: {path:?}, text: {text:?}, json: {json:?} }},\n");
+        let example = fields
+            .get("example")
+            .and_then(TomlValue::as_str)
+            .unwrap_or_default();
+        let line = format!(
+            "    OutputEntry {{ path: {path:?}, text: {text:?}, json: {json:?}, example: {example:?} }},\n"
+        );
         generated.push_str(&line);
     }
     generated.push_str("];\n\n");
