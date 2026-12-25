@@ -27,7 +27,7 @@ class AsyncSvmGrants:
     """The access grants of one SVM, for AsyncSvm.
 
     A grant is an exchanged access token narrowed by `authorization_details`
-    to the methods, paths and arguments it admits; it lives at most 15 minutes.
+    to the methods, paths and arguments it admits; it lives for its `ttl`, or for up to one hour without one.
 
     Example:
         >>> grant = await vm.grants.create(methods=["GET"], paths=["/home/user/**"])
@@ -44,7 +44,7 @@ class AsyncSvmGrants:
         ttl: float | None = None,
         **fields: Unpack[GrantFields],
     ) -> Grant:
-        """Mint a scoped grant for the SVM, for at most 15 minutes.
+        """Mint a scoped grant for the SVM; without `ttl` it lives for up to one hour.
 
         Args:
             ttl: The life of the grant in seconds, at most 900; a longer one raises
@@ -59,9 +59,9 @@ class AsyncSvmGrants:
             >>> grant.expires_at > 0
             True
         """
-        _validate_ttl(ttl)
+        ttl_s = _ttl_seconds(ttl)
         origin = self._svm.url
-        token = await self._svm._client._auth.exchange(origin, _details(origin, fields))
+        token = await self._svm._client._auth.exchange(origin, _details(origin, fields), ttl_s)
         return _grant_of(origin, token)
 
     async def revoke(self, grant: Grant) -> None:
@@ -99,13 +99,15 @@ class AsyncSvmGrants:
         return await self.create(methods=["GET"], paths=["/bin/terminal"], ttl=ttl)
 
 
-def _validate_ttl(ttl: float | None) -> None:
+def _ttl_seconds(ttl: float | None) -> int | None:
     if ttl is None:
-        return
+        return None
     if not math.isfinite(ttl) or ttl <= 0:
         raise ValueError("ttl must be a positive number of seconds.")  # noqa: TRY003 - public error copy
-    if _core.whole_seconds(ttl) > MAX_GRANT_TTL_S:
+    seconds = _core.whole_seconds(ttl)
+    if seconds > MAX_GRANT_TTL_S:
         raise SlashinfraError(0, "invalid_ttl", "A grant lives at most 15 minutes.")
+    return seconds
 
 
 def _details(origin: str, fields: Mapping[str, object]) -> list[dict[str, object]]:

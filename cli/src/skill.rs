@@ -440,38 +440,60 @@ mod tests {
     use clap::CommandFactory;
     use std::path::PathBuf;
 
-    const COMMANDS_HEADING: &str = "## Commands\n\n";
-
     fn skill_path() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills/si/SKILL.md")
     }
 
     #[test]
     #[allow(clippy::disallowed_methods)] // the golden test reads its update switch from the environment
-    fn skill_file_matches_the_command_tree() -> Result<(), Box<dyn std::error::Error>> {
-        let path = skill_path();
+    fn generated_files_match_the_command_tree() -> Result<(), Box<dyn std::error::Error>> {
         let mut command = crate::Arguments::command();
         command.build();
-        let generated = crate::help::index_sections_text(&command);
-        let generated = format!("{}\n", generated.trim_end_matches('\n'));
-        let checked_in = std::fs::read_to_string(&path)?;
-        let start = checked_in
-            .find(COMMANDS_HEADING)
-            .ok_or("skills/si/SKILL.md has no Commands section")?
-            + COMMANDS_HEADING.len();
-        let end = checked_in[start..]
-            .find("\n## ")
-            .map_or(checked_in.len(), |offset| start + offset);
-        if std::env::var("SI_GOLDEN_UPDATE").as_deref() == Ok("1") {
-            let updated = format!("{}{generated}{}", &checked_in[..start], &checked_in[end..]);
-            std::fs::write(&path, updated)?;
-            return Ok(());
+        let commands = crate::help::index_sections_text(&command);
+        let skill = skill_path();
+        let text = std::fs::read_to_string(&skill)?;
+        let text = with_block(
+            &text,
+            "## Commands\n\n",
+            "\n## ",
+            &format!("{}\n", commands.trim_end_matches('\n')),
+        )?;
+        let text = with_block(
+            &text,
+            "| Exit | Meaning |\n| --- | --- |\n",
+            "\n",
+            &crate::help::exit_code_rows(),
+        )?;
+        let surface =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/runtime/command-surface.json");
+        let schema = format!("{}\n", crate::help::command_schema(&command, ""));
+        for (path, generated) in [(skill, text), (surface, schema)] {
+            if std::env::var("SI_GOLDEN_UPDATE").as_deref() == Ok("1") {
+                std::fs::write(&path, generated)?;
+            } else {
+                assert!(
+                    std::fs::read_to_string(&path)? == generated,
+                    "{} is stale: run make skill",
+                    path.display()
+                );
+            }
         }
-        assert_eq!(
-            &checked_in[start..end],
-            generated,
-            "skills/si/SKILL.md is stale: run SI_GOLDEN_UPDATE=1 cargo test or make skill"
-        );
         Ok(())
+    }
+
+    /// `text` with the lines between `start` and the first blank line that `end` follows replaced by `block`.
+    fn with_block(
+        text: &str,
+        start: &str,
+        end: &str,
+        block: &str,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let (before, rest) = text
+            .split_once(start)
+            .ok_or_else(|| format!("skills/si/SKILL.md has no {start:?}"))?;
+        let marker = format!("\n{end}");
+        let end = rest.find(&marker).ok_or("the block has no end")?;
+        let after = rest.get(end + 1..).ok_or("the block has no end")?;
+        Ok(format!("{before}{start}{block}{after}"))
     }
 }

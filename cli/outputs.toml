@@ -1,479 +1,604 @@
 ["svm create"]
 text = "the name"
 json = "CreatedSvm"
+example = 'si svm create --name web'
 
 ["svm ls"]
 text = "a table: name, state, compute mode, size, cpu, created, address"
 json = "[Svm]"
+example = 'si svm ls'
 
 ["svm get"]
 text = "the facts of the SVM, one per line"
 json = "SvmDetail"
+example = 'si svm get web'
 
 ["svm default"]
 text = "the default SVM name"
 json = "Default"
+example = 'si svm default web'
 
 ["svm rm"]
 text = "deleted SVM and its disk"
 json = "Deleted"
+example = 'si svm rm web --yes'
 
 ["svm shell"]
 text = "an interactive terminal"
 json = "stream"
+example = 'si svm shell web'
 
 ["svm exec"]
 text = "the program's output"
 json = "stream"
+example = "si svm exec web -c 'cd app && npm test'"
 
 ["svm cp"]
 text = "copied files"
 json = "stream"
+example = 'si svm cp -r --gitignore ./app web:/home/user/app'
 
 ["svm start"]
 text = "the SVM state"
 json = "SvmActionResult"
+example = 'si svm start web'
 
 ["svm stop"]
 text = "the SVM state"
 json = "SvmActionResult"
+example = 'si svm stop web'
 
 ["svm pause"]
 text = "the SVM state"
 json = "SvmActionResult"
+example = 'si svm pause web'
 
 ["svm wait"]
 text = "the SVM state"
 json = "Svm"
+example = 'si svm wait web --state running --generation 2'
 
 ["svm sleep"]
 text = "the sleep policy"
 json = "Sleep"
+example = 'si svm sleep web 30m'
 
 ["svm toolsets"]
 text = "the toolset catalog or the saved toolsets"
 json = "ToolsetsResult"
+example = 'si svm toolsets web all'
 
 ["svm desktop"]
 text = "the remote desktop address"
 json = "Desktop"
+example = 'si svm desktop web'
 
 ["svm port ls"]
 text = "a table: port, access, url"
 json = "[Port]"
+example = 'si svm port ls web'
 
 ["svm port open"]
 text = "the port link"
 json = "Port"
+example = 'si svm port open web 3000 --public'
 
 ["svm port close"]
 text = "closed port"
 json = "ClosedPort"
+example = 'si svm port close web 3000'
 
 ["svm port url"]
 text = "the port link"
 json = "PortLink"
+example = 'si svm port url web 3000 --ttl 1h'
 
 ["svm port rotate"]
 text = "the rotated port"
 json = "Port"
+example = 'si svm port rotate web 3000'
 
 ["svm port forward"]
 text = "the forwarded ports"
 json = "stream"
+example = 'si svm port forward web 3000'
 
 ["svm job start"]
 text = "the job number"
 json = "StartedJob"
+example = "si svm job start web -c 'npm run build'"
 
 ["svm job ls"]
 text = "the jobs"
 json = "stream"
+example = 'si svm job ls web'
 
 ["svm job logs"]
 text = "the job output"
 json = "stream"
+example = 'si svm job logs web 1 --follow'
 
 ["svm job wait"]
 text = "the job output"
 json = "stream"
+example = 'si svm job wait web 1'
 
 ["svm job kill"]
 text = "the job result"
 json = "stream"
+example = 'si svm job kill web 1'
 
 ["svm agent run"]
 text = "the agent output"
 json = "stream"
+example = "si svm agent run web --agent claude --cwd /home/user/app -- 'Run the tests.'"
 
 ["svm agent sessions"]
 text = "a table: session, agent, state, name, cwd, updated"
 json = "[AgentSessionSummary]"
+example = 'si svm agent sessions web'
 
 ["svm agent send"]
 text = "the agent output"
 json = "stream"
+example = "si svm agent send web <session> -- 'Fix the failure.'"
 
 ["svm agent attach"]
 text = "the agent terminal"
 json = "stream"
+example = 'si svm agent attach web <session>'
 
 ["svm agent setup"]
 text = "what was copied per agent and each login; exit 1 when nothing could be copied"
 json = "AgentSetup"
+example = 'si svm agent setup web --agent claude'
 
 ["svm service add"]
 text = "the service"
 json = "Service"
+example = 'si svm service add web app --port 3000 -- npm start'
 
 ["svm service ls"]
 text = "a table: name, state, pid, restarts, port"
 json = "[Service]"
+example = 'si svm service ls web'
 
 ["svm service get"]
 text = "a table: name, state, pid, restarts, port"
 json = "Service"
+example = 'si svm service get web app'
 
 ["svm service start"]
 text = "the service"
 json = "Service"
+example = 'si svm service start web app'
 
 ["svm service stop"]
 text = "the service"
 json = "Service"
+example = 'si svm service stop web app'
 
 ["svm service restart"]
 text = "the service"
 json = "Service"
+example = 'si svm service restart web app'
 
 ["svm service rm"]
 text = "deleted service"
 json = "Deleted"
+example = 'si svm service rm web app'
 
 ["svm service logs"]
 text = "the service log"
 json = "stream"
+example = 'si svm service logs web app'
 
 ["svm terminal ls"]
 text = "a table: name, command, state, detached"
 json = "[Terminal]"
+example = 'si svm terminal ls web'
 
 ["svm terminal new"]
 text = "the terminal name"
 json = "TerminalNew"
+example = 'si svm terminal new web --name build -- npm run dev'
 
 ["svm terminal read"]
 text = "the terminal screen"
 json = "stream"
+example = 'si svm terminal read web build --lines 100'
 
 ["svm terminal send"]
 text = "the terminal result"
 json = "stream"
+example = "si svm terminal send web build 'npm test'"
 
 ["svm terminal keys"]
 text = "the terminal result"
 json = "stream"
+example = 'si svm terminal keys web build ctrl+c'
 
 ["svm terminal kill"]
 text = "the terminal result"
 json = "stream"
+example = 'si svm terminal kill web build'
 
 ["svm terminal rm"]
 text = "the terminal result"
 json = "stream"
+example = 'si svm terminal rm web build'
 
 ["svm schedule add"]
 text = "the schedule name and next fire"
 json = "Schedule"
+example = "si svm schedule add web --name nightly --cron '0 3 * * *' --tz Europe/Berlin -- make backup"
 
 ["svm schedule ls"]
 text = "a table: id, name, cron, next, state"
 json = "[Schedule]"
+example = 'si svm schedule ls web'
 
 ["svm schedule get"]
 text = "a table: id, name, cron, next, state"
 json = "Schedule"
+example = 'si svm schedule get web 01JCK3AAAAAAAAAAAAAAAAAAAA'
 
 ["svm schedule rm"]
 text = "deleted schedule"
 json = "Deleted"
+example = 'si svm schedule rm web 01JCK3AAAAAAAAAAAAAAAAAAAA'
 
 ["svm schedule run"]
 text = "the run id"
 json = "ScheduleRunStarted"
+example = 'si svm schedule run web 01JCK3AAAAAAAAAAAAAAAAAAAA'
 
 ["svm schedule runs"]
 text = "a table: due, started, status, job, detail"
 json = "[ScheduleRun]"
+example = 'si svm schedule runs web 01JCK3AAAAAAAAAAAAAAAAAAAA'
 
 ["svm schedule enable"]
 text = "the schedule name and state"
 json = "Schedule"
+example = 'si svm schedule enable web 01JCK3AAAAAAAAAAAAAAAAAAAA'
 
 ["svm schedule disable"]
 text = "the schedule name and state"
 json = "Schedule"
+example = 'si svm schedule disable web 01JCK3AAAAAAAAAAAAAAAAAAAA'
 
 ["svm inbox"]
 text = "address, email, senders, wake, webhook, telegram and new"
 json = "InboxSettings"
+example = 'si svm inbox web'
 
 ["svm inbox ls"]
 text = "a table: id, channel, from, subject, received"
 json = "[MessageSummary]"
+example = 'si svm inbox ls web'
 
 ["svm inbox read"]
 text = "the message and its attachments"
 json = "Message"
+example = 'si svm inbox read web 01JCK3DDDDDDDDDDDDDDDDDDDD'
 
 ["svm inbox get"]
 text = "the saved message and attachment paths"
 json = "SavedMessage"
+example = 'si svm inbox get web 01JCK3DDDDDDDDDDDDDDDDDDDD --dir ./mail'
 
 ["svm inbox ack"]
 text = "nothing"
 json = "Acked"
+example = 'si svm inbox ack web 01JCK3DDDDDDDDDDDDDDDDDDDD'
 
 ["svm inbox reply"]
 text = "nothing"
 json = "Replied"
+example = "si svm inbox reply web 01JCK3DDDDDDDDDDDDDDDDDDDD --text 'On it.'"
 
 ["svm inbox send"]
 text = "the new message id"
 json = "MessageSent"
+example = "si svm inbox send web --subject Build --text 'The build passed.'"
 
 ["svm inbox enable"]
 text = "inbox enabled and address"
 json = "InboxIssued"
+example = 'si svm inbox enable web'
 
 ["svm inbox disable"]
 text = "inbox disabled and address"
 json = "InboxIssued"
+example = 'si svm inbox disable web'
 
 ["svm inbox senders"]
 text = "the sender rule"
 json = "InboxIssued"
+example = 'si svm inbox senders web --allow me@example.com'
 
 ["svm inbox wake"]
 text = "the wake setting"
 json = "InboxIssued"
+example = 'si svm inbox wake web on'
 
 ["svm inbox webhook"]
 text = "the webhook and its secret"
 json = "InboxIssued"
+example = 'si svm inbox webhook web https://example.com/hook'
 
 ["svm inbox telegram connect"]
 text = "the bot and pair code"
 json = "TelegramConnected"
+example = 'si svm inbox telegram connect --token-file ./bot-token'
 
 ["svm inbox telegram disconnect"]
 text = "telegram disconnected"
 json = "Disconnected"
+example = 'si svm inbox telegram disconnect'
 
 ["svm inbox telegram pair"]
 text = "the pair code and expiry"
 json = "TelegramPairCode"
+example = 'si svm inbox telegram pair'
 
 ["svm inbox telegram users"]
 text = "the allowed users"
 json = "TelegramStatus"
+example = 'si svm inbox telegram users 123456789'
 
 ["svm snapshot create"]
 text = "the snapshot name"
 json = "Snapshot"
+example = 'si svm snapshot create web --name base --wait'
 
 ["svm snapshot ls"]
 text = "a table: id, name, state, stored, created, source, image, used by"
 json = "[Snapshot]"
+example = 'si svm snapshot ls'
 
 ["svm snapshot rename"]
 text = "the new snapshot name"
 json = "Snapshot"
+example = 'si svm snapshot rename base base-old'
 
 ["svm snapshot rm"]
 text = "deleted snapshot"
 json = "Deleted"
+example = 'si svm snapshot rm base --yes'
 
 ["svm grant create"]
 text = "the grant link"
 json = "Grant"
+example = "si svm grant create web --method GET --path '/home/user/out/**' --ttl 15m"
 
 ["svm grant revoke"]
 text = "revoked"
 json = "Revoked"
+example = "si svm grant revoke 'https://web-k4m2.slashinfra.dev/?si_access=<token>'"
 
 ["org project create"]
 text = "the project name"
 json = "Project"
+example = 'si org project create staging'
 
 ["org project rules"]
 text = "the access rules as JSON"
 json = "AccessRules"
+example = 'si org project rules staging --set rules.json'
 
 ["org project ls"]
 text = "a table: id, name, created"
 json = "[Project]"
+example = 'si org project ls'
 
 ["org project get"]
 text = "a table: id, name, created"
 json = "Project"
+example = 'si org project get staging'
 
 ["org project rename"]
 text = "the new name"
 json = "Project"
+example = 'si org project rename staging preview'
 
 ["org project rm"]
 text = "deleted project"
 json = "Deleted"
+example = 'si org project rm staging'
 
 ["org secret create"]
 text = "the secret name"
 json = "Secret"
+example = 'si org secret create github-token < token.txt'
 
 ["org secret ls"]
 text = "a table: id, name, version, updated, description"
 json = "[Secret]"
+example = 'si org secret ls'
 
 ["org secret describe"]
 text = "the secret name"
 json = "Secret"
+example = "si org secret describe github-token 'Read access to the app repo'"
 
 ["org secret replace"]
 text = "the secret name"
 json = "Secret"
+example = 'si org secret replace github-token < token.txt'
 
 ["org secret rm"]
 text = "deleted secret"
 json = "Deleted"
+example = 'si org secret rm github-token'
 
 ["org ssh-key add"]
 text = "the key name and fingerprint"
 json = "SshKey"
+example = 'si org ssh-key add ~/.ssh/id_ed25519.pub --name laptop'
 
 ["org ssh-key ls"]
 text = "a table: name, type, fingerprint, added by, added"
 json = "[SshKey]"
+example = 'si org ssh-key ls'
 
 ["org ssh-key rm"]
 text = "deleted key"
 json = "Deleted"
+example = 'si org ssh-key rm laptop'
 
 ["connection add"]
 text = "the connection, its authorization or the Tailscale setup"
 json = "ConnectionAuthorization"
+example = 'si connection add github'
 
 ["connection ls"]
 text = "a table: name, provider, account, status"
 json = "[Connection]"
+example = 'si connection ls'
 
 ["connection show"]
 text = "the connection settings"
 json = "ConnectionDetail"
+example = 'si connection show github'
 
 ["connection rename"]
 text = "the new connection name"
 json = "Connection"
+example = 'si connection rename github github-work'
 
 ["connection reconnect"]
 text = "the connection or its authorization"
 json = "ConnectionReconnected"
+example = 'si connection reconnect github'
 
 ["connection rm"]
 text = "deleted connection"
 json = "Deleted"
+example = 'si connection rm github'
 
 ["connection attach"]
 text = "the SVM with its connections"
 json = "SvmDetail"
+example = 'si connection attach web github'
 
 ["connection detach"]
 text = "the SVM with its connections"
 json = "SvmDetail"
+example = 'si connection detach web github'
 
 ["profile ls"]
 text = "a table: id, name, toolsets, env, inbox, senders, filter, domains, updated"
 json = "[Profile]"
+example = 'si profile ls'
 
 ["profile create"]
 text = "the profile name"
 json = "Profile"
+example = 'si profile create web-team --from web --default'
 
 ["profile show"]
 text = "the profile settings"
 json = "Profile"
+example = 'si profile show web-team'
 
 ["profile update"]
 text = "the profile name"
 json = "Profile"
+example = 'si profile update web-team --env NODE_ENV=production'
 
 ["profile rm"]
 text = "deleted profile"
 json = "Deleted"
+example = 'si profile rm web-team'
 
 ["profile apply"]
 text = "what the profile added and changed"
 json = "SvmAppliedProfile"
+example = 'si profile apply web-team web'
 
 ["profile default"]
 text = "the default profile of the project"
 json = "Project"
+example = 'si profile default web-team'
 
 ["org audit"]
 text = "a table: at, actor, action, target, ip"
 json = "[AuditEntry]"
+example = 'si org audit --from 24h'
 
 ["org usage"]
 text = "the period and totals of the project's usage"
 json = "Usage"
+example = 'si org usage'
 
 ["login"]
 text = "the sign-in status"
 json = "LoginStatus"
+example = 'si login'
 
 ["logout"]
 text = "the logout result"
 json = "Logout"
+example = 'si logout'
 
 ["whoami"]
 text = "the organization, role and identity"
 json = "Whoami"
+example = 'si whoami'
 
 ["setup ssh"]
 text = "the SSH config path and whether it changed"
 json = "SshSetup"
+example = 'si setup ssh'
 
 ["update"]
 text = "the update result"
 json = "Update"
+example = 'si update'
 
 ["feedback"]
 text = "the feedback confirmation"
 json = "FeedbackSent"
+example = "si feedback 'si svm cp: --gitignore skipped a file that .gitignore does not name'"
 
 ["schema"]
 text = "the schema list or one JSON Schema"
 json = "stream"
+example = 'si schema created-svm'
 
 ["skill"]
 text = "the agent skill as Markdown"
 json = "stream"
+example = 'si skill'
 
 ["skill install"]
 text = "one line per installed skill folder"
 json = "SkillInstall"
+example = 'si skill install --user'
 
 ["skill uninstall"]
 text = "one line per removed or skipped skill folder"
 json = "SkillUninstall"
+example = 'si skill uninstall --user'
 
 ["telemetry status"]
 text = "the telemetry state"
 json = "TelemetryStatus"
+example = 'si telemetry status'
 
 ["telemetry on"]
 text = "the telemetry choice"
 json = "stream"
+example = 'si telemetry on'
 
 ["telemetry off"]
 text = "the telemetry choice"
 json = "stream"
+example = 'si telemetry off'
+
+["help"]
+text = "the help of a command, or the exit codes"
+json = "stream"
+example = 'si help exit-codes'

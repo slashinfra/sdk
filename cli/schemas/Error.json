@@ -27,6 +27,14 @@
     "field": {
       "type": "string",
       "description": "The request field the error names."
+    },
+    "usage": {
+      "type": "string",
+      "description": "The usage line of a wrong command."
+    },
+    "example": {
+      "type": "string",
+      "description": "A correct call of a wrong command."
     }
   },
   "required": [

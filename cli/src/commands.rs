@@ -202,6 +202,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: Option<SkillCommand>,
     },
+    /// Print the help of a command, or the exit codes with si help exit-codes
+    Help {
+        /// The command, or exit-codes.
+        topic: Vec<String>,
+    },
     /// Turn anonymous usage data on or off, or show its state
     #[command(disable_help_subcommand = true)]
     Telemetry {

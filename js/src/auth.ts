@@ -216,6 +216,7 @@ export class Auth {
   async exchange(
     resource: string,
     authorizationDetails: readonly unknown[] | undefined,
+    ttlS?: number,
     signal?: AbortSignal,
   ): Promise<OAuthToken> {
     const credential = this.#resolveCredential();
@@ -238,6 +239,7 @@ export class Auth {
       authorizationDetails,
       discovery,
       signal,
+      ttlS,
     );
   }
 
@@ -351,6 +353,7 @@ export class Auth {
     authorizationDetails: readonly unknown[] | undefined,
     discovery: Discovery,
     signal: AbortSignal | undefined,
+    ttlS?: number,
   ): Promise<OAuthToken> {
     const form: [string, string][] = [
       ["grant_type", TOKEN_EXCHANGE_GRANT_TYPE],
@@ -360,6 +363,9 @@ export class Auth {
     ];
     if (authorizationDetails !== undefined) {
       form.push(["authorization_details", JSON.stringify(authorizationDetails)]);
+    }
+    if (ttlS !== undefined) {
+      form.push(["ttl_s", String(ttlS)]);
     }
     return this.#tokenRequest(
       discovery.tokenEndpoint,

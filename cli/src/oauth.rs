@@ -429,13 +429,26 @@ pub(super) fn refresh_login_token(
     )
 }
 
+/// What a grant narrows an exchanged token to: its scope and, when the caller chose one, its life in seconds.
+pub(super) struct Narrowing<'a> {
+    pub(super) authorization_details: &'a str,
+    pub(super) ttl_s: Option<u64>,
+}
+
+impl Narrowing<'_> {
+    fn ttl_field(&self) -> Option<String> {
+        self.ttl_s.map(|seconds| seconds.to_string())
+    }
+}
+
 pub(super) fn exchange_login_token(
     client: &Client,
     token_endpoint: &str,
     subject_token: &str,
     resource: &str,
-    authorization_details: Option<&str>,
+    narrowing: Option<&Narrowing<'_>>,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
+    let ttl_s = narrowing.and_then(Narrowing::ttl_field);
     let mut fields = vec![
         ("grant_type", TOKEN_EXCHANGE_GRANT_TYPE),
         ("client_id", "si"),
@@ -443,8 +456,11 @@ pub(super) fn exchange_login_token(
         ("subject_token_type", ACCESS_TOKEN_TYPE),
         ("resource", resource),
     ];
-    if let Some(details) = authorization_details {
-        fields.push(("authorization_details", details));
+    if let Some(narrowing) = narrowing {
+        fields.push(("authorization_details", narrowing.authorization_details));
+    }
+    if let Some(ttl_s) = &ttl_s {
+        fields.push(("ttl_s", ttl_s));
     }
     timed_token_post(client, token_endpoint, &fields, &[], "exchange")
 }
@@ -479,16 +495,20 @@ pub(super) fn exchange_api_key_token(
     secret: &str,
     subject_token: &str,
     resource: &str,
-    authorization_details: Option<&str>,
+    narrowing: Option<&Narrowing<'_>>,
 ) -> Result<std::result::Result<TokenResponse, TokenFailure>> {
+    let ttl_s = narrowing.and_then(Narrowing::ttl_field);
     let mut fields = vec![
         ("grant_type", TOKEN_EXCHANGE_GRANT_TYPE),
         ("subject_token", subject_token),
         ("subject_token_type", ACCESS_TOKEN_TYPE),
         ("resource", resource),
     ];
-    if let Some(details) = authorization_details {
-        fields.push(("authorization_details", details));
+    if let Some(narrowing) = narrowing {
+        fields.push(("authorization_details", narrowing.authorization_details));
+    }
+    if let Some(ttl_s) = &ttl_s {
+        fields.push(("ttl_s", ttl_s));
     }
     timed_token_post(
         client,
@@ -1017,7 +1037,7 @@ impl ApiKeySource {
         client: &Client,
         credential: &str,
         resource: &str,
-        authorization_details: Option<&str>,
+        narrowing: Option<&Narrowing<'_>>,
         message: &str,
         fix: &str,
     ) -> Result<TokenResponse> {
@@ -1030,7 +1050,7 @@ impl ApiKeySource {
             &self.secret,
             &api,
             resource,
-            authorization_details,
+            narrowing,
         )?;
         answer.map_err(|failure| {
             crate::failure(
@@ -1082,14 +1102,14 @@ impl ApiKeySource {
         &self,
         client: &Client,
         resource: &str,
-        authorization_details: &str,
+        narrowing: &Narrowing<'_>,
     ) -> Result<TokenResponse> {
         let credential = format!("key:{}", self.cache_key);
         self.exchange_token(
             client,
             &credential,
             resource,
-            Some(authorization_details),
+            Some(narrowing),
             "the authorization server refused the SVM grant",
             "check the key",
         )
@@ -1174,7 +1194,7 @@ impl LoginSource {
         client: &Client,
         credential: &str,
         resource: &str,
-        authorization_details: Option<&str>,
+        narrowing: Option<&Narrowing<'_>>,
         message: &str,
     ) -> Result<TokenResponse> {
         let api = self.api_token(client, credential)?;
@@ -1183,13 +1203,7 @@ impl LoginSource {
             .token_endpoint
             .clone()
             .ok_or("the credentials file has no token endpoint; run si login")?;
-        let answer = exchange_login_token(
-            client,
-            &token_endpoint,
-            &api,
-            resource,
-            authorization_details,
-        )?;
+        let answer = exchange_login_token(client, &token_endpoint, &api, resource, narrowing)?;
         answer.map_err(|failure| refused_login(&failure, message))
     }
 
@@ -1294,7 +1308,7 @@ pub(super) fn kind() -> Result<AuthKind> {
 pub(super) fn grant_token(
     client: &Client,
     resource: &str,
-    authorization_details: &str,
+    narrowing: &Narrowing<'_>,
 ) -> Result<TokenResponse> {
     let source = Source::resolve()?;
     match &source {
@@ -1304,11 +1318,11 @@ pub(super) fn grant_token(
                 client,
                 &credential,
                 resource,
-                Some(authorization_details),
+                Some(narrowing),
                 "the authorization server refused the SVM grant",
             )
         }
-        Source::ApiKey(key) => key.grant_token(client, resource, authorization_details),
+        Source::ApiKey(key) => key.grant_token(client, resource, narrowing),
         Source::Workload(_) => Err(crate::failure(
             "A grant needs an API key: an SVM's own identity cannot narrow a token. Set SI_API_KEY.",
             3,

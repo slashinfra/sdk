@@ -627,7 +627,7 @@ export interface SvmOptions {
   WebSocket?: typeof WebSocket;
   /**
    * Mint a fresh grant URL for this SVM when a terminal socket reconnects, for example from the
-   * page's own backend. A grant lives 15 minutes at most for a terminal, so a socket that
+   * page's own backend. A grant expires, so a socket that
    * reconnects after that sends the new token; without this, the socket retries the token it
    * started with and gives up after a minute of refusals.
    *

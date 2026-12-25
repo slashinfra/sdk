@@ -3,5 +3,7 @@ exit 2
 --- stdout
 --- stderr
 error: unknown command frobnicate (invalid_arguments)
-  fix: si has: login, logout, whoami, svm, org, connection, profile, setup, update, feedback, schema, skill, telemetry
+  fix: si has: login, logout, whoami, svm, org, connection, profile, setup, update, feedback, schema, skill, help, telemetry
   docs: https://slashinfra.com/docs/reference/cli.md
+Usage: si [OPTIONS] <COMMAND>
+Example: si svm create --name web

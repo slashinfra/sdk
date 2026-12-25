@@ -17,7 +17,7 @@ declare class Auth {
   hostToken(origin: string): Promise<string>;
   invalidateApi(): void;
   invalidateHost(origin: string): void;
-  exchange(resource: string, authorizationDetails: readonly unknown[] | undefined, signal?: AbortSignal): Promise<OAuthToken>;
+  exchange(resource: string, authorizationDetails: readonly unknown[] | undefined, ttlS?: number, signal?: AbortSignal): Promise<OAuthToken>;
   revoke(token: string, signal?: AbortSignal): Promise<void>;
 }
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -2494,7 +2494,7 @@ export declare class Job {
  *
  * A grant is an access token the authorization server exchanges for this SVM
  * host, narrowed by `authorization_details` to the methods, paths and arguments
- * it admits. It lives at most 15 minutes.
+ * it admits. It lives for its `ttl`, or for up to one hour without one.
  *
  * @example
  * const grant = await vm.grants.create({ methods: ["GET"], paths: ["/home/user/**"] });
@@ -2507,7 +2507,7 @@ declare class Grants {
    */
   constructor(auth: Auth, origin: string);
   /**
-   * Mint a grant for a scope and a lifetime of at most 15 minutes.
+   * Mint a grant for a scope. Without `ttl` it lives for up to one hour.
    *
    * `ttl` is in seconds; a value above 900 throws an error with code
    * `invalid_ttl` before any request.

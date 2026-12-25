@@ -18,10 +18,24 @@ class ExecFilesMixin:
             return 200,{'X-Exit-Code':'0'},b''
         self.server.route = route
         self.run_cli('svm', 'cp','-r',str(directory),ID+':tree')
+        plain = archive
         with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
             member = next(name for name in tree.getnames() if name.endswith('test.txt'))
             self.assertEqual(tree.extractfile(member).read(),b'tree bytes')
+        (directory/'.gitignore').write_text('node_modules\n*.log\n!keep.log\n')
+        (directory/'node_modules').mkdir()
+        for name in ('node_modules/a.js', 'debug.log', 'keep.log', '.env.example'): (directory/name).write_text(name)
+        (directory/'.git').mkdir()
+        (directory/'.git/HEAD').write_text('ref')
+        self.run_cli('svm', 'cp','-r','--gitignore',str(directory),ID+':tree')
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
+            files = {member.name for member in tree.getmembers() if member.isfile()}
+        self.assertEqual(files, {'test.txt', '.gitignore', 'keep.log', '.env.example', '.git/HEAD'})
+        refused = self.run_cli('svm', 'cp','-r','--gitignore',ID+':tree',str(directory),code=2)
+        self.assertIn(b'--gitignore works on a copy to an SVM', refused.stderr)
+        self.assertIn(b'Example: si svm cp', refused.stderr)
         destination = pathlib.Path(self.home.name)/'destination'
+        archive = plain
         self.run_cli('svm', 'cp','-r',ID+':tree',str(destination))
         self.assertEqual((destination/'test.txt').read_bytes(),b'tree bytes')
 
