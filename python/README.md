@@ -1,8 +1,8 @@
 # slashinfra
 
-Python client for the [SlashInfra API](https://slashinfra.com/docs) and the SVM API.
+Python client for the [Slashinfra API](https://slashinfra.com/docs) and the SVM API.
 
-[SlashInfra](https://slashinfra.com) is a cloud for agents: it runs agents, apps and databases on Serverless Virtual Machines (SVMs), full VMs with their own URL, inbox and desktop that come set up with common runtimes, browser tools and coding agents. An SVM sleeps when idle and wakes on the next request at the same address, runs scheduled commands, and can be snapshotted and forked. This package drives it from Python.
+Run agents, apps and databases on Serverless Virtual Machines (SVM) with their own URL, inbox and desktop. An SVM comes with common runtimes, browser tools and coding agents, sleeps when idle and wakes on the next request at the same address. Start with the [Quickstart](https://slashinfra.com/docs/start/quickstart). This package drives it from Python.
 
 ## Quickstart
 
