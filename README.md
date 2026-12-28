@@ -1,8 +1,8 @@
-# SlashInfra SDK
+# Slashinfra SDK
 
-Official Python and TypeScript clients for the [SlashInfra](https://slashinfra.com) API, and `si`, its command-line client; usage documentation and the API reference live at [slashinfra.com/docs](https://slashinfra.com/docs).
+Official Python and TypeScript clients for the [Slashinfra](https://slashinfra.com) API, and `si`, its command-line client; usage documentation and the API reference live at [slashinfra.com/docs](https://slashinfra.com/docs).
 
-[SlashInfra](https://slashinfra.com) is a cloud for agents: it runs agents, apps and databases on Serverless Virtual Machines (SVMs), full VMs with their own URL, inbox and desktop that come set up with common runtimes, browser tools and coding agents. An SVM sleeps when idle and wakes on the next request at the same address, runs scheduled commands, and can be snapshotted and forked. You drive it from the browser, from the `si` command line, or from your own code with these clients.
+Run agents, apps and databases on Serverless Virtual Machines (SVM) with their own URL, inbox and desktop. An SVM comes with common runtimes, browser tools and coding agents, sleeps when idle and wakes on the next request at the same address. Start with the [Quickstart](https://slashinfra.com/docs/start/quickstart). You drive it from the browser, from the `si` command line, or from your own code with these clients.
 
 Until 1.0.0 the CLI and SDKs are in beta: a minor release (0.x → 0.y) may contain breaking changes, listed first in its notes. Read the release notes before you update: `si update --check` prints them.
 

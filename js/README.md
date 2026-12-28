@@ -1,8 +1,8 @@
 # slashinfra
 
-JavaScript client for the [SlashInfra API and SVM API](https://slashinfra.com/docs). Runs on Node.js 22+, Bun and browsers.
+JavaScript client for the [Slashinfra API and SVM API](https://slashinfra.com/docs). Runs on Node.js 22+, Bun and browsers.
 
-[SlashInfra](https://slashinfra.com) is a cloud for agents: it runs agents, apps and databases on Serverless Virtual Machines (SVMs), full VMs with their own URL, inbox and desktop that come set up with common runtimes, browser tools and coding agents. An SVM sleeps when idle and wakes on the next request at the same address, runs scheduled commands, and can be snapshotted and forked. This package drives it from JavaScript and TypeScript.
+Run agents, apps and databases on Serverless Virtual Machines (SVM) with their own URL, inbox and desktop. An SVM comes with common runtimes, browser tools and coding agents, sleeps when idle and wakes on the next request at the same address. Start with the [Quickstart](https://slashinfra.com/docs/start/quickstart). This package drives it from JavaScript and TypeScript.
 
 ## Quickstart
 

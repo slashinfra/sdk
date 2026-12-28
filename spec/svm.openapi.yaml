@@ -558,7 +558,7 @@ paths:
       operationId: runProgram
       summary: Run a program
       description: >
-        Runs the executable at `path` as a new process of `user`: the request body is its standard input, and the reply is its standard output and error together. A non-zero `X-Exit-Code` still answers `200`, the [command limits](/docs/reference/limits#commands) set the timeouts and stream sizes, and [background work](/docs/build/background-work) covers longer jobs.
+        Runs the executable at `path` as a new process of `user`: the request body is its standard input, and the reply is its standard output and error together. A non-zero `X-Exit-Code` still answers `200`, the [command limits](/docs/reference/limits#commands) set the timeouts and stream sizes, and [background jobs](/docs/platform/commands-and-jobs#start-a-background-job) covers longer jobs.
       tags:
         - Exec
       parameters:
