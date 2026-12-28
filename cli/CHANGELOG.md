@@ -1,5 +1,18 @@
 # CLI changelog
 
+## [0.14.0](https://github.com/slashinfra/sdk/compare/cli-v0.13.0...cli-v0.14.0) (2026-12-28)
+
+
+### Features
+
+* **cli:** name the coding agent in the usage event ([fb3bb12](https://github.com/slashinfra/sdk/commit/fb3bb12b0716498b9450a45adc5e4614f4cc154e))
+* **cli:** sectioned help, examples in usage errors, exit codes and copy with --gitignore ([a3af774](https://github.com/slashinfra/sdk/commit/a3af77432039d2c8e33f20a8ee59ea4315b5fff5))
+
+
+### Bug Fixes
+
+* apply the ttl of a grant ([a88ca17](https://github.com/slashinfra/sdk/commit/a88ca173701a0c89e5f48bc2f2216838cc0263b9))
+
 ## [0.13.0](https://github.com/slashinfra/sdk/compare/cli-v0.12.0...cli-v0.13.0) (2026-12-23)
 
 
