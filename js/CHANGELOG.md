@@ -2,6 +2,13 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.8.1](https://github.com/slashinfra/sdk/compare/js-v0.8.0...js-v0.8.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* apply the ttl of a grant ([a88ca17](https://github.com/slashinfra/sdk/commit/a88ca173701a0c89e5f48bc2f2216838cc0263b9))
+
 ## [0.8.0](https://github.com/slashinfra/sdk/compare/js-v0.7.0...js-v0.8.0) (2026-12-23)
 
 
