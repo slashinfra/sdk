@@ -8,4 +8,6 @@ export async function invalidLiterals(si: Slashinfra, vm: Svm): Promise<void> {
   const view = si.project("staging");
   // @ts-expect-error permissions come from the permission list
   await view.accessRules.set([{ from: {}, to: {}, permissions: ["bogus:permission"] }]);
+  // @ts-expect-error permissions come from the permission list
+  await view.accessRules.put("workers", { from: {}, to: {}, permissions: ["bogus:permission"] });
 }

@@ -375,6 +375,8 @@ export class ProjectClient {
     this.accessRules = {
       get: (options) => rules.get(project, options),
       set: (list, options) => rules.set(project, { rules: list }, options),
+      put: (name, rule, options) => rules.put(project, name, rule, options),
+      delete: (name, options) => rules.delete(project, name, options),
     };
     this.commands = new Commands(client, project);
   }

@@ -179,6 +179,24 @@ declare class ProjectAccessRules {
   set(ref: string, body: AccessRulesSet, options?: {
     signal?: AbortSignal;
   }): Promise<AccessRules>;
+  /**
+   * Create or replace one access rule of a project; another `name` in the rule renames it.
+   *
+   * @example
+   * await si.projects.accessRules.put("staging", "ci", { from: { role: "ci" }, permissions: ["usage:read"] });
+   */
+  put(ref: string, name: string, rule: AccessRuleSet, options?: {
+    signal?: AbortSignal;
+  }): Promise<AccessRule>;
+  /**
+   * Delete one access rule of a project.
+   *
+   * @example
+   * await si.projects.accessRules.delete("staging", "workers");
+   */
+  delete(ref: string, name: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
 }
 /**
  * The access rules of a {@link ProjectClient}'s project.
@@ -196,6 +214,14 @@ interface BoundAccessRules {
   set(rules: AccessRulesSet["rules"], options?: {
     signal?: AbortSignal;
   }): Promise<AccessRules>;
+  /** Create or replace one access rule of the view's project; another `name` in the rule renames it. */
+  put(name: string, rule: AccessRuleSet, options?: {
+    signal?: AbortSignal;
+  }): Promise<AccessRule>;
+  /** Delete one access rule of the view's project. */
+  delete(name: string, options?: {
+    signal?: AbortSignal;
+  }): Promise<void>;
 }
 /**
  * A project of the organization.
@@ -222,9 +248,16 @@ type ProjectUpdate = components["schemas"]["ProjectUpdate"];
  * One access rule of a project: callers that match `from` hold `permissions` on targets that match `to`.
  *
  * @example
- * const rule: AccessRule = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
+ * const rule: AccessRule | undefined = (await si.projects.accessRules.get("staging")).rules[0];
  */
 type AccessRule = components["schemas"]["AccessRule"];
+/**
+ * One access rule to store; `to` is required when a permission acts on SVMs.
+ *
+ * @example
+ * const rule: AccessRuleSet = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
+ */
+type AccessRuleSet = components["schemas"]["AccessRuleSet"];
 /**
  * The access rules of a project.
  *
@@ -4592,7 +4625,7 @@ interface RequestOptions<P extends RequestPath, M extends RequestMethod<P>> {
  */
 type RequestResult<P extends RequestPath, M extends RequestMethod<P>> = ResponseBody<SuccessResponses<OperationAt<P, M>>>;
 /** The named permissions of an API key and of an SVM access rule, in canonical order. */
-export declare const PERMISSIONS: readonly ["svms:read", "svms:write", "svms:exec", "svms:delete", "messages:send", "messages:read", "messages:write", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:read", "connections:write", "connections:use", "usage:read", "audit:read", "infrastructure:write"];
+export declare const PERMISSIONS: readonly ["svms:read", "svms:create", "svms:write", "svms:exec", "svms:delete", "svms:snapshot", "messages:send", "messages:read", "messages:write", "snapshots:read", "snapshots:write", "secrets:read", "secrets:write", "profiles:read", "profiles:write", "schedules:read", "schedules:write", "databases:read", "databases:write", "projects:read", "projects:write", "access_rules:write", "keys:write", "ssh_keys:write", "connections:read", "connections:write", "connections:use", "usage:read", "audit:read", "infrastructure:write"];
 /**
  * One named permission.
  *
@@ -4793,4 +4826,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionApiKeySendAs, ConnectionAttachAnswer, ConnectionAttachment, ConnectionAttachmentBody, ConnectionAttachmentFailure, ConnectionAttachmentTarget, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetachAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionRepositoryList, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRuleSet, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionApiKeySendAs, ConnectionAttachAnswer, ConnectionAttachment, ConnectionAttachmentBody, ConnectionAttachmentFailure, ConnectionAttachmentTarget, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetachAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionRepositoryList, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };

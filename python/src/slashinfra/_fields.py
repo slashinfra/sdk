@@ -10,13 +10,17 @@ from typing_extensions import TypedDict
 AccessRule = TypedDict(
     "AccessRule",
     {
+        "connections": NotRequired[list[str]],
         "from": dict[str, str],
+        "name": str,
         "permissions": list[
             Literal[
                 "svms:read",
+                "svms:create",
                 "svms:write",
                 "svms:exec",
                 "svms:delete",
+                "svms:snapshot",
                 "messages:send",
                 "messages:read",
                 "messages:write",
@@ -43,7 +47,54 @@ AccessRule = TypedDict(
                 "infrastructure:write",
             ]
         ],
+        "svms": int,
         "to": dict[str, str],
+    },
+)
+
+
+AccessRuleSet = TypedDict(
+    "AccessRuleSet",
+    {
+        "connections": NotRequired[list[str]],
+        "from": dict[str, str],
+        "name": NotRequired[str],
+        "permissions": list[
+            Literal[
+                "svms:read",
+                "svms:create",
+                "svms:write",
+                "svms:exec",
+                "svms:delete",
+                "svms:snapshot",
+                "messages:send",
+                "messages:read",
+                "messages:write",
+                "snapshots:read",
+                "snapshots:write",
+                "secrets:read",
+                "secrets:write",
+                "profiles:read",
+                "profiles:write",
+                "schedules:read",
+                "schedules:write",
+                "databases:read",
+                "databases:write",
+                "projects:read",
+                "projects:write",
+                "access_rules:write",
+                "keys:write",
+                "ssh_keys:write",
+                "connections:read",
+                "connections:write",
+                "connections:use",
+                "usage:read",
+                "audit:read",
+                "infrastructure:write",
+            ]
+        ],
+        "svms": NotRequired[Any],
+        "to": NotRequired[dict[str, str]],
     },
 )
 
@@ -53,7 +104,7 @@ class AccessRules(TypedDict):
 
 
 class AccessRulesSet(TypedDict):
-    rules: list[AccessRule]
+    rules: list[AccessRuleSet]
 
 
 class AgentSession(TypedDict):
@@ -494,6 +545,7 @@ class ConnectionUses(TypedDict):
 
 
 ErrorCode: TypeAlias = Literal[
+    "access_rule_not_found",
     "account_not_linked",
     "api_version_unsupported",
     "bad_preview",
@@ -596,6 +648,7 @@ ErrorCode: TypeAlias = Literal[
     "no_capacity",
     "no_listener",
     "no_webhook",
+    "node_unreachable_unsaved",
     "not_available",
     "not_connected",
     "not_found",
@@ -1185,9 +1238,11 @@ class Permission(TypedDict):
     permissions: list[
         Literal[
             "svms:read",
+            "svms:create",
             "svms:write",
             "svms:exec",
             "svms:delete",
+            "svms:snapshot",
             "messages:send",
             "messages:read",
             "messages:write",
@@ -1476,9 +1531,11 @@ class Whoami1(TypedDict):
     permissions: list[
         Literal[
             "svms:read",
+            "svms:create",
             "svms:write",
             "svms:exec",
             "svms:delete",
+            "svms:snapshot",
             "messages:send",
             "messages:read",
             "messages:write",

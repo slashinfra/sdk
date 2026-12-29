@@ -1,9 +1,11 @@
 /** The named permissions of an API key and of an SVM access rule, in canonical order. */
 export const PERMISSIONS = [
   "svms:read",
+  "svms:create",
   "svms:write",
   "svms:exec",
   "svms:delete",
+  "svms:snapshot",
   "messages:send",
   "messages:read",
   "messages:write",

@@ -188,9 +188,11 @@ def case_access_rules_and_secret_presets(mode: str) -> None:
             json={
                 "rules": [
                     {
+                        "name": "workers",
                         "from": {"role": "worker"},
                         "to": {},
                         "permissions": ["svms:read"],
+                        "svms": 2,
                     }
                 ]
             },
@@ -230,6 +232,42 @@ def case_access_rules_and_secret_presets(mode: str) -> None:
     assert json.loads(requests[1].content) == {
         "rules": [{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}]
     }
+
+
+def case_one_access_rule(mode: str) -> None:
+    requests: list[httpx.Request] = []
+    grant = {"from": {"role": "worker"}, "to": {}, "permissions": ["svms:create", "connections:use"]}
+    stored = {"name": "workers", **grant, "connections": ["conn_6f1c0f0e8a"], "svms": 2}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(204) if request.method == "DELETE" else httpx.Response(200, json=stored)
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            rule = si.projects.access_rules.put("staging", "old name", {"name": "workers", **grant})
+            si.project("staging").access_rules.put(rule.name, rule)
+            si.projects.access_rules.delete("staging", rule.name)
+            return rule
+
+        async def go() -> object:
+            rule = await si.projects.access_rules.put("staging", "old name", {"name": "workers", **grant})
+            await si.project("staging").access_rules.put(rule.name, rule)
+            await si.projects.access_rules.delete("staging", rule.name)
+            return rule
+
+        return go()
+
+    rule = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test").run(run)
+
+    assert (rule.name, rule.connections, rule.svms) == ("workers", ["conn_6f1c0f0e8a"], 2)
+    assert [(request.method, request.url.raw_path) for request in requests] == [
+        ("PUT", b"/projects/staging/access-rules/old%20name"),
+        ("PUT", b"/projects/staging/access-rules/workers"),
+        ("DELETE", b"/projects/staging/access-rules/workers"),
+    ]
+    assert json.loads(requests[0].content) == {"name": "workers", **grant}
+    assert json.loads(requests[1].content) == stored
 
 
 def case_self_messages(mode: str) -> None:
@@ -684,6 +722,7 @@ def test_coverage(monkeypatch) -> None:
     )
     run_modes(monkeypatch, case_connections_sessions_audit_toolsets)
     run_modes(monkeypatch, case_access_rules_and_secret_presets)
+    run_modes(monkeypatch, case_one_access_rule)
     run_modes(monkeypatch, case_self_messages)
     run_modes(monkeypatch, case_vm_messages)
     run_modes(monkeypatch, case_vm_schedules_inbox_messages_sleep_and_port_rotate)

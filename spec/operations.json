@@ -279,12 +279,32 @@
       "project": "query",
       "handle": false
     },
+    "projects.accessRules.delete": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "access_rules",
+        "delete"
+      ],
+      "project": "path",
+      "handle": false
+    },
     "projects.accessRules.get": {
       "root": "client",
       "segments": [
         "projects",
         "access_rules",
         "get"
+      ],
+      "project": "path",
+      "handle": false
+    },
+    "projects.accessRules.put": {
+      "root": "client",
+      "segments": [
+        "projects",
+        "access_rules",
+        "put"
       ],
       "project": "path",
       "handle": false

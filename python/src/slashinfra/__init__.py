@@ -36,6 +36,7 @@ from ._grant_types import GrantCreate
 from ._models import (
     AccessRule,
     AccessRules,
+    AccessRuleSet,
     AccessRulesSet,
     AgentSession,
     AgentSessionList,
@@ -250,6 +251,7 @@ from ._webhooks import WebhookSignatureError, verify_webhook
 
 __all__ = [
     "AccessRule",
+    "AccessRuleSet",
     "AccessRules",
     "AccessRulesSet",
     "AgentDone",
