@@ -1,66 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CreatedSvm",
-  "description": "The SVM that the create made or reused, with its expiry, generation, labels, toolsets, any exec result and whether it became the default.",
+  "description": "The SVM that the create made or reused, with its expiry, generation, labels, toolsets and whether it became the default.",
   "type": "object",
   "properties": {
-    "exec": {
-      "anyOf": [
-        {
-          "description": "The command ran; its exit code and its two streams.",
-          "properties": {
-            "exit_code": {
-              "description": "The exit code of the program; 124 when the node ended it at the time cap.",
-              "examples": [
-                0
-              ],
-              "type": "integer"
-            },
-            "stderr": {
-              "description": "The standard error, at most 64 KiB; a longer stream is cut at the limit.",
-              "examples": [
-                ""
-              ],
-              "type": "string"
-            },
-            "stdout": {
-              "description": "The standard output, at most 64 KiB; a longer stream is cut at the limit.",
-              "examples": [
-                "hello\n"
-              ],
-              "type": "string"
-            },
-            "truncated": {
-              "description": "Present and true when either stream was cut at the limit.",
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "exit_code",
-            "stdout",
-            "stderr"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "The command did not run; the machine exists.",
-          "properties": {
-            "error": {
-              "description": "The catalog code of the command that did not run: `exec_skipped` when `get_or_create` answered with an existing SVM, `exec_timeout` at the time cap, or the code of the refusal.",
-              "examples": [
-                "exec_skipped"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "error"
-          ],
-          "type": "object"
-        }
-      ],
-      "description": "The command that the create ran, when the request named one."
-    },
     "expires_at": {
       "description": "When the minute cron deletes the SVM, in milliseconds since the Unix epoch.",
       "examples": [

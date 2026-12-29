@@ -1,1 +1,4 @@
 # Intended breaks of the public API since the last release. Refresh: make api-update PKG=python
+ErrorCode.exec_skipped: Public object was removed
+SvmCreate.exec: Public object was removed
+SvmCreated.exec: Public object was removed

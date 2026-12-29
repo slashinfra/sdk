@@ -11,7 +11,7 @@ connection  One connection of the organization, which holds no token.
 connection-authorization  The authorize URL of the provider; the connection exists only after its callback.
 connection-detail  One connection with the rules that attach it to an SVM: the preset expansion of its provider.
 connection-reconnected  The answer of a reconnect: an authorize URL, a Tailscale setup, or the connection created directly.
-created-svm  The SVM that the create made or reused, with its expiry, generation, labels, toolsets, any exec result and whether it became the default.
+created-svm  The SVM that the create made or reused, with its expiry, generation, labels, toolsets and whether it became the default.
 default  The default SVM of this computer.
 deleted  A deleted record and its id and name.
 desktop  The noVNC address of the remote desktop of an SVM.
