@@ -1296,6 +1296,7 @@ class ErrorCode(StrEnum):
     svm_moving = "svm_moving"
     svm_not_found = "svm_not_found"
     svm_saving = "svm_saving"
+    svm_slow = "svm_slow"
     svm_stopping = "svm_stopping"
     svm_unreachable = "svm_unreachable"
     telegram_unavailable = "telegram_unavailable"

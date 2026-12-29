@@ -3472,6 +3472,7 @@ export interface components {
       | "svm_moving"
       | "svm_not_found"
       | "svm_saving"
+      | "svm_slow"
       | "svm_stopping"
       | "svm_unreachable"
       | "telegram_unavailable"

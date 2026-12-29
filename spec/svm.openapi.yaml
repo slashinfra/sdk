@@ -748,9 +748,9 @@ paths:
                 type: string
         '500':
           description: |
-            `the SVM crashed during the command; its disk is back at the last
-            snapshot`: the command crashed the SVM; changes since the last complete
-            snapshot are lost. Or `empty reply from the SVM`: retry; if it repeats,
+            `the SVM crashed during the command; its programs ended and its saved
+            files are kept`: the command crashed the SVM; only changes that were not
+            yet synced to the disk are lost. Or `empty reply from the SVM`: retry; if it repeats,
             create a new SVM.
           content:
             text/plain:
