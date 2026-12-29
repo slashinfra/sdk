@@ -18,7 +18,6 @@ class SvmCreateFields(TypedDict, closed=True):
     connections: NotRequired[list[_fields.ConnectionAttachment]]
     egress: NotRequired[_fields.Egress4]
     env: NotRequired[dict[str, str]]
-    exec: NotRequired[_fields.SvmCreateExec]
     fork_of: NotRequired[str]
     inbox: NotRequired[_fields.Inbox5]
     labels: NotRequired[dict[str, str]]

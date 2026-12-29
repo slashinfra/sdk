@@ -3445,7 +3445,6 @@ export interface components {
       | "disk_full"
       | "email_not_accepted"
       | "env_too_large"
-      | "exec_skipped"
       | "exec_timeout"
       | "file_read_failed"
       | "file_write_failed"
@@ -5580,8 +5579,6 @@ export interface components {
       env?: {
         [key: string]: string;
       };
-      /** @description One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create. */
-      exec?: components["schemas"]["SvmCreateExec"];
       /**
        * @description The SVM to fork: takes a snapshot named `fork-of-<source>-<time>` and creates this SVM from it; `snapshot` excludes this field.
        * @example build-1
@@ -5741,67 +5738,10 @@ export interface components {
        */
       ttl_s?: number;
     };
-    /** @description One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create. */
-    SvmCreateExec: {
-      /**
-       * @description The arguments of the program, in order, as the SVM API's repeated `arg` values.
-       * @example [
-       *       "true"
-       *     ]
-       */
-      args?: string[];
-      /**
-       * @description The absolute working directory of the program, `/home/user` by default, as the SVM API's `cwd`.
-       * @example /home/user
-       */
-      cwd?: string;
-      /**
-       * @description `KEY=value` entries of the SVM API's exec, each variable once per request.
-       * @example [
-       *       "DEBUG=1"
-       *     ]
-       */
-      env?: string[];
-      /**
-       * @description The absolute path of the executable in the SVM, such as `/usr/bin/env`, with the meaning and limits of the SVM API's exec (`POST /{path}`).
-       * @example /usr/bin/env
-       */
-      program: string;
-      /** @description The UTF-8 standard input of the program, at most 64 KiB. */
-      stdin?: string;
-    };
-    /** @description The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`. */
+    /** @description The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets. */
     SvmCreated: {
       /** @description The connections attached to the SVM, in attachment order. */
       connections?: components["schemas"]["ConnectionAttachmentAnswer"][];
-      /** @description The command that the create ran, when the request named one. */
-      exec?:
-        | {
-            /**
-             * @description The exit code of the program; 124 when the node ended it at the time cap.
-             * @example 0
-             */
-            exit_code: number;
-            /**
-             * @description The standard error, at most 64 KiB; a longer stream is cut at the limit.
-             * @example
-             */
-            stderr: string;
-            /**
-             * @description The standard output, at most 64 KiB; a longer stream is cut at the limit.
-             * @example hello
-             */
-            stdout: string;
-            /** @description Present and true when either stream was cut at the limit. */
-            truncated?: boolean;
-          }
-        | {
-            /**
-             * @description The catalog code of the command that did not run: `exec_skipped` when `get_or_create` answered with an existing SVM, `exec_timeout` at the time cap, or the code of the refusal.
-             * @example exec_skipped
-             */
-            error: string;
-          };
       /**
        * @description When the minute cron deletes the SVM, in milliseconds since the Unix epoch.
        * @example 1767484800000
@@ -11156,7 +11096,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`. */
+      /** @description The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -11165,7 +11105,7 @@ export interface operations {
           "application/json": components["schemas"]["SvmCreated"];
         };
       };
-      /** @description The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`. */
+      /** @description The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets. */
       201: {
         headers: {
           [name: string]: unknown;
@@ -11180,7 +11120,7 @@ export interface operations {
        *     `invalid_snapshot`: The snapshot is not valid.
        *     `invalid_ttl`: The lifetime is not valid.
        *     `invalid_get_or_create`: The get_or_create value is not valid.
-       *     `invalid_exec`: The exec is not valid.
+       *     `invalid_exec`: A create does not run a command.
        *     `ssh_keys_fork`: A fork keeps the keys of its source.
        *     `invalid_env`: An environment variable is not valid.
        *     `env_too_large`: The environment is too large.

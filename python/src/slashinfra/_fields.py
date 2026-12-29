@@ -568,7 +568,6 @@ ErrorCode: TypeAlias = Literal[
     "disk_full",
     "email_not_accepted",
     "env_too_large",
-    "exec_skipped",
     "exec_timeout",
     "file_read_failed",
     "file_write_failed",
@@ -1194,28 +1193,36 @@ class SecretInjection5(TypedDict):
     value_prefix: NotRequired[str]
 
 
-class SvmCreateExec(TypedDict, closed=True):
-    args: NotRequired[list[str]]
-    cwd: NotRequired[str]
-    env: NotRequired[list[str]]
-    program: str
-    stdin: NotRequired[str]
-
-
-class Exec(TypedDict):
-    exit_code: int
-    stderr: str
-    stdout: str
-    truncated: NotRequired[bool]
-
-
-class Exec1(TypedDict):
-    error: str
+class SvmCreate(TypedDict, closed=True):
+    compute_mode: NotRequired[Literal["shared", "dedicated"]]
+    concurrency: NotRequired[float]
+    connections: NotRequired[list[ConnectionAttachment]]
+    egress: NotRequired[Egress4]
+    env: NotRequired[dict[str, str]]
+    fork_of: NotRequired[str]
+    get_or_create: NotRequired[bool]
+    inbox: NotRequired[Inbox5]
+    labels: NotRequired[dict[str, str]]
+    memory_mib: NotRequired[Literal[2048, 4096, 8192, 16384]]
+    name: NotRequired[str]
+    profile_id: NotRequired[str]
+    project: NotRequired[str]
+    readiness: NotRequired[Readiness | None]
+    region: NotRequired[str]
+    secret_injections: NotRequired[list[SecretInjection5]]
+    sleep: NotRequired[SleepSet]
+    snapshot: NotRequired[str]
+    ssh_keys: NotRequired[list[str] | Literal["all"]]
+    toolsets: NotRequired[
+        list[Literal["node", "python", "go", "rust", "java", "docker", "browser", "desktop", "editors", "agents"]]
+        | Literal["full"]
+        | Literal["minimal"]
+    ]
+    ttl_s: NotRequired[float]
 
 
 class SvmCreated(TypedDict):
     connections: NotRequired[list[ConnectionAttachmentAnswer]]
-    exec: NotRequired[Exec | Exec1]
     expires_at: int | None
     generation: int
     host: str
@@ -1845,35 +1852,6 @@ class SnapshotCreated(TypedDict):
 
 
 SnapshotSource: TypeAlias = SnapshotSourceSvm | SnapshotSourceRegistry | SnapshotSourceArchive
-
-
-class SvmCreate(TypedDict, closed=True):
-    compute_mode: NotRequired[Literal["shared", "dedicated"]]
-    concurrency: NotRequired[float]
-    connections: NotRequired[list[ConnectionAttachment]]
-    egress: NotRequired[Egress4]
-    env: NotRequired[dict[str, str]]
-    exec: NotRequired[SvmCreateExec]
-    fork_of: NotRequired[str]
-    get_or_create: NotRequired[bool]
-    inbox: NotRequired[Inbox5]
-    labels: NotRequired[dict[str, str]]
-    memory_mib: NotRequired[Literal[2048, 4096, 8192, 16384]]
-    name: NotRequired[str]
-    profile_id: NotRequired[str]
-    project: NotRequired[str]
-    readiness: NotRequired[Readiness | None]
-    region: NotRequired[str]
-    secret_injections: NotRequired[list[SecretInjection5]]
-    sleep: NotRequired[SleepSet]
-    snapshot: NotRequired[str]
-    ssh_keys: NotRequired[list[str] | Literal["all"]]
-    toolsets: NotRequired[
-        list[Literal["node", "python", "go", "rust", "java", "docker", "browser", "desktop", "editors", "agents"]]
-        | Literal["full"]
-        | Literal["minimal"]
-    ]
-    ttl_s: NotRequired[float]
 
 
 class Inbox6(TypedDict):

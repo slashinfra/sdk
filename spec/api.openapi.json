@@ -3517,7 +3517,6 @@
           "disk_full",
           "email_not_accepted",
           "env_too_large",
-          "exec_skipped",
           "exec_timeout",
           "file_read_failed",
           "file_write_failed",
@@ -7664,10 +7663,6 @@
             },
             "type": "object"
           },
-          "exec": {
-            "$ref": "#/components/schemas/SvmCreateExec",
-            "description": "One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create."
-          },
           "fork_of": {
             "description": "The SVM to fork: takes a snapshot named `fork-of-<source>-<time>` and creates this SVM from it; `snapshot` excludes this field.",
             "examples": [
@@ -7957,63 +7952,8 @@
         "required": [],
         "type": "object"
       },
-      "SvmCreateExec": {
-        "additionalProperties": false,
-        "description": "One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create.",
-        "properties": {
-          "args": {
-            "description": "The arguments of the program, in order, as the SVM API's repeated `arg` values.",
-            "examples": [
-              [
-                "true"
-              ]
-            ],
-            "items": {
-              "description": "One argument, passed as written.",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "cwd": {
-            "description": "The absolute working directory of the program, `/home/user` by default, as the SVM API's `cwd`.",
-            "examples": [
-              "/home/user"
-            ],
-            "type": "string"
-          },
-          "env": {
-            "description": "`KEY=value` entries of the SVM API's exec, each variable once per request.",
-            "examples": [
-              [
-                "DEBUG=1"
-              ]
-            ],
-            "items": {
-              "description": "One `KEY=value` entry that overrides the stored environment of the SVM.",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "program": {
-            "description": "The absolute path of the executable in the SVM, such as `/usr/bin/env`, with the meaning and limits of the SVM API's exec (`POST /{path}`).",
-            "examples": [
-              "/usr/bin/env"
-            ],
-            "type": "string"
-          },
-          "stdin": {
-            "description": "The UTF-8 standard input of the program, at most 64 KiB.",
-            "maxLength": 65536,
-            "type": "string"
-          }
-        },
-        "required": [
-          "program"
-        ],
-        "type": "object"
-      },
       "SvmCreated": {
-        "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`.",
+        "description": "The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets.",
         "properties": {
           "connections": {
             "description": "The connections attached to the SVM, in attachment order.",
@@ -8022,63 +7962,6 @@
               "description": "One attached connection with its display fields."
             },
             "type": "array"
-          },
-          "exec": {
-            "anyOf": [
-              {
-                "description": "The command ran; its exit code and its two streams.",
-                "properties": {
-                  "exit_code": {
-                    "description": "The exit code of the program; 124 when the node ended it at the time cap.",
-                    "examples": [
-                      0
-                    ],
-                    "type": "integer"
-                  },
-                  "stderr": {
-                    "description": "The standard error, at most 64 KiB; a longer stream is cut at the limit.",
-                    "examples": [
-                      ""
-                    ],
-                    "type": "string"
-                  },
-                  "stdout": {
-                    "description": "The standard output, at most 64 KiB; a longer stream is cut at the limit.",
-                    "examples": [
-                      "hello\n"
-                    ],
-                    "type": "string"
-                  },
-                  "truncated": {
-                    "description": "Present and true when either stream was cut at the limit.",
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "exit_code",
-                  "stdout",
-                  "stderr"
-                ],
-                "type": "object"
-              },
-              {
-                "description": "The command did not run; the machine exists.",
-                "properties": {
-                  "error": {
-                    "description": "The catalog code of the command that did not run: `exec_skipped` when `get_or_create` answered with an existing SVM, `exec_timeout` at the time cap, or the code of the refusal.",
-                    "examples": [
-                      "exec_skipped"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "error"
-                ],
-                "type": "object"
-              }
-            ],
-            "description": "The command that the create ran, when the request named one."
           },
           "expires_at": {
             "description": "When the minute cron deletes the SVM, in milliseconds since the Unix epoch.",
@@ -16724,33 +16607,33 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SvmCreated",
-                  "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`."
+                  "description": "The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets."
                 }
               }
             },
-            "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`."
+            "description": "The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets."
           },
           "201": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SvmCreated",
-                  "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`."
+                  "description": "The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets."
                 }
               }
             },
-            "description": "The SVM that the create made or reused, when it expires, its generation, its labels, its toolsets and, when the request named one, the result of its `exec`."
+            "description": "The SVM that the create made or reused, when it expires, its generation, its labels and its toolsets."
           },
           "400": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid.\n`invalid_snapshot`: The snapshot is not valid.\n`invalid_ttl`: The lifetime is not valid.\n`invalid_get_or_create`: The get_or_create value is not valid.\n`invalid_exec`: The exec is not valid.\n`ssh_keys_fork`: A fork keeps the keys of its source.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`sleep_shared_auto`: Shared SVMs sleep in auto mode only.\n`unknown_region`: This region does not exist.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid."
+                  "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid.\n`invalid_snapshot`: The snapshot is not valid.\n`invalid_ttl`: The lifetime is not valid.\n`invalid_get_or_create`: The get_or_create value is not valid.\n`invalid_exec`: A create does not run a command.\n`ssh_keys_fork`: A fork keeps the keys of its source.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`sleep_shared_auto`: Shared SVMs sleep in auto mode only.\n`unknown_region`: This region does not exist.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid."
                 }
               }
             },
-            "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid.\n`invalid_snapshot`: The snapshot is not valid.\n`invalid_ttl`: The lifetime is not valid.\n`invalid_get_or_create`: The get_or_create value is not valid.\n`invalid_exec`: The exec is not valid.\n`ssh_keys_fork`: A fork keeps the keys of its source.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`sleep_shared_auto`: Shared SVMs sleep in auto mode only.\n`unknown_region`: This region does not exist.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid."
+            "description": "`invalid_name`: The name is not valid.\n`invalid_size`: The size is not valid.\n`invalid_snapshot`: The snapshot is not valid.\n`invalid_ttl`: The lifetime is not valid.\n`invalid_get_or_create`: The get_or_create value is not valid.\n`invalid_exec`: A create does not run a command.\n`ssh_keys_fork`: A fork keeps the keys of its source.\n`invalid_env`: An environment variable is not valid.\n`env_too_large`: The environment is too large.\n`invalid_labels`: The labels are not valid.\n`reserved_label`: The label name is reserved.\n`invalid_sender`: A sender address is not valid.\n`invalid_domain`: A host is not valid.\n`invalid_injection`: A secret rule is not valid.\n`invalid_sleep`: The sleep policy is not valid.\n`sleep_shared_auto`: Shared SVMs sleep in auto mode only.\n`unknown_region`: This region does not exist.\n`unknown_secret`: A rule names a secret that does not exist.\n`unknown_connection`: A rule names a connection that does not exist.\n`invalid_readiness`: The readiness check is not valid.\n`invalid_concurrency`: The concurrency is not valid."
           },
           "401": {
             "content": {

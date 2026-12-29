@@ -1222,7 +1222,6 @@ class ErrorCode(StrEnum):
     disk_full = "disk_full"
     email_not_accepted = "email_not_accepted"
     env_too_large = "env_too_large"
-    exec_skipped = "exec_skipped"
     exec_timeout = "exec_timeout"
     file_read_failed = "file_read_failed"
     file_write_failed = "file_write_failed"
@@ -2791,81 +2790,143 @@ class SecretInjection5(BaseModel):
     ] = None
 
 
-class SvmCreateExec(BaseModel):
+class SvmCreate(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    args: Annotated[
-        list[str] | None,
+    compute_mode: ComputeMode | None = None
+    concurrency: Annotated[
+        float | None,
         Field(
-            description="The arguments of the program, in order, as the SVM API's repeated `arg` values.",
-            examples=[["true"]],
+            description="The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
+            examples=[64],
         ),
     ] = None
-    cwd: Annotated[
-        str | None,
+    connections: Annotated[
+        list[ConnectionAttachment] | None,
         Field(
-            description="The absolute working directory of the program, `/home/user` by default, as the SVM API's `cwd`.",
-            examples=["/home/user"],
+            description="The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and the list adds up with the profile's connections."
         ),
+    ] = None
+    egress: Annotated[
+        Egress4 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
     ] = None
     env: Annotated[
-        list[str] | None,
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
         Field(
-            description="`KEY=value` entries of the SVM API's exec, each variable once per request.",
-            examples=[["DEBUG=1"]],
+            description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
+            examples=[{"DEBUG": "1"}],
         ),
     ] = None
-    program: Annotated[
-        str,
+    fork_of: Annotated[
+        str | None,
         Field(
-            description="The absolute path of the executable in the SVM, such as `/usr/bin/env`, with the meaning and limits of the SVM API's exec (`POST /{path}`).",
-            examples=["/usr/bin/env"],
+            description="The SVM to fork: takes a snapshot named `fork-of-<source>-<time>` and creates this SVM from it; `snapshot` excludes this field.",
+            examples=["build-1"],
         ),
-    ]
-    stdin: Annotated[
-        str | None, Field(description="The UTF-8 standard input of the program, at most 64 KiB.", max_length=65536)
     ] = None
-
-
-class Exec(BaseModel):
-    exit_code: Annotated[
-        int,
-        Field(description="The exit code of the program; 124 when the node ended it at the time cap.", examples=[0]),
-    ]
-    stderr: Annotated[
-        str,
-        Field(description="The standard error, at most 64 KiB; a longer stream is cut at the limit.", examples=[""]),
-    ]
-    stdout: Annotated[
-        str,
+    get_or_create: Annotated[
+        bool | None,
         Field(
-            description="The standard output, at most 64 KiB; a longer stream is cut at the limit.",
-            examples=["hello\n"],
+            description="Return the existing SVM of the organization with the same `name` and its stored settings with 200 instead of 409 `name_taken`; it needs a name.",
+            examples=[True],
         ),
-    ]
-    truncated: Annotated[
-        bool | None, Field(description="Present and true when either stream was cut at the limit.")
     ] = None
-
-
-class Exec1(BaseModel):
-    error: Annotated[
-        str,
+    inbox: Annotated[Inbox5 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
+    labels: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
         Field(
-            description="The catalog code of the command that did not run: `exec_skipped` when `get_or_create` answered with an existing SVM, `exec_timeout` at the time cap, or the code of the refusal.",
-            examples=["exec_skipped"],
+            description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
+            examples=[{"app": "web", "tier": "api"}],
         ),
-    ]
+    ] = None
+    memory_mib: Annotated[
+        MemoryMib1 | None,
+        Field(
+            description="The RAM of the new SVM in MiB: 2048, 4096, 8192 or 16384, or 4096, 8192 or 16384 in the dedicated compute mode; the default is 2048, the standard plan stops at 8192 in the shared compute mode and has no dedicated compute mode (403 `size_not_allowed`), the CPU follows at 1 vCPU per 2 GiB, and derived fields such as `cpu_millis` are refused.",
+            examples=[2048],
+        ),
+    ] = None
+    name: Annotated[
+        str | None,
+        Field(
+            description="The SVM's name, unique in its project; generated as two words when none is given.",
+            examples=["build-1"],
+        ),
+    ] = None
+    profile_id: Annotated[
+        str | None,
+        Field(
+            description="The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress, secret rules, toolsets, connections and labels add up with this request, which wins a same-name entry, and its sleep, readiness and concurrency fill the fields this request does not set. A missing profile, or one of another project, answers 404 `profile_not_found`.",
+            examples=["prof_6f1c0f0e8a"],
+        ),
+    ] = None
+    project: Annotated[
+        str | None,
+        Field(
+            description="The project id or name that the SVM belongs to, `default` when omitted; its profile, snapshot, fork source and secret injections must belong to the same project, or the reference answers 404 `not_found`, and an unknown project answers 404 `project_not_found`.",
+            examples=["staging"],
+        ),
+    ] = None
+    readiness: Annotated[
+        Readiness | None,
+        Field(
+            description="The readiness of a declared service port: a request that waits on a wake is released when the port is ready."
+        ),
+    ] = None
+    region: Annotated[
+        str | None,
+        Field(
+            description="The region to place the new SVM in; without one it takes the first preferred region with room, else any region, and an unknown region answers 400 `unknown_region`.",
+            examples=["eu"],
+        ),
+    ] = None
+    secret_injections: Annotated[
+        list[SecretInjection5] | None,
+        Field(
+            description="HTTPS secret injections of the new SVM; a client expands a preset from `GET /secret-injection-presets` into explicit rules. The rules add up with the profile's, and this request wins a same host and header or placeholder."
+        ),
+    ] = None
+    sleep: Annotated[
+        SleepSet | None,
+        Field(
+            description='The sleep policy: `{"mode":"auto"}`, `{"mode":"timer","after_s":1800}` or `{"mode":"off"}`.'
+        ),
+    ] = None
+    snapshot: Annotated[
+        str | None,
+        Field(
+            description="The snapshot to start the new SVM from, by id, or by name in the project of the request; a `creating` snapshot is accepted and the first wake waits for it, and `fork_of` excludes this field (see [snapshots](/docs/platform/snapshots)).",
+            examples=["before-upgrade"],
+        ),
+    ] = None
+    ssh_keys: Annotated[
+        list[str] | Literal["all"] | None,
+        Field(
+            description="The SSH keys of the new SVM: key ids or names of this organization, or `all` for every key, and none by default. A fork keeps the keys of its source and sends no `ssh_keys` (400 `ssh_keys_fork`); a reference that names no key answers 404 `ssh_key_not_found`.",
+            examples=[["laptop"], "all"],
+        ),
+    ] = None
+    toolsets: Annotated[
+        list[Toolset] | Literal["full"] | Literal["minimal"] | None,
+        Field(
+            description="The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.",
+            examples=[["node", "browser"], "minimal"],
+        ),
+    ] = None
+    ttl_s: Annotated[
+        float | None,
+        Field(
+            description="The life of the new SVM in seconds, a whole number from 1 to 2592000 (30 days); the minute cron deletes the SVM when it expires, and without it the SVM lives until it is deleted.",
+            examples=[259200],
+        ),
+    ] = None
 
 
 class SvmCreated(BaseModel):
     connections: Annotated[
         list[ConnectionAttachmentAnswer] | None,
         Field(description="The connections attached to the SVM, in attachment order."),
-    ] = None
-    exec: Annotated[
-        Exec | Exec1 | None, Field(description="The command that the create ran, when the request named one.")
     ] = None
     expires_at: Annotated[
         int | None,
@@ -4694,145 +4755,6 @@ class SnapshotSource(RootModel[SnapshotSourceSvm | SnapshotSourceRegistry | Snap
         SnapshotSourceSvm | SnapshotSourceRegistry | SnapshotSourceArchive,
         Field(description="The source of a new snapshot."),
     ]
-
-
-class SvmCreate(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    compute_mode: ComputeMode | None = None
-    concurrency: Annotated[
-        float | None,
-        Field(
-            description="The most requests that run on the SVM at once: a whole number from 1 to 1024, never above the `max_concurrency` of the plan. 64 unless a profile or the create names one, and never more than the node's own ceiling: a request above it waits in the SVM's queue instead of failing.",
-            examples=[64],
-        ),
-    ] = None
-    connections: Annotated[
-        list[ConnectionAttachment] | None,
-        Field(
-            description="The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and the list adds up with the profile's connections."
-        ),
-    ] = None
-    egress: Annotated[
-        Egress4 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
-    ] = None
-    env: Annotated[
-        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
-        Field(
-            description="The environment of a workload: at most 128 variables and 32 KiB together. `SVM_*`, `SI_*`, proxy variables and `HOME`, `USER` and `LOGNAME` are refused.",
-            examples=[{"DEBUG": "1"}],
-        ),
-    ] = None
-    exec: Annotated[
-        SvmCreateExec | None,
-        Field(
-            description="One command that runs on the new SVM after its node reports it, with the meaning and limits of the SVM API's exec. It runs only when this request created the machine; a request that `get_or_create` answers with an existing SVM does not run it. An invalid shape answers 400 `invalid_exec`, and a command that fails or hits its time cap never undoes the create."
-        ),
-    ] = None
-    fork_of: Annotated[
-        str | None,
-        Field(
-            description="The SVM to fork: takes a snapshot named `fork-of-<source>-<time>` and creates this SVM from it; `snapshot` excludes this field.",
-            examples=["build-1"],
-        ),
-    ] = None
-    get_or_create: Annotated[
-        bool | None,
-        Field(
-            description="Return the existing SVM of the organization with the same `name` and its stored settings with 200 instead of 409 `name_taken`; it needs a name.",
-            examples=[True],
-        ),
-    ] = None
-    inbox: Annotated[Inbox5 | None, Field(description="The optional email inbox of a workload, off by default.")] = None
-    labels: Annotated[
-        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
-        Field(
-            description="String labels of the SVM, at most 32, for the `label.<key>=<value>` filter of the list and for the `from` and `to` selectors of the access rules of the project; a settings change replaces the map whole, and `{}` removes every label. A create that omits it copies the user labels of its fork source, and a create without a fork source has none.",
-            examples=[{"app": "web", "tier": "api"}],
-        ),
-    ] = None
-    memory_mib: Annotated[
-        MemoryMib1 | None,
-        Field(
-            description="The RAM of the new SVM in MiB: 2048, 4096, 8192 or 16384, or 4096, 8192 or 16384 in the dedicated compute mode; the default is 2048, the standard plan stops at 8192 in the shared compute mode and has no dedicated compute mode (403 `size_not_allowed`), the CPU follows at 1 vCPU per 2 GiB, and derived fields such as `cpu_millis` are refused.",
-            examples=[2048],
-        ),
-    ] = None
-    name: Annotated[
-        str | None,
-        Field(
-            description="The SVM's name, unique in its project; generated as two words when none is given.",
-            examples=["build-1"],
-        ),
-    ] = None
-    profile_id: Annotated[
-        str | None,
-        Field(
-            description="The workload profile to copy, by id, or by name in the project of the request; its environment, inbox, egress, secret rules, toolsets, connections and labels add up with this request, which wins a same-name entry, and its sleep, readiness and concurrency fill the fields this request does not set. A missing profile, or one of another project, answers 404 `profile_not_found`.",
-            examples=["prof_6f1c0f0e8a"],
-        ),
-    ] = None
-    project: Annotated[
-        str | None,
-        Field(
-            description="The project id or name that the SVM belongs to, `default` when omitted; its profile, snapshot, fork source and secret injections must belong to the same project, or the reference answers 404 `not_found`, and an unknown project answers 404 `project_not_found`.",
-            examples=["staging"],
-        ),
-    ] = None
-    readiness: Annotated[
-        Readiness | None,
-        Field(
-            description="The readiness of a declared service port: a request that waits on a wake is released when the port is ready."
-        ),
-    ] = None
-    region: Annotated[
-        str | None,
-        Field(
-            description="The region to place the new SVM in; without one it takes the first preferred region with room, else any region, and an unknown region answers 400 `unknown_region`.",
-            examples=["eu"],
-        ),
-    ] = None
-    secret_injections: Annotated[
-        list[SecretInjection5] | None,
-        Field(
-            description="HTTPS secret injections of the new SVM; a client expands a preset from `GET /secret-injection-presets` into explicit rules. The rules add up with the profile's, and this request wins a same host and header or placeholder."
-        ),
-    ] = None
-    sleep: Annotated[
-        SleepSet | None,
-        Field(
-            description='The sleep policy: `{"mode":"auto"}`, `{"mode":"timer","after_s":1800}` or `{"mode":"off"}`.'
-        ),
-    ] = None
-    snapshot: Annotated[
-        str | None,
-        Field(
-            description="The snapshot to start the new SVM from, by id, or by name in the project of the request; a `creating` snapshot is accepted and the first wake waits for it, and `fork_of` excludes this field (see [snapshots](/docs/platform/snapshots)).",
-            examples=["before-upgrade"],
-        ),
-    ] = None
-    ssh_keys: Annotated[
-        list[str] | Literal["all"] | None,
-        Field(
-            description="The SSH keys of the new SVM: key ids or names of this organization, or `all` for every key, and none by default. A fork keeps the keys of its source and sends no `ssh_keys` (400 `ssh_keys_fork`); a reference that names no key answers 404 `ssh_key_not_found`.",
-            examples=[["laptop"], "all"],
-        ),
-    ] = None
-    toolsets: Annotated[
-        list[Toolset] | Literal["full"] | Literal["minimal"] | None,
-        Field(
-            description="The toolsets of the SVM, by catalog name, or `full` for every toolset (the default) and `minimal` for none; a requirement such as the `node` of `browser` is added, the list is stored in catalog order, and an unknown name answers 422 `invalid_toolset`. A create adds the toolsets of its profile and of its request, and a fork that omits it keeps the source SVM's list.",
-            examples=[["node", "browser"], "minimal"],
-        ),
-    ] = None
-    ttl_s: Annotated[
-        float | None,
-        Field(
-            description="The life of the new SVM in seconds, a whole number from 1 to 2592000 (30 days); the minute cron deletes the SVM when it expires, and without it the SVM lives until it is deleted.",
-            examples=[259200],
-        ),
-    ] = None
 
 
 class Inbox6(BaseModel):
