@@ -1,5 +1,17 @@
 # CLI changelog
 
+## [0.15.0](https://github.com/slashinfra/sdk/compare/cli-v0.14.0...cli-v0.15.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* a create no longer runs a command
+
+### Features
+
+* a create no longer runs a command ([c816312](https://github.com/slashinfra/sdk/commit/c81631214ad0ab469eebbca1790dd096839bb734))
+* access rule put and delete, svms:create and svms:snapshot ([a093b38](https://github.com/slashinfra/sdk/commit/a093b38cf0695a5436c1951f4be02eca990abdf3))
+
 ## [0.14.0](https://github.com/slashinfra/sdk/compare/cli-v0.13.0...cli-v0.14.0) (2026-12-28)
 
 
