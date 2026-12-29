@@ -9908,7 +9908,7 @@
                 "type": "integer"
               },
               "max_svms": {
-                "description": "The most SVMs that the organization may have at once.",
+                "description": "The most SVMs that may run at the same time. SVMs that sleep do not count.",
                 "examples": [
                   5
                 ],
@@ -16370,11 +16370,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
+                  "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`svm_limit`: You have reached the limit of running SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
                 }
               }
             },
-            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`svm_limit`: You have reached the limit of SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
+            "description": "`not_supported_by_image`: The image of this SVM does not support this.\n`connection_not_active`: This connection needs reconnecting.\n`connection_conflict`: This connection conflicts with another rule for the same host.\n`svm_limit`: You have reached the limit of running SVMs.\n`name_taken`: This name is already used.\n`snapshot_limit`: You have reached the limit of snapshots.\n`snapshot_failed`: This snapshot failed.\n`dedicated_capacity`: No dedicated core is free right now."
           },
           "422": {
             "content": {
@@ -16386,6 +16386,17 @@
               }
             },
             "description": "`invalid_compute_mode`: The compute mode is not valid.\n`invalid_memory`: The memory is not valid.\n`invalid_toolset`: The toolset is not valid.\n`size_unavailable`: This size is not available."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`too_many_requests`: Too many requests. Try again soon."
+                }
+              }
+            },
+            "description": "`too_many_requests`: Too many requests. Try again soon."
           },
           "500": {
             "content": {

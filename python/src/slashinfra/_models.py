@@ -3539,7 +3539,10 @@ class Plan(BaseModel):
             description="The most ready and creating snapshots that the organization may have at once.", examples=[50]
         ),
     ]
-    max_svms: Annotated[int, Field(description="The most SVMs that the organization may have at once.", examples=[5])]
+    max_svms: Annotated[
+        int,
+        Field(description="The most SVMs that may run at the same time. SVMs that sleep do not count.", examples=[5]),
+    ]
     max_url_ttl_s: Annotated[
         int, Field(description="The longest life of a presigned URL, in seconds.", examples=[2592000])
     ]

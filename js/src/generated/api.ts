@@ -6751,7 +6751,7 @@ export interface components {
          */
         max_snapshots: number;
         /**
-         * @description The most SVMs that the organization may have at once.
+         * @description The most SVMs that may run at the same time. SVMs that sleep do not count.
          * @example 5
          */
         max_svms: number;
@@ -10968,7 +10968,7 @@ export interface operations {
        * @description `not_supported_by_image`: The image of this SVM does not support this.
        *     `connection_not_active`: This connection needs reconnecting.
        *     `connection_conflict`: This connection conflicts with another rule for the same host.
-       *     `svm_limit`: You have reached the limit of SVMs.
+       *     `svm_limit`: You have reached the limit of running SVMs.
        *     `name_taken`: This name is already used.
        *     `snapshot_limit`: You have reached the limit of snapshots.
        *     `snapshot_failed`: This snapshot failed.
@@ -10989,6 +10989,15 @@ export interface operations {
        *     `size_unavailable`: This size is not available.
        */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `too_many_requests`: Too many requests. Try again soon. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
