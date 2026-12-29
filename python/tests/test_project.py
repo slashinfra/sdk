@@ -47,7 +47,11 @@ CALLS: dict[str, Callable[[Any], object]] = {
     "profiles.get": lambda view: view.profiles.get("dev"),
     "profiles.list": lambda view: view.profiles.list(),
     "profiles.update": lambda view: view.profiles.update("dev", concurrency=2),
+    "projects.accessRules.delete": lambda view: view.access_rules.delete("workers"),
     "projects.accessRules.get": lambda view: view.access_rules.get(),
+    "projects.accessRules.put": lambda view: view.access_rules.put(
+        "workers", {"from": {"role": "worker"}, "permissions": ["usage:read"]}
+    ),
     "projects.accessRules.set": lambda view: view.access_rules.set(
         [{"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}]
     ),

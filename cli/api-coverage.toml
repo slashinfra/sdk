@@ -34,7 +34,9 @@
 "profiles.get" = "profile show"
 "profiles.list" = "profile ls"
 "profiles.update" = "profile update"
+"projects.accessRules.delete" = { excluded = "si org project rules reads and replaces the whole list" }
 "projects.accessRules.get" = "org project rules"
+"projects.accessRules.put" = { excluded = "si org project rules reads and replaces the whole list" }
 "projects.accessRules.set" = "org project rules"
 "projects.create" = "org project create"
 "projects.delete" = "org project rm"

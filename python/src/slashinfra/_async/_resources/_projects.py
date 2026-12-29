@@ -143,6 +143,37 @@ class AsyncProjectsAccessRules:
         """
         return _parse_access_rules(await self._client._send(_access_rules_set_spec(self._client._config, ref, fields)))
 
+    async def put(self, ref: str, name: str, rule: _fields.AccessRuleSet | _models.AccessRule) -> _models.AccessRule:
+        """Create or replace one access rule of a project.
+
+        Args:
+            ref: The project id or name.
+            name: The name of the rule. Another `name` in the rule renames it.
+            rule: The rule to store, or a rule of an answer.
+
+        Returns:
+            The stored rule.
+
+        Example:
+            >>> rule = {"from": {"role": "worker"}, "to": {}, "permissions": ["svms:read"]}
+            >>> (await si.projects.access_rules.put("staging", "workers", rule)).name
+            'workers'
+        """
+        spec = _access_rule_spec(self._client._config, "PUT", ref, name, rule)
+        return _core.api_model(await self._client._send(spec), _models.AccessRule)
+
+    async def delete(self, ref: str, name: str) -> None:
+        """Delete one access rule of a project.
+
+        Args:
+            ref: The project id or name.
+            name: The name of the rule.
+
+        Example:
+            >>> await si.projects.access_rules.delete("staging", "workers")
+        """
+        _core.api_checked(await self._client._send(_access_rule_spec(self._client._config, "DELETE", ref, name)))
+
 
 def _projects_path(ref: str | None = None) -> str:
     return "/projects" if ref is None else f"/projects/{_core.quote_path(ref)}"
@@ -176,6 +207,11 @@ def _access_rules_get_spec(config: _core.Config, ref: str) -> _core.RequestSpec:
 def _access_rules_set_spec(config: _core.Config, ref: str, fields: Mapping[str, object]) -> _core.RequestSpec:
     body = _models.AccessRulesSet.model_validate(dict(fields))
     return _core.api_spec(config, "PUT", f"{_projects_path(ref)}/access-rules", body=body)
+
+
+def _access_rule_spec(config: _core.Config, method: str, ref: str, name: str, rule: object = None) -> _core.RequestSpec:
+    body = rule if rule is None or isinstance(rule, _models.AccessRule) else _models.AccessRuleSet.model_validate(rule)
+    return _core.api_spec(config, method, f"{_projects_path(ref)}/access-rules/{_core.quote_path(name)}", body=body)
 
 
 def _parse_project_list(response: httpx.Response) -> builtins.list[_models.Project]:

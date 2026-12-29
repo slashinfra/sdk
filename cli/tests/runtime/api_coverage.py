@@ -60,6 +60,7 @@ class ApiCoverageMixin:
                     "the batch form for 1 to 100 SVMs per request; si svm exec, cp and job call the SVM's own API",
                     "the dashboard's project-wide record of agent sessions; si svm agent sessions reads them from the SVM",
                     "the actor list of the dashboard's audit filter; si org audit --actor takes the actor's name",
+                    'si org project rules reads and replaces the whole list',
                 }
                 or (reason.startswith('called by ') and reason.endswith(', not by users'))
             )

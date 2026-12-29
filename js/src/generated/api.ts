@@ -243,7 +243,7 @@ export interface paths {
     put?: never;
     /**
      * Attach a connection to many SVMs
-     * @description Attaches one connection to up to 100 SVMs of its project, named in `svms` or selected by `labels`. Every SVM is changed on its own: the answer lists it in `attached` or, with an error code, in `failed`, so one refusal does not stop the others. An SVM that already has the connection counts as attached. More than 100 matching SVMs answer `next_cursor`; send it with the same labels to continue. Needs `svms:write` and `connections:use`; an SVM credential needs an access rule for each target. A connection in `reconnect` answers 409 `connection_not_active` and changes nothing.
+     * @description Attaches one connection to up to 100 SVMs of its project, named in `svms` or selected by `labels`. Every SVM is changed on its own: the answer lists it in `attached` or, with an error code, in `failed`, so one refusal does not stop the others. An SVM that already has the connection counts as attached. More than 100 matching SVMs answer `next_cursor`; send it with the same labels to continue. Needs `svms:write` and `connections:use`; an SVM credential needs an access rule that covers the connection for each target. A connection in `reconnect` answers 409 `connection_not_active` and changes nothing.
      */
     post: operations["connections.attach"];
     delete?: never;
@@ -614,11 +614,35 @@ export interface paths {
     get: operations["projects.accessRules.get"];
     /**
      * Replace the access rules of a project
-     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, each exactly `{ from, to, permissions }`, with selectors of user labels (never the `si.` prefix) and 1 to 28 permissions from the list; any other shape answers 400 `invalid_access_rules`.
+     * @description Replaces the whole list of the project and answers it. A request names at most 64 rules, with selectors of user labels (never the `si.` prefix) and 1 to 30 permissions from the list; `to` is required when a permission acts on SVMs. A rule without `name` that equals a stored rule keeps its name and connections, and another one gets `rule-<n>`. Any other shape answers 400 `invalid_access_rules` with the rule and the reason in `details`.
      */
     put: operations["projects.accessRules.set"];
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/projects/{ref}/access-rules/{name}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Create or replace an access rule
+     * @description Creates the rule or replaces the one of this name in its place, and answers it; the other rules stay as they are. Another `name` in the body renames the rule. A body without `connections` grants `connections:use` for every connection.
+     */
+    put: operations["projects.accessRules.put"];
+    post?: never;
+    /**
+     * Delete an access rule
+     * @description Deletes one rule of the project by its name; the SVMs that it named lose its permissions at their next request.
+     */
+    delete: operations["projects.accessRules.delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1051,7 +1075,7 @@ export interface paths {
     put?: never;
     /**
      * Apply a profile to an SVM
-     * @description Adds a profile's settings to an existing SVM without removing anything: toolsets, connections, secret rules, environment, allowed hosts, inbox, labels, egress filtering and inbox enablement add up, and the profile wins over a same-name entry. Applying twice adds and changes nothing and pushes nothing. Sleep, readiness and concurrency are not changed; toolsets apply at the next boot, the rest at the next request. A profile of another project answers 404 `profile_not_found`, adding a connection needs `connections:use` for an SVM credential, and a profile with labels follows the same rights as PATCH labels.
+     * @description Adds a profile's settings to an existing SVM without removing anything: toolsets, connections, secret rules, environment, allowed hosts, inbox, labels, egress filtering and inbox enablement add up, and the profile wins over a same-name entry. Applying twice adds and changes nothing and pushes nothing. Sleep, readiness and concurrency are not changed; toolsets apply at the next boot, the rest at the next request. A profile of another project answers 404 `profile_not_found`, an SVM credential needs `connections:use` for every connection of the profile, and a profile with labels follows the same rights as PATCH labels.
      */
     post: operations["svms.applyProfile"];
     delete?: never;
@@ -1070,7 +1094,7 @@ export interface paths {
     get?: never;
     /**
      * Attach a connection to an SVM
-     * @description Adds one connection to an SVM without a body, by connection id or by name in the project of the SVM. Attaching needs `svms:write`, `connections:use` and, for an SVM credential, an access rule that grants `connections:use` for this target; attaching the same connection twice changes nothing. A connection in `reconnect` answers 409 `connection_not_active`, and two rules that write one header on one host answer 409 `connection_conflict` with the host in `details.host`. The new rules apply to an awake SVM at its next request.
+     * @description Adds one connection to an SVM without a body, by connection id or by name in the project of the SVM. Attaching needs `svms:write`, `connections:use` and, for an SVM credential, an access rule that grants `connections:use` for this connection and target; attaching the same connection twice changes nothing. A connection in `reconnect` answers 409 `connection_not_active`, and two rules that write one header on one host answer 409 `connection_conflict` with the host in `details.host`. The new rules apply to an awake SVM at its next request.
      */
     put: operations["svms.connections.add"];
     post?: never;
@@ -1698,6 +1722,8 @@ export interface components {
   schemas: {
     /** @description One access rule: callers whose user labels match `from` hold `permissions` on targets whose labels match `to`. */
     AccessRule: {
+      /** @description The connections that `connections:use` covers, 1 to 64; without the field, every connection of the project. */
+      connections?: string[];
       /**
        * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
        * @example {
@@ -1708,7 +1734,12 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description The permissions that the rule grants, 1 to 28 from the list; stored deduplicated and in canonical order.
+       * @description The name of the rule, `^[a-z][a-z0-9-]{0,31}$` and never shaped like an id, unique in the project.
+       * @example workers
+       */
+      name: string;
+      /**
+       * @description The permissions that the rule grants, 1 to 30 from the list; stored deduplicated and in canonical order.
        * @example [
        *       "svms:read",
        *       "svms:write"
@@ -1716,9 +1747,11 @@ export interface components {
        */
       permissions: (
         | "svms:read"
+        | "svms:create"
         | "svms:write"
         | "svms:exec"
         | "svms:delete"
+        | "svms:snapshot"
         | "messages:send"
         | "messages:read"
         | "messages:write"
@@ -1745,12 +1778,89 @@ export interface components {
         | "infrastructure:write"
       )[];
       /**
+       * @description The number of SVMs of the project that `from` matches now.
+       * @example 3
+       */
+      svms: number;
+      /**
        * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
        * @example {
        *       "role": "worker"
        *     }
        */
       to: {
+        [key: string]: string;
+      };
+    };
+    /** @description One access rule to store; `to` is required when a permission acts on SVMs. */
+    AccessRuleSet: {
+      /** @description The connections that `connections:use` covers, 1 to 64; without the field, every connection of the project. */
+      connections?: string[];
+      /**
+       * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
+       * @example {
+       *       "role": "worker"
+       *     }
+       */
+      from: {
+        [key: string]: string;
+      };
+      /**
+       * @description The name of the rule, `^[a-z][a-z0-9-]{0,31}$` and never shaped like an id, unique in the project.
+       * @example workers
+       */
+      name?: string;
+      /**
+       * @description The permissions that the rule grants, 1 to 30 from the list; stored deduplicated and in canonical order.
+       * @example [
+       *       "svms:read",
+       *       "svms:write"
+       *     ]
+       */
+      permissions: (
+        | "svms:read"
+        | "svms:create"
+        | "svms:write"
+        | "svms:exec"
+        | "svms:delete"
+        | "svms:snapshot"
+        | "messages:send"
+        | "messages:read"
+        | "messages:write"
+        | "snapshots:read"
+        | "snapshots:write"
+        | "secrets:read"
+        | "secrets:write"
+        | "profiles:read"
+        | "profiles:write"
+        | "schedules:read"
+        | "schedules:write"
+        | "databases:read"
+        | "databases:write"
+        | "projects:read"
+        | "projects:write"
+        | "access_rules:write"
+        | "keys:write"
+        | "ssh_keys:write"
+        | "connections:read"
+        | "connections:write"
+        | "connections:use"
+        | "usage:read"
+        | "audit:read"
+        | "infrastructure:write"
+      )[];
+      /**
+       * @description Ignored, so an answer can be sent back as it is.
+       * @example 3
+       */
+      svms?: unknown;
+      /**
+       * @description A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.
+       * @example {
+       *       "role": "worker"
+       *     }
+       */
+      to?: {
         [key: string]: string;
       };
     };
@@ -1762,7 +1872,7 @@ export interface components {
     /** @description The whole list of access rules that replaces the stored one. */
     AccessRulesSet: {
       /** @description The rules that replace the stored list whole, at most 64. */
-      rules: components["schemas"]["AccessRule"][];
+      rules: components["schemas"]["AccessRuleSet"][];
     };
     /** @description One agent session of an SVM. */
     AgentSession: {
@@ -3312,6 +3422,7 @@ export interface components {
      * @enum {string}
      */
     ErrorCode:
+      | "access_rule_not_found"
       | "account_not_linked"
       | "api_version_unsupported"
       | "bad_preview"
@@ -3414,6 +3525,7 @@ export interface components {
       | "no_capacity"
       | "no_listener"
       | "no_webhook"
+      | "node_unreachable_unsaved"
       | "not_available"
       | "not_connected"
       | "not_found"
@@ -5947,9 +6059,11 @@ export interface components {
         /** @description The permissions that the rule grants, in canonical order. */
         permissions: (
           | "svms:read"
+          | "svms:create"
           | "svms:write"
           | "svms:exec"
           | "svms:delete"
+          | "svms:snapshot"
           | "messages:send"
           | "messages:read"
           | "messages:write"
@@ -6913,9 +7027,11 @@ export interface components {
            */
           permissions: (
             | "svms:read"
+            | "svms:create"
             | "svms:write"
             | "svms:exec"
             | "svms:delete"
+            | "svms:snapshot"
             | "messages:send"
             | "messages:read"
             | "messages:write"
@@ -9693,8 +9809,173 @@ export interface operations {
           "application/json": components["schemas"]["Error"];
         };
       };
-      /** @description `project_not_found`: This project does not exist. */
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `connection_not_found`: This connection does not exist.
+       */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `conflict`: The request conflicts with another change. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "projects.accessRules.put": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The project id (`proj_` and ten id symbols), or its name in the organization of the key. */
+        ref: string;
+        /** @description The name of the rule, `^[a-z][a-z0-9-]{0,31}$` and never shaped like an id, unique in the project. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    /** @description One access rule to store; `to` is required when a permission acts on SVMs. */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AccessRuleSet"];
+        "application/x-www-form-urlencoded": components["schemas"]["AccessRuleSet"];
+        "multipart/form-data": components["schemas"]["AccessRuleSet"];
+      };
+    };
+    responses: {
+      /** @description One access rule: callers whose user labels match `from` hold `permissions` on targets whose labels match `to`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccessRule"];
+        };
+      };
+      /** @description `invalid_access_rules`: The access rules are not valid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `connection_not_found`: This connection does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `name_taken`: This name is already used.
+       *     `conflict`: The request conflicts with another change.
+       */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "projects.accessRules.delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The project id (`proj_` and ten id symbols), or its name in the organization of the key. */
+        ref: string;
+        /** @description The name of the rule, `^[a-z][a-z0-9-]{0,31}$` and never shaped like an id, unique in the project. */
+        name: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The rule is deleted; no body. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `project_not_found`: This project does not exist.
+       *     `access_rule_not_found`: This access rule does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `conflict`: The request conflicts with another change. */
+      409: {
         headers: {
           [name: string]: unknown;
         };

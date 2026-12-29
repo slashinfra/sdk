@@ -130,6 +130,38 @@ export class ProjectAccessRules {
       { body, ...withSignal(options?.signal) },
     );
   }
+
+  /**
+   * Create or replace one access rule of a project; another `name` in the rule renames it.
+   *
+   * @example
+   * await si.projects.accessRules.put("staging", "ci", { from: { role: "ci" }, permissions: ["usage:read"] });
+   */
+  put(
+    ref: string,
+    name: string,
+    rule: AccessRuleSet,
+    options?: { signal?: AbortSignal },
+  ): Promise<AccessRule> {
+    return this.#client.call<AccessRule>("PUT", accessRulePath(ref, name), {
+      body: rule,
+      ...withSignal(options?.signal),
+    });
+  }
+
+  /**
+   * Delete one access rule of a project.
+   *
+   * @example
+   * await si.projects.accessRules.delete("staging", "workers");
+   */
+  async delete(ref: string, name: string, options?: { signal?: AbortSignal }): Promise<void> {
+    await this.#client.call<void>("DELETE", accessRulePath(ref, name), withSignal(options?.signal));
+  }
+}
+
+function accessRulePath(ref: string, name: string): string {
+  return `/projects/${encodeURIComponent(ref)}/access-rules/${encodeURIComponent(name)}`;
 }
 
 /**
@@ -144,6 +176,10 @@ export interface BoundAccessRules {
   get(options?: { signal?: AbortSignal }): Promise<AccessRules>;
   /** Replace the access rules of the view's project whole. */
   set(rules: AccessRulesSet["rules"], options?: { signal?: AbortSignal }): Promise<AccessRules>;
+  /** Create or replace one access rule of the view's project; another `name` in the rule renames it. */
+  put(name: string, rule: AccessRuleSet, options?: { signal?: AbortSignal }): Promise<AccessRule>;
+  /** Delete one access rule of the view's project. */
+  delete(name: string, options?: { signal?: AbortSignal }): Promise<void>;
 }
 
 /**
@@ -174,9 +210,17 @@ export type ProjectUpdate = components["schemas"]["ProjectUpdate"];
  * One access rule of a project: callers that match `from` hold `permissions` on targets that match `to`.
  *
  * @example
- * const rule: AccessRule = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
+ * const rule: AccessRule | undefined = (await si.projects.accessRules.get("staging")).rules[0];
  */
 export type AccessRule = components["schemas"]["AccessRule"];
+
+/**
+ * One access rule to store; `to` is required when a permission acts on SVMs.
+ *
+ * @example
+ * const rule: AccessRuleSet = { from: { role: "worker" }, to: {}, permissions: ["svms:read"] };
+ */
+export type AccessRuleSet = components["schemas"]["AccessRuleSet"];
 
 /**
  * The access rules of a project.

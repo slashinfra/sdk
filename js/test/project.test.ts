@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { Slashinfra, type AccessRule, type ProjectClient } from "../src/index.js";
+import { Slashinfra, type AccessRuleSet, type ProjectClient } from "../src/index.js";
 import { empty, json, recordingFetch, svmData, step } from "./helpers.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,7 +36,10 @@ const MAPPING: Record<string, (view: ProjectClient) => Promise<unknown>> = {
   "profiles.get": (view) => view.profiles.get("dev"),
   "profiles.list": (view) => view.profiles.list(),
   "profiles.update": (view) => view.profiles.update("dev", { concurrency: 2 }),
+  "projects.accessRules.delete": (view) => view.accessRules.delete("workers"),
   "projects.accessRules.get": (view) => view.accessRules.get(),
+  "projects.accessRules.put": (view) =>
+    view.accessRules.put("workers", { from: { role: "worker" }, permissions: ["usage:read"] }),
   "projects.accessRules.set": (view) =>
     view.accessRules.set([{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }]),
   "secrets.create": (view) => view.secrets.create({ name: "openai", value: "sk-test" }),
@@ -161,7 +164,7 @@ it("runs the project scenarios", async () => {
   });
   await step("accessRules.set takes the rules array", async () => {
     const { view, requests } = client();
-    const rules: AccessRule[] = [
+    const rules: AccessRuleSet[] = [
       { from: { role: "orchestrator" }, to: { role: "worker" }, permissions: ["svms:read"] },
     ];
 

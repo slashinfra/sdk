@@ -183,6 +183,38 @@ it("runs the coverage scenarios", async () => {
       rules: [{ from: { role: "worker" }, to: {}, permissions: ["svms:read"] }],
     });
   });
+  await step("puts and deletes one access rule", async () => {
+    const stored = {
+      name: "workers",
+      from: { role: "worker" },
+      to: {},
+      permissions: ["svms:create", "connections:use"],
+      connections: ["conn_6f1c0f0e8a"],
+      svms: 2,
+    };
+    const { si, requests } = client((request) =>
+      request.method === "DELETE" ? empty(204) : json(stored),
+    );
+
+    const rule = await si.projects.accessRules.put("staging", "old name", {
+      name: "workers",
+      from: { role: "worker" },
+      to: {},
+      permissions: ["svms:create", "connections:use"],
+      connections: ["github"],
+    });
+    await si.project("staging").accessRules.put(rule.name, rule);
+    await si.projects.accessRules.delete("staging", "workers");
+
+    expect(rule).toEqual(stored);
+    expect(requests.map(shape)).toEqual([
+      "PUT /projects/staging/access-rules/old%20name",
+      "PUT /projects/staging/access-rules/workers",
+      "DELETE /projects/staging/access-rules/workers",
+    ]);
+    expect(await requests[0]?.json()).toMatchObject({ name: "workers", connections: ["github"] });
+    expect(await requests[1]?.json()).toEqual(stored);
+  });
   await step("lists, gets, acks, downloads and replies", async () => {
     const { si, requests } = client((request) => {
       const path = new URL(request.url).pathname;

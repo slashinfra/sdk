@@ -2,6 +2,7 @@ export { ProjectClient, Slashinfra, type SlashinfraOptions } from "./api/index.j
 export type { RequestMethod, RequestOptions, RequestPath, RequestResult } from "./api/index.js";
 export type {
   AccessRule,
+  AccessRuleSet,
   AccessRules,
   AccessRulesSet,
   Project,

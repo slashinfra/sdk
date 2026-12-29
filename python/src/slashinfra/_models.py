@@ -11,9 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
 
 class Permission(StrEnum):
     svms_read = "svms:read"
+    svms_create = "svms:create"
     svms_write = "svms:write"
     svms_exec = "svms:exec"
     svms_delete = "svms:delete"
+    svms_snapshot = "svms:snapshot"
     messages_send = "messages:send"
     messages_read = "messages:read"
     messages_write = "messages:write"
@@ -41,6 +43,12 @@ class Permission(StrEnum):
 
 
 class AccessRule(BaseModel):
+    connections: Annotated[
+        list[str] | None,
+        Field(
+            description="The connections that `connections:use` covers, 1 to 64; without the field, every connection of the project."
+        ),
+    ] = None
     from_: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
         Field(
@@ -49,15 +57,24 @@ class AccessRule(BaseModel):
             examples=[{"role": "worker"}],
         ),
     ]
-    permissions: Annotated[
-        list[Permission],
+    name: Annotated[
+        str,
         Field(
-            description="The permissions that the rule grants, 1 to 28 from the list; stored deduplicated and in canonical order.",
-            examples=[["svms:read", "svms:write"]],
-            max_length=28,
+            description="The name of the rule, `^[a-z][a-z0-9-]{0,31}$` and never shaped like an id, unique in the project.",
+            examples=["workers"],
             min_length=1,
         ),
     ]
+    permissions: Annotated[
+        list[Permission],
+        Field(
+            description="The permissions that the rule grants, 1 to 30 from the list; stored deduplicated and in canonical order.",
+            examples=[["svms:read", "svms:write"]],
+            max_length=30,
+            min_length=1,
+        ),
+    ]
+    svms: Annotated[int, Field(description="The number of SVMs of the project that `from` matches now.", examples=[3])]
     to: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
         Field(
@@ -65,6 +82,50 @@ class AccessRule(BaseModel):
             examples=[{"role": "worker"}],
         ),
     ]
+
+
+class AccessRuleSet(BaseModel):
+    connections: Annotated[
+        list[str] | None,
+        Field(
+            description="The connections that `connections:use` covers, 1 to 64; without the field, every connection of the project."
+        ),
+    ] = None
+    from_: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(
+            alias="from",
+            description="A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.",
+            examples=[{"role": "worker"}],
+        ),
+    ]
+    name: Annotated[
+        str | None,
+        Field(
+            description="The name of the rule, `^[a-z][a-z0-9-]{0,31}$` and never shaped like an id, unique in the project.",
+            examples=["workers"],
+            min_length=1,
+        ),
+    ] = None
+    permissions: Annotated[
+        list[Permission],
+        Field(
+            description="The permissions that the rule grants, 1 to 30 from the list; stored deduplicated and in canonical order.",
+            examples=[["svms:read", "svms:write"]],
+            max_length=30,
+            min_length=1,
+        ),
+    ]
+    svms: Annotated[Any | None, Field(description="Ignored, so an answer can be sent back as it is.", examples=[3])] = (
+        None
+    )
+    to: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
+        Field(
+            description="A selector matches an SVM when every key/value is among its user labels; `{}` matches every SVM of the project.",
+            examples=[{"role": "worker"}],
+        ),
+    ] = None
 
 
 class AccessRules(BaseModel):
@@ -77,7 +138,9 @@ class AccessRules(BaseModel):
 
 
 class AccessRulesSet(BaseModel):
-    rules: Annotated[list[AccessRule], Field(description="The rules that replace the stored list whole, at most 64.")]
+    rules: Annotated[
+        list[AccessRuleSet], Field(description="The rules that replace the stored list whole, at most 64.")
+    ]
 
 
 class Kind(Enum):
@@ -1136,6 +1199,7 @@ class ConnectionUses(BaseModel):
 
 
 class ErrorCode(StrEnum):
+    access_rule_not_found = "access_rule_not_found"
     account_not_linked = "account_not_linked"
     api_version_unsupported = "api_version_unsupported"
     bad_preview = "bad_preview"
@@ -1238,6 +1302,7 @@ class ErrorCode(StrEnum):
     no_capacity = "no_capacity"
     no_listener = "no_listener"
     no_webhook = "no_webhook"
+    node_unreachable_unsaved = "node_unreachable_unsaved"
     not_available = "not_available"
     not_connected = "not_connected"
     not_found = "not_found"
@@ -2908,10 +2973,10 @@ class MemoryMib2(IntEnum):
     integer_16384 = 16384
 
 
-class Permission1(BaseModel):
+class Permission2(BaseModel):
     permissions: Annotated[
         list[Permission],
-        Field(description="The permissions that the rule grants, in canonical order.", max_length=28, min_length=1),
+        Field(description="The permissions that the rule grants, in canonical order.", max_length=30, min_length=1),
     ]
     to: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
@@ -3676,11 +3741,13 @@ class Key(BaseModel):
     name: Annotated[str, Field(description="The name of the key.", examples=["build-agent"])]
 
 
-class Permission3(StrEnum):
+class Permission4(StrEnum):
     svms_read = "svms:read"
+    svms_create = "svms:create"
     svms_write = "svms:write"
     svms_exec = "svms:exec"
     svms_delete = "svms:delete"
+    svms_snapshot = "svms:snapshot"
     messages_send = "messages:send"
     messages_read = "messages:read"
     messages_write = "messages:write"
@@ -3711,8 +3778,8 @@ class Whoami1(BaseModel):
     key: Key
     org: Annotated[str, Field(description="The id of the organization of the key.", examples=["org_2fH7kLmN9pQrSt"])]
     permissions: Annotated[
-        list[Permission3],
-        Field(description="What the key may do.", examples=[["svms:read"]], max_length=28, min_length=1),
+        list[Permission4],
+        Field(description="What the key may do.", examples=[["svms:read"]], max_length=30, min_length=1),
     ]
 
 
@@ -4922,7 +4989,7 @@ class SvmDetail(BaseModel):
         ),
     ]
     permissions: Annotated[
-        list[Permission1],
+        list[Permission2],
         Field(
             description="The access rules of the project that apply to this SVM's own identity: what it may call with its workload token, on the SVMs that `to` selects. Empty when no rule names it."
         ),
