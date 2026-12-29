@@ -3444,6 +3444,7 @@
           "no_capacity",
           "no_listener",
           "no_webhook",
+          "node_unreachable_unsaved",
           "not_available",
           "not_connected",
           "not_found",
