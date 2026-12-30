@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.9.0](https://github.com/slashinfra/sdk/compare/js-v0.8.1...js-v0.9.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* a create no longer runs a command
+
+### Features
+
+* a create no longer runs a command ([c816312](https://github.com/slashinfra/sdk/commit/c81631214ad0ab469eebbca1790dd096839bb734))
+* access rule put and delete, svms:create and svms:snapshot ([a093b38](https://github.com/slashinfra/sdk/commit/a093b38cf0695a5436c1951f4be02eca990abdf3))
+
 ## [0.8.1](https://github.com/slashinfra/sdk/compare/js-v0.8.0...js-v0.8.1) (2026-12-28)
 
 
