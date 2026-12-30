@@ -3902,6 +3902,30 @@
             ],
             "type": "string"
           },
+          "connections": {
+            "anyOf": [
+              {
+                "const": "*",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The connections whose tools the client gets, by id, or `*` for every connection in its projects. `null` means none. With `read` access only read only tools are passed on.",
+            "examples": [
+              [
+                "conn_6f1c0f0e8a"
+              ]
+            ]
+          },
           "created_ms": {
             "description": "When the connection was created, in milliseconds since the Unix epoch.",
             "type": "integer"
@@ -3932,6 +3956,7 @@
           "client_host",
           "access",
           "projects",
+          "connections",
           "created_ms",
           "last_used_ms"
         ],
@@ -3952,6 +3977,30 @@
             "description": "The client id URL of a stored client discovered by CIMD.",
             "minLength": 1,
             "type": "string"
+          },
+          "connections": {
+            "anyOf": [
+              {
+                "const": "*",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The connections whose tools the client gets, by id, or `*` for every connection in its projects. `null` means none. With `read` access only read only tools are passed on.",
+            "examples": [
+              [
+                "conn_6f1c0f0e8a"
+              ]
+            ]
           },
           "projects": {
             "$ref": "#/components/schemas/ProjectScope",
@@ -4411,7 +4460,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
+            "description": "The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -4422,6 +4471,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "connection_hosts": {
                 "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
@@ -4460,6 +4516,7 @@
               }
             },
             "required": [
+              "blocked",
               "filtering",
               "allowed_domains"
             ],
@@ -4558,6 +4615,35 @@
               "proj_6f1c0f0e8a"
             ],
             "type": "string"
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -4725,6 +4811,7 @@
           "inbox",
           "egress",
           "secret_injections",
+          "readable_secrets",
           "labels",
           "connections",
           "sleep",
@@ -4762,7 +4849,7 @@
             "type": "boolean"
           },
           "egress": {
-            "description": "The optional domain filter of a workload; filtering is off by default.",
+            "description": "The optional outbound access of a workload; it is open by default.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -4774,6 +4861,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "filtering": {
                 "description": "Whether domain filtering is on; it is off by default.",
@@ -4876,6 +4970,35 @@
               "staging"
             ],
             "type": "string"
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -5031,7 +5154,7 @@
             "type": "array"
           },
           "egress": {
-            "description": "The optional domain filter of a workload; filtering is off by default.",
+            "description": "The optional outbound access of a workload; it is open by default.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -5043,6 +5166,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "filtering": {
                 "description": "Whether domain filtering is on; it is off by default.",
@@ -5131,6 +5261,35 @@
               "production"
             ],
             "type": "string"
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -5961,6 +6120,93 @@
             ],
             "type": "string"
           },
+          "last_use": {
+            "description": "How the latest SVM or profile with the secret uses it, or `null` when none does; only `GET /secrets` answers it.",
+            "properties": {
+              "domains": {
+                "items": {
+                  "description": "A host that the secret is sent to.",
+                  "examples": [
+                    "api.openai.com"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "env": {
+                "description": "The variable that holds the value, or `null`.",
+                "examples": [
+                  "OPENAI_API_KEY"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rules": {
+                "items": {
+                  "description": "How the secret is sent to one host; never the value.",
+                  "properties": {
+                    "domain": {
+                      "description": "The exact HTTPS destination hostname.",
+                      "examples": [
+                        "api.openai.com"
+                      ],
+                      "type": "string"
+                    },
+                    "header": {
+                      "description": "The lowercased request header to replace.",
+                      "examples": [
+                        "authorization"
+                      ],
+                      "type": "string"
+                    },
+                    "placeholder": {
+                      "description": "The request-target token to replace; a rule has a header or a placeholder.",
+                      "examples": [
+                        "__TELEGRAM_BOT_TOKEN__"
+                      ],
+                      "type": "string"
+                    },
+                    "value_format": {
+                      "description": "`raw`, or `basic_x_access_token` for the Basic credential that git uses.",
+                      "enum": [
+                        "raw",
+                        "basic_x_access_token"
+                      ],
+                      "examples": [
+                        "raw"
+                      ],
+                      "type": "string"
+                    },
+                    "value_prefix": {
+                      "description": "The text before a raw value; empty when there is none.",
+                      "examples": [
+                        "Bearer "
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "domain",
+                    "value_prefix",
+                    "value_format"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "domains",
+              "env",
+              "rules"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "name": {
             "description": "The name of the secret, unique in its project.",
             "examples": [
@@ -6015,7 +6261,7 @@
             ]
           },
           "name": {
-            "description": "The name of the secret, unique in its project: `^[a-z][a-z0-9-]{0,31}$`; an existing name answers 409 `name_taken`.",
+            "description": "The name of the secret, unique in its project: `^[A-Za-z][A-Za-z0-9._-]{0,63}$`, never a secret id; an existing name answers 409 `name_taken`.",
             "examples": [
               "openai"
             ],
@@ -7063,7 +7309,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
+            "description": "The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -7074,6 +7320,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "connection_hosts": {
                 "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
@@ -7112,6 +7365,7 @@
               }
             },
             "required": [
+              "blocked",
               "filtering",
               "allowed_domains"
             ],
@@ -7302,6 +7556,35 @@
               "proj_6f1c0f0e8a"
             ],
             "type": "string"
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -7501,6 +7784,7 @@
           "inbox",
           "egress",
           "secret_injections",
+          "readable_secrets",
           "github",
           "sleep",
           "readiness",
@@ -7621,7 +7905,7 @@
             "type": "array"
           },
           "egress": {
-            "description": "The optional domain filter of a workload; filtering is off by default.",
+            "description": "The optional outbound access of a workload; it is open by default.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -7633,6 +7917,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "filtering": {
                 "description": "Whether domain filtering is on; it is off by default.",
@@ -7762,6 +8053,35 @@
               "staging"
             ],
             "type": "string"
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -8132,7 +8452,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
+            "description": "The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -8143,6 +8463,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "connection_hosts": {
                 "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
@@ -8181,6 +8508,7 @@
               }
             },
             "required": [
+              "blocked",
               "filtering",
               "allowed_domains"
             ],
@@ -8528,6 +8856,35 @@
             ],
             "type": "string"
           },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
             "examples": [
@@ -8730,6 +9087,7 @@
           "inbox",
           "egress",
           "secret_injections",
+          "readable_secrets",
           "github",
           "sleep",
           "readiness",
@@ -8830,7 +9188,7 @@
             "type": "array"
           },
           "egress": {
-            "description": "The optional domain filter of a workload; filtering is off by default.",
+            "description": "The optional outbound access of a workload; it is open by default.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -8842,6 +9200,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "filtering": {
                 "description": "Whether domain filtering is on; it is off by default.",
@@ -8900,6 +9265,35 @@
               "string",
               "null"
             ]
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -9097,7 +9491,7 @@
             "type": "integer"
           },
           "egress": {
-            "description": "The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections.",
+            "description": "The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`.",
             "properties": {
               "allowed_domains": {
                 "items": {
@@ -9108,6 +9502,13 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "blocked": {
+                "description": "Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+                "examples": [
+                  false
+                ],
+                "type": "boolean"
               },
               "connection_hosts": {
                 "description": "The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections.",
@@ -9146,6 +9547,7 @@
               }
             },
             "required": [
+              "blocked",
               "filtering",
               "allowed_domains"
             ],
@@ -9336,6 +9738,35 @@
               "proj_6f1c0f0e8a"
             ],
             "type": "string"
+          },
+          "readable_secrets": {
+            "description": "The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            "items": {
+              "description": "One readable secret: a reference, never the value.",
+              "properties": {
+                "env": {
+                  "description": "The variable that holds the value.",
+                  "examples": [
+                    "OPENAI_API_KEY"
+                  ],
+                  "type": "string"
+                },
+                "secret_id": {
+                  "description": "The id of a secret of the project.",
+                  "examples": [
+                    "sec_6f1c0f0e8a"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "secret_id",
+                "env"
+              ],
+              "type": "object"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "readiness": {
             "description": "The readiness of a declared service port: a request that waits on a wake is released when the port is ready.",
@@ -9535,6 +9966,7 @@
           "inbox",
           "egress",
           "secret_injections",
+          "readable_secrets",
           "github",
           "sleep",
           "readiness",
@@ -13093,7 +13525,7 @@
         ]
       },
       "put": {
-        "description": "Creates or updates the signed-in person’s connection to a stored OAuth client discovered by CIMD, with read or full access and its project scope. The client must be a discovered CIMD client, else 404 `mcp_connection_not_found`; an unknown project answers 404 `project_not_found`.",
+        "description": "Creates or updates the signed-in person’s connection to a stored OAuth client discovered by CIMD, with read or full access and its project scope. The client must be a discovered CIMD client, else 404 `mcp_connection_not_found`; an unknown project answers 404 `project_not_found`. Without `connections` the choice stays as it is, and a new connection gets none; an unknown id answers 404 `connection_not_found`, and ids need `connections:use`.",
         "operationId": "mcpConnections.save",
         "requestBody": {
           "content": {
@@ -13158,11 +13590,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error",
-                  "description": "`mcp_connection_not_found`: There is no such MCP connection.\n`project_not_found`: This project does not exist."
+                  "description": "`mcp_connection_not_found`: There is no such MCP connection.\n`project_not_found`: This project does not exist.\n`connection_not_found`: This connection does not exist."
                 }
               }
             },
-            "description": "`mcp_connection_not_found`: There is no such MCP connection.\n`project_not_found`: This project does not exist."
+            "description": "`mcp_connection_not_found`: There is no such MCP connection.\n`project_not_found`: This project does not exist.\n`connection_not_found`: This connection does not exist."
           }
         },
         "security": [
