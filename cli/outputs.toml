@@ -13,6 +13,11 @@ text = "the facts of the SVM, one per line"
 json = "SvmDetail"
 example = 'si svm get web'
 
+["svm activity"]
+text = "a table: time, activity, details; with --usage time, cpu, memory, disk"
+json = "[ActivityItem]"
+example = 'si svm activity web'
+
 ["svm default"]
 text = "the default SVM name"
 json = "Default"

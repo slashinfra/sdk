@@ -84,8 +84,12 @@ pub(super) fn run(
 }
 
 /// The absolute timestamp in milliseconds that a duration such as `1h` names, counting back from now.
-fn time_milliseconds(value: &str, flag: &str) -> Result<i64> {
-    let milliseconds = i64::try_from(duration_seconds(value, flag)?)
+pub(super) fn time_milliseconds(value: &str, flag: &str) -> Result<i64> {
+    let seconds = match value.trim() {
+        "0" | "0s" => 0,
+        _ => duration_seconds(value, flag)?,
+    };
+    let milliseconds = i64::try_from(seconds)
         .unwrap_or(i64::MAX)
         .saturating_mul(1000);
     Ok(chrono::Utc::now()

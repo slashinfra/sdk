@@ -32,7 +32,7 @@ class CliSurfaceMixin:
             for child in command['commands']: check_help(child)
         check_help(surface)
         # The commands that act on one SVM name it SVM in their usage line: optional for `use` (the picker) and for the default SVM elsewhere.
-        for command, usage in [('svm default', '[SVM]'), ('svm start', '[SVM]'), ('svm rm', '[SVM]'), ('svm exec', '[SVM]'), ('svm shell', '[SVM]'),
+        for command, usage in [('svm activity', '[SVM]'), ('svm default', '[SVM]'), ('svm start', '[SVM]'), ('svm rm', '[SVM]'), ('svm exec', '[SVM]'), ('svm shell', '[SVM]'),
                                ('svm port forward', '[SVM]'), ('svm port ls', '[SVM]'), ('svm job ls', '[SVM]'), ('svm snapshot create', '[SVM]'),
                                ('svm inbox enable', '[SVM]'), ('svm agent sessions', '[SVM]'), ('svm sleep', '<SVM> [MODE]'),
                                ('svm schedule ls', '[SVM]'), ('svm service ls', '[SVM]'), ('svm service start', '[SVM]'),

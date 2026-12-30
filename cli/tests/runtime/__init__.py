@@ -1,3 +1,4 @@
+from .activity import ActivityMixin
 from .agent_setup import AgentSetupMixin
 from .api_coverage import ApiCoverageMixin
 from .cli_surface import CliSurfaceMixin
@@ -10,6 +11,7 @@ from .telemetry_feedback import TelemetryFeedbackMixin
 
 
 class Runtime(
+    ActivityMixin,
     AgentSetupMixin,
     ApiCoverageMixin,
     CliSurfaceMixin,

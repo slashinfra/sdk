@@ -26,6 +26,7 @@ macro_rules! process_test {
     };
 }
 
+process_test!(test_svm_activity);
 process_test!(test_exact_command_surface_and_help);
 process_test!(test_api_coverage);
 process_test!(test_setup_copies_files_and_keeps_svm_only_files);

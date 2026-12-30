@@ -44,6 +44,7 @@ Serverless virtual machines (SVM):
   svm create                     Create an SVM and print its name
   svm ls                         List the SVMs of the project, newest first
   svm get                        Print everything about one SVM: address, state, email, ports and permissions (inside an SVM: this SVM)
+  svm activity                   Show what an SVM used, the hosts it reached and why it woke or slept
   svm default                    Set, print or clear the SVM that si svm commands use when they name none
   svm rm                         Delete an SVM and its disk
   svm shell                      Open an interactive terminal in an SVM

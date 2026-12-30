@@ -3,6 +3,7 @@ exit 0
 --- stdout
 access-rules  The access rules of the project.
 acked  The message ids that were acknowledged.
+activity-item  ActivityItem
 agent-session-summary  One coding agent session of an SVM.
 agent-setup  What si svm agent setup copied to an SVM and the login state of each agent.
 audit-entry  One mutation of the organization: who changed what, when and from where.

@@ -128,6 +128,24 @@ pub(crate) enum SvmCommand {
         #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
         svm: Option<String>,
     },
+    /// Show what an SVM used, the hosts it reached and why it woke or slept
+    #[command(
+        after_help = "Examples:\n  si svm activity web\n  si svm activity web --from 24h --usage\n  si svm activity web --json | jq -r '.[].hosts[].name' | sort | uniq -c"
+    )]
+    Activity {
+        /// The SVM to use; defaults to the one set with si svm default.
+        #[arg(value_name = "SVM", add = ArgValueCandidates::new(client::svm_candidates))]
+        svm: Option<String>,
+        /// How far back to start, such as 30m or 24h; the oldest is 7 days.
+        #[arg(long, value_name = "DURATION")]
+        from: Option<String>,
+        /// How far back to stop; now by default.
+        #[arg(long, value_name = "DURATION")]
+        to: Option<String>,
+        /// Show vCPU, memory and disk for each minute instead.
+        #[arg(long)]
+        usage: bool,
+    },
     /// Set, print or clear the SVM that si svm commands use when they name none
     Default {
         /// The SVM to make the default; without it, the current default or a picker.

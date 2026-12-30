@@ -1,7 +1,8 @@
 use std::process::Command;
 
 #[test]
-fn version_needs_no_config_or_network() -> Result<(), Box<dyn std::error::Error>> {
+fn version_and_build_identity_need_no_config_or_network() -> Result<(), Box<dyn std::error::Error>>
+{
     for flag in ["--version", "-V"] {
         let output = Command::new(env!("CARGO_BIN_EXE_si"))
             .arg(flag)
@@ -15,11 +16,7 @@ fn version_needs_no_config_or_network() -> Result<(), Box<dyn std::error::Error>
         );
         assert_eq!(String::from_utf8(output.stderr)?, "");
     }
-    Ok(())
-}
 
-#[test]
-fn build_identity_is_available_without_config() -> Result<(), Box<dyn std::error::Error>> {
     let output = Command::new(env!("CARGO_BIN_EXE_si"))
         .arg("--build-info")
         .env("SI_CONFIG_DIR", "/dev/null/config")

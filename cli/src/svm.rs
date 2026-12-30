@@ -247,6 +247,7 @@ fn svms(command: &SvmCommand, json_output: bool, project: Option<&str>) -> Resul
         }
         SvmCommand::Ls { .. }
         | SvmCommand::Get { .. }
+        | SvmCommand::Activity { .. }
         | SvmCommand::Default { .. }
         | SvmCommand::Shell { .. }
         | SvmCommand::Exec(_)
@@ -600,6 +601,19 @@ pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>
             svms(command, json_output, project)
         }
         SvmCommand::Get { svm } => get_svm(svm.as_deref(), json_output, project),
+        SvmCommand::Activity {
+            svm,
+            from,
+            to,
+            usage,
+        } => activity(
+            &Connection::api(project)?,
+            svm.as_deref(),
+            from.as_deref().unwrap_or("1h"),
+            to.as_deref().unwrap_or("0s"),
+            *usage,
+            json_output,
+        ),
         SvmCommand::Default { svm, clear } => {
             default_svm(svm.as_deref(), *clear, json_output, project)
         }
@@ -670,6 +684,162 @@ pub(super) fn run(command: &SvmCommand, json_output: bool, project: Option<&str>
         }
         SvmCommand::Grant { command } => crate::grants::run(command, json_output, project),
     }
+}
+
+/// Prints the activity of an SVM, oldest first.
+fn activity(
+    connection: &Connection,
+    svm: Option<&str>,
+    from: &str,
+    to: &str,
+    usage: bool,
+    json_output: bool,
+) -> Result<u8> {
+    let reference = connection.reference(svm)?;
+    let from = crate::audit::time_milliseconds(from, "--from")?;
+    let to = crate::audit::time_milliseconds(to, "--to")?;
+    let mut items = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair("from", &from.to_string());
+        query.append_pair("to", &to.to_string());
+        query.append_pair("limit", "500");
+        if let Some(cursor) = &cursor {
+            query.append_pair("cursor", cursor);
+        }
+        let path = connection.scoped(&format!(
+            "/svms/{}/activity?{}",
+            encode(&reference),
+            query.finish()
+        ));
+        let page: Value = auth::checked(
+            connection.send(Method::GET, &path, vec![])?,
+            "run si svm ls",
+        )?
+        .body_json()?;
+        let rows = page
+            .get("items")
+            .and_then(Value::as_array)
+            .ok_or("the API did not return an activity page")?;
+        items.extend(rows.iter().cloned());
+        match page.get("next_cursor").and_then(Value::as_str) {
+            Some(next) => cursor = Some(next.into()),
+            None => break,
+        }
+    }
+    items.reverse();
+    if json_output {
+        write_json(&Value::Array(items))?;
+        return Ok(0);
+    }
+    if usage {
+        if items.is_empty() {
+            eprintln!("no activity in this time");
+        } else {
+            table(
+                &["time", "cpu", "memory", "disk"],
+                items
+                    .iter()
+                    .map(|item| {
+                        vec![
+                            timestamp(item.get("at_ms").and_then(Value::as_i64).unwrap_or(0)),
+                            usage_cpu(item),
+                            usage_gib(item, "memory_mib"),
+                            usage_gib(item, "disk_mib"),
+                        ]
+                    })
+                    .collect(),
+            )?;
+        }
+    } else {
+        let rows = activity_rows(&items);
+        if rows.is_empty() {
+            eprintln!("no activity in this time");
+        } else {
+            table(&["time", "activity", "details"], rows)?;
+        }
+    }
+    Ok(0)
+}
+
+/// The events and hosts of each minute in the order they happened, then the count of the hosts that the minute does not list.
+fn activity_rows(items: &[Value]) -> Vec<Vec<String>> {
+    let list = |item: &Value, field: &str| -> Vec<Value> {
+        item.get(field)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let time = |value: &Value, field: &str| value.get(field).and_then(Value::as_i64).unwrap_or(0);
+    let mut rows = Vec::new();
+    for item in items {
+        let mut minute: Vec<(i64, String, String)> = Vec::new();
+        for event in list(item, "events") {
+            let reason = event
+                .get("reason")
+                .and_then(Value::as_str)
+                .map_or_else(|| "-".into(), |reason| reason.replace('_', " "));
+            minute.push((time(&event, "at_ms"), text(&event, "type"), reason));
+        }
+        for host in list(item, "hosts") {
+            minute.push((
+                time(&host, "first_ms"),
+                text(&host, "name"),
+                host_details(&host),
+            ));
+        }
+        minute.sort_by_key(|row| row.0);
+        let more = item.get("more_hosts").and_then(Value::as_u64).unwrap_or(0);
+        if more > 0 {
+            let plural = if more == 1 { "" } else { "s" };
+            minute.push((
+                time(item, "at_ms"),
+                format!("{more} more host{plural}"),
+                "not listed".into(),
+            ));
+        }
+        rows.extend(
+            minute
+                .into_iter()
+                .map(|(at, activity, details)| vec![timestamp(at), activity, details]),
+        );
+    }
+    rows
+}
+
+fn host_details(host: &Value) -> String {
+    let connections = host.get("connections").and_then(Value::as_u64).unwrap_or(0);
+    let blocked = host.get("blocked").and_then(Value::as_u64).unwrap_or(0);
+    let mut parts = Vec::new();
+    if connections > 0 {
+        let plural = if connections == 1 { "" } else { "s" };
+        parts.push(format!("{connections} connection{plural}"));
+    }
+    if blocked > 0 {
+        parts.push(format!("{blocked} blocked"));
+    }
+    if parts.is_empty() {
+        "looked up".into()
+    } else {
+        parts.join(", ")
+    }
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a CPU count reads as a decimal")]
+fn usage_cpu(item: &Value) -> String {
+    item.get("cpu_millis").and_then(Value::as_u64).map_or_else(
+        || "-".into(),
+        |millis| format!("{:.2}", millis as f64 / 1000.0),
+    )
+}
+
+#[expect(clippy::cast_precision_loss, reason = "a size reads as a decimal")]
+fn usage_gib(item: &Value, field: &str) -> String {
+    item.get(field).and_then(Value::as_u64).map_or_else(
+        || "-".into(),
+        |mib| format!("{:.1} GiB", mib as f64 / 1024.0),
+    )
 }
 
 /// Wakes, stops or pauses an SVM and prints its observed state.
