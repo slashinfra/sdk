@@ -143,6 +143,59 @@ class AccessRulesSet(BaseModel):
     ]
 
 
+class Type(StrEnum):
+    wake = "wake"
+    sleep = "sleep"
+    crash = "crash"
+
+
+class ActivityEvent(BaseModel):
+    at_ms: Annotated[int, Field(description="When it happened, in Unix epoch milliseconds")]
+    reason: Annotated[
+        str | None,
+        Field(description="Why it woke or slept, such as `terminal` or `idle`; a crash has none", examples=["idle"]),
+    ] = None
+    type: Annotated[Type, Field(description="What happened to the SVM")]
+
+
+class ActivityHost(BaseModel):
+    blocked: Annotated[int, Field(description="Connections and lookups that the egress rules refused")]
+    connections: Annotated[
+        int, Field(description="Connections opened in this minute; 0 means the name was only looked up")
+    ]
+    first_ms: Annotated[
+        int, Field(description="When the host was first seen in this minute, in Unix epoch milliseconds")
+    ]
+    name: Annotated[
+        str, Field(description="The host name, or the address when the program used one", examples=["api.github.com"])
+    ]
+
+
+class ActivityItem(BaseModel):
+    at_ms: Annotated[int, Field(description="The end of the minute, in Unix epoch milliseconds")]
+    cpu_millis: Annotated[int | None, Field(description="vCPU in use, in thousandths of a vCPU")]
+    disk_mib: Annotated[int | None, Field(description="Disk space in use, in MiB")]
+    events: Annotated[
+        list[ActivityEvent], Field(description="The wakes, sleeps and crashes of this minute, at most 10")
+    ]
+    hosts: Annotated[
+        list[ActivityHost], Field(description="The hosts that the SVM tried to reach in this minute, at most 50")
+    ]
+    machine: Annotated[str, Field(description="The SVM id")]
+    memory_mib: Annotated[int | None, Field(description="Memory in use inside the SVM, in MiB")]
+    more_events: Annotated[int, Field(description="Events of this minute beyond the 10 listed")]
+    more_hosts: Annotated[int, Field(description="Hosts of this minute beyond the 50 listed")]
+
+
+class ActivityPage(BaseModel):
+    items: Annotated[list[ActivityItem], Field(description="The minutes that the SVM was awake, newest first")]
+    next_cursor: Annotated[
+        str | None,
+        Field(description="The opaque cursor of the next page, or `null` on the last page; send it back as `cursor`"),
+    ]
+    visible_from_ms: Annotated[int, Field(description="The earliest time that the plan can read")]
+
+
 class Kind(Enum):
     permission = "permission"
     question = "question"
@@ -1414,6 +1467,10 @@ class Access(StrEnum):
     full = "full"
 
 
+class Connection1(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class Auth(BaseModel):
     dkim: Annotated[str | None, Field(description="The DKIM result, or null.")]
     dmarc: Annotated[str | None, Field(description="The DMARC result, or null.")]
@@ -1558,6 +1615,13 @@ class ConnectionHost(BaseModel):
 
 class Egress(BaseModel):
     allowed_domains: list[str]
+    blocked: Annotated[
+        bool,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+            examples=[False],
+        ),
+    ]
     connection_hosts: Annotated[
         list[ConnectionHost] | None,
         Field(
@@ -1582,6 +1646,11 @@ class Inbox1(BaseModel):
             examples=[True],
         ),
     ]
+
+
+class ReadableSecret(BaseModel):
+    env: Annotated[str, Field(description="The variable that holds the value.", examples=["OPENAI_API_KEY"])]
+    secret_id: Annotated[str, Field(description="The id of a secret of the project.", examples=["sec_6f1c0f0e8a"])]
 
 
 class Readiness(BaseModel):
@@ -1651,6 +1720,13 @@ class Toolset(StrEnum):
 
 class Egress1(BaseModel):
     allowed_domains: list[str] | None = None
+    blocked: Annotated[
+        bool | None,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+            examples=[False],
+        ),
+    ] = None
     filtering: Annotated[
         bool | None, Field(description="Whether domain filtering is on; it is off by default.", examples=[True])
     ] = None
@@ -1831,7 +1907,7 @@ class ProtectedResourceMetadata(BaseModel):
     scopes_supported: list[str]
 
 
-class Type(StrEnum):
+class Type1(StrEnum):
     command = "command"
 
 
@@ -1840,20 +1916,20 @@ class Action(BaseModel):
         str, Field(description="The shell command, run by the node with `bash -lc`.", examples=["make backup"])
     ]
     timeout_s: Annotated[int | None, Field(description="The time limit in seconds.", examples=[600])] = None
-    type: Annotated[Type, Field(description="The action is a command.")]
+    type: Annotated[Type1, Field(description="The action is a command.")]
 
 
-class Type1(StrEnum):
+class Type2(StrEnum):
     inbox = "inbox"
 
 
 class Action1(BaseModel):
     subject: Annotated[str, Field(description="The subject of the message.", examples=["Nightly backup"])]
     text: Annotated[str, Field(description="The text of the message.", examples=["The backup finished."])]
-    type: Annotated[Type1, Field(description="The action is an inbox message.")]
+    type: Annotated[Type2, Field(description="The action is an inbox message.")]
 
 
-class Type2(StrEnum):
+class Type3(StrEnum):
     snapshot = "snapshot"
 
 
@@ -1868,7 +1944,7 @@ class Action2(BaseModel):
     keep: Annotated[
         int, Field(description="How many `backup` snapshots of this schedule to keep, from 1 to 100.", examples=[7])
     ]
-    type: Annotated[Type2, Field(description="The action is a disk snapshot.")]
+    type: Annotated[Type3, Field(description="The action is a disk snapshot.")]
 
 
 class Concurrency(StrEnum):
@@ -1907,7 +1983,7 @@ class Schedule(BaseModel):
     timezone: Annotated[str, Field(description="The IANA timezone of the cron.", examples=["Europe/Berlin"])]
 
 
-class Type3(StrEnum):
+class Type4(StrEnum):
     command = "command"
     inbox = "inbox"
     snapshot = "snapshot"
@@ -1945,7 +2021,7 @@ class Action3(BaseModel):
         Field(description="The time limit of a `command` action, in seconds from 1 to 86400.", examples=[600]),
     ] = None
     type: Annotated[
-        Type3,
+        Type4,
         Field(
             description="The action: `command` runs a shell command in the SVM; `inbox` delivers a message to its inbox; `snapshot` captures its disk.",
             examples=["command"],
@@ -2058,7 +2134,7 @@ class Action4(BaseModel):
         Field(description="The time limit of a `command` action, in seconds from 1 to 86400.", examples=[600]),
     ] = None
     type: Annotated[
-        Type3,
+        Type4,
         Field(
             description="The action: `command` runs a shell command in the SVM; `inbox` delivers a message to its inbox; `snapshot` captures its disk.",
             examples=["command"],
@@ -2082,6 +2158,35 @@ class ScheduleUpdate(BaseModel):
     timezone: Annotated[str | None, Field(description="An IANA timezone.", examples=["Europe/Berlin"])] = None
 
 
+class Rule(BaseModel):
+    domain: Annotated[str, Field(description="The exact HTTPS destination hostname.", examples=["api.openai.com"])]
+    header: Annotated[
+        str | None, Field(description="The lowercased request header to replace.", examples=["authorization"])
+    ] = None
+    placeholder: Annotated[
+        str | None,
+        Field(
+            description="The request-target token to replace; a rule has a header or a placeholder.",
+            examples=["__TELEGRAM_BOT_TOKEN__"],
+        ),
+    ] = None
+    value_format: Annotated[
+        ValueFormat,
+        Field(description="`raw`, or `basic_x_access_token` for the Basic credential that git uses.", examples=["raw"]),
+    ]
+    value_prefix: Annotated[
+        str, Field(description="The text before a raw value; empty when there is none.", examples=["Bearer "])
+    ]
+
+
+class LastUse(BaseModel):
+    domains: list[str]
+    env: Annotated[
+        str | None, Field(description="The variable that holds the value, or `null`.", examples=["OPENAI_API_KEY"])
+    ]
+    rules: list[Rule]
+
+
 class Secret(BaseModel):
     created_ms: Annotated[
         int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
@@ -2097,6 +2202,12 @@ class Secret(BaseModel):
         str,
         Field(description="The secret id: `sec_` and ten symbols of the SVM id alphabet.", examples=["sec_6f1c0f0e8a"]),
     ]
+    last_use: Annotated[
+        LastUse | None,
+        Field(
+            description="How the latest SVM or profile with the secret uses it, or `null` when none does; only `GET /secrets` answers it."
+        ),
+    ] = None
     name: Annotated[str, Field(description="The name of the secret, unique in its project.", examples=["openai"])]
     project: Annotated[str, Field(description="The id of the project of the secret.", examples=["proj_6f1c0f0e8a"])]
     updated_ms: Annotated[
@@ -2122,7 +2233,7 @@ class SecretCreate(BaseModel):
     name: Annotated[
         str,
         Field(
-            description="The name of the secret, unique in its project: `^[a-z][a-z0-9-]{0,31}$`; an existing name answers 409 `name_taken`.",
+            description="The name of the secret, unique in its project: `^[A-Za-z][A-Za-z0-9._-]{0,63}$`, never a secret id; an existing name answers 409 `name_taken`.",
             examples=["openai"],
         ),
     ]
@@ -2367,7 +2478,7 @@ class SnapshotUpdate(BaseModel):
     ]
 
 
-class Type5(StrEnum):
+class Type6(StrEnum):
     ssh_ed25519 = "ssh-ed25519"
     ssh_mldsa44_ed25519 = "ssh-mldsa44-ed25519"
     sk_ssh_ed25519_openssh_com = "sk-ssh-ed25519@openssh.com"
@@ -2400,7 +2511,7 @@ class SshKey(BaseModel):
     id: Annotated[str, Field(description="The key id.", examples=["k5x2m8q1z0"])]
     name: Annotated[str, Field(description="The name of the key.", examples=["laptop"])]
     public_key: Annotated[str, Field(description="The key without its comment: `<type> <base64>`.")]
-    type: Annotated[Type5, Field(description="The key type.", examples=["ssh-ed25519"])]
+    type: Annotated[Type6, Field(description="The key type.", examples=["ssh-ed25519"])]
 
 
 class SshKeyCreate(BaseModel):
@@ -2429,6 +2540,13 @@ class ComputeMode(StrEnum):
 
 class Egress3(BaseModel):
     allowed_domains: list[str]
+    blocked: Annotated[
+        bool,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+            examples=[False],
+        ),
+    ]
     connection_hosts: Annotated[
         list[ConnectionHost] | None,
         Field(
@@ -2558,7 +2676,7 @@ class Svm(BaseModel):
     egress: Annotated[
         Egress3,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
+            description="The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`."
         ),
     ]
     env: Annotated[
@@ -2642,6 +2760,13 @@ class Svm(BaseModel):
             examples=["proj_6f1c0f0e8a"],
         ),
     ]
+    readable_secrets: Annotated[
+        list[ReadableSecret],
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
+        ),
+    ]
     readiness: Annotated[
         Readiness | None,
         Field(
@@ -2723,6 +2848,13 @@ class SvmApplyProfile(BaseModel):
 
 class Egress4(BaseModel):
     allowed_domains: list[str] | None = None
+    blocked: Annotated[
+        bool | None,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+            examples=[False],
+        ),
+    ] = None
     filtering: Annotated[
         bool | None, Field(description="Whether domain filtering is on; it is off by default.", examples=[True])
     ] = None
@@ -2809,7 +2941,7 @@ class SvmCreate(BaseModel):
         ),
     ] = None
     egress: Annotated[
-        Egress4 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
+        Egress4 | None, Field(description="The optional outbound access of a workload; it is open by default.")
     ] = None
     env: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
@@ -2866,6 +2998,13 @@ class SvmCreate(BaseModel):
         Field(
             description="The project id or name that the SVM belongs to, `default` when omitted; its profile, snapshot, fork source and secret injections must belong to the same project, or the reference answers 404 `not_found`, and an unknown project answers 404 `project_not_found`.",
             examples=["staging"],
+        ),
+    ] = None
+    readable_secrets: Annotated[
+        list[ReadableSecret] | None,
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
         ),
     ] = None
     readiness: Annotated[
@@ -2990,6 +3129,13 @@ class SvmCreated(BaseModel):
 
 class Egress5(BaseModel):
     allowed_domains: list[str]
+    blocked: Annotated[
+        bool,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+            examples=[False],
+        ),
+    ]
     connection_hosts: Annotated[
         list[ConnectionHost] | None,
         Field(
@@ -3128,6 +3274,13 @@ class SvmSourceImage(BaseModel):
 
 class Egress6(BaseModel):
     allowed_domains: list[str] | None = None
+    blocked: Annotated[
+        bool | None,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.",
+            examples=[False],
+        ),
+    ] = None
     filtering: Annotated[
         bool | None, Field(description="Whether domain filtering is on; it is off by default.", examples=[True])
     ] = None
@@ -3190,7 +3343,7 @@ class SvmUpdate(BaseModel):
         ),
     ] = None
     egress: Annotated[
-        Egress6 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
+        Egress6 | None, Field(description="The optional outbound access of a workload; it is open by default.")
     ] = None
     env: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
@@ -3211,6 +3364,13 @@ class SvmUpdate(BaseModel):
         Field(
             description="The new name, unique in the project: `^[a-z][a-z0-9-]{0,31}$`, and never a valid id.",
             examples=["build-2"],
+        ),
+    ] = None
+    readable_secrets: Annotated[
+        list[ReadableSecret] | None,
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
         ),
     ] = None
     readiness: Annotated[
@@ -3240,6 +3400,13 @@ class AppliesAt(StrEnum):
 
 class Egress7(BaseModel):
     allowed_domains: list[str]
+    blocked: Annotated[
+        bool,
+        Field(
+            description="Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.",
+            examples=[False],
+        ),
+    ]
     connection_hosts: Annotated[
         list[ConnectionHost] | None,
         Field(
@@ -3334,7 +3501,7 @@ class SvmUpdated(BaseModel):
     egress: Annotated[
         Egress7,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
+            description="The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`."
         ),
     ]
     env: Annotated[
@@ -3416,6 +3583,13 @@ class SvmUpdated(BaseModel):
         Field(
             description="The id of the project of the SVM; a project name can repeat across projects of one organization, the id cannot.",
             examples=["proj_6f1c0f0e8a"],
+        ),
+    ]
+    readable_secrets: Annotated[
+        list[ReadableSecret],
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
         ),
     ]
     readiness: Annotated[
@@ -4323,6 +4497,13 @@ class McpConnection(BaseModel):
     client_name: Annotated[
         str, Field(description="The name of the client from its metadata document.", examples=["Claude Code"])
     ]
+    connections: Annotated[
+        Literal["*"] | list[Connection1] | None,
+        Field(
+            description="The connections whose tools the client gets, by id, or `*` for every connection in its projects. `null` means none. With `read` access only read only tools are passed on.",
+            examples=[["conn_6f1c0f0e8a"]],
+        ),
+    ]
     created_ms: Annotated[
         int, Field(description="When the connection was created, in milliseconds since the Unix epoch.")
     ]
@@ -4347,6 +4528,13 @@ class McpConnectionSave(BaseModel):
     client_id: Annotated[
         str, Field(description="The client id URL of a stored client discovered by CIMD.", min_length=1)
     ]
+    connections: Annotated[
+        Literal["*"] | list[Connection1] | None,
+        Field(
+            description="The connections whose tools the client gets, by id, or `*` for every connection in its projects. `null` means none. With `read` access only read only tools are passed on.",
+            examples=[["conn_6f1c0f0e8a"]],
+        ),
+    ] = None
     projects: Annotated[
         ProjectScope,
         Field(description="The project ids that the connection may name, or `*` for the whole organization."),
@@ -4394,7 +4582,7 @@ class Profile(BaseModel):
     egress: Annotated[
         Egress,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
+            description="The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`."
         ),
     ]
     env: Annotated[
@@ -4420,6 +4608,13 @@ class Profile(BaseModel):
     ]
     name: Annotated[str, Field(description="The name of the profile, unique in its project.", examples=["dev"])]
     project: Annotated[str, Field(description="The id of the project of the profile.", examples=["proj_6f1c0f0e8a"])]
+    readable_secrets: Annotated[
+        list[ReadableSecret],
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
+        ),
+    ]
     readiness: Annotated[
         Readiness | None,
         Field(
@@ -4471,7 +4666,7 @@ class ProfileCreate(BaseModel):
         Field(description="Make the profile the default of its project for the console and the CLI.", examples=[True]),
     ] = None
     egress: Annotated[
-        Egress1 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
+        Egress1 | None, Field(description="The optional outbound access of a workload; it is open by default.")
     ] = None
     env: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
@@ -4504,6 +4699,13 @@ class ProfileCreate(BaseModel):
         Field(
             description="The project id or name of the profile; `default` when omitted, and an unknown project answers 404 `project_not_found`.",
             examples=["staging"],
+        ),
+    ] = None
+    readable_secrets: Annotated[
+        list[ReadableSecret] | None,
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
         ),
     ] = None
     readiness: Annotated[
@@ -4545,7 +4747,7 @@ class ProfileUpdate(BaseModel):
         list[ConnectionAttachment] | None, Field(description="Replaces the connections attached to the profile whole.")
     ] = None
     egress: Annotated[
-        Egress1 | None, Field(description="The optional domain filter of a workload; filtering is off by default.")
+        Egress1 | None, Field(description="The optional outbound access of a workload; it is open by default.")
     ] = None
     env: Annotated[
         dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str] | None,
@@ -4567,6 +4769,13 @@ class ProfileUpdate(BaseModel):
         Field(
             description="The new name: `^[a-z][a-z0-9-]{0,31}$`, unique in the project; omit it to keep the name.",
             examples=["production"],
+        ),
+    ] = None
+    readable_secrets: Annotated[
+        list[ReadableSecret] | None,
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
         ),
     ] = None
     readiness: Annotated[
@@ -4833,7 +5042,7 @@ class SvmDetail(BaseModel):
     egress: Annotated[
         Egress5,
         Field(
-            description="The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections."
+            description="The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`."
         ),
     ]
     env: Annotated[
@@ -4922,6 +5131,13 @@ class SvmDetail(BaseModel):
         Field(
             description="The id of the project of the SVM; a project name can repeat across projects of one organization, the id cannot.",
             examples=["proj_6f1c0f0e8a"],
+        ),
+    ]
+    readable_secrets: Annotated[
+        list[ReadableSecret],
+        Field(
+            description="The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`.",
+            max_length=64,
         ),
     ]
     readiness: Annotated[

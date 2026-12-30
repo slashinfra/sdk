@@ -300,6 +300,32 @@ class AsyncSvm(_AsyncSvmBase):
         spec = _apply_profile_spec(self._client._config, self.id, profile)
         return _core.api_model(await self._client._send(spec), _models.SvmAppliedProfile)
 
+    async def activity(
+        self,
+        *,
+        from_ms: int | None = None,
+        to_ms: int | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> _models.ActivityPage:
+        """Return one page of what the SVM did, newest first.
+
+        Args:
+            from_ms: The earliest time, in Unix epoch milliseconds.
+            to_ms: The time to stop before, in Unix epoch milliseconds; now by default.
+            limit: The most items to return, 1 to 500, 100 by default.
+            cursor: The `next_cursor` of the previous page.
+
+        Returns:
+            The minutes the SVM was awake and the next cursor.
+
+        Example:
+            >>> (await vm.activity(limit=60)).items[0].at_ms
+            1767225600000
+        """
+        spec = _activity_spec(self._client._config, self.id, from_ms, to_ms, limit, cursor)
+        return _core.api_model(await self._client._send(spec), _models.ActivityPage)
+
     async def wait(self, state: Literal["running", "paused", "stopped"], *, timeout: float | None = None) -> AsyncSvm:
         """Wait until the SVM reports a state.
 
@@ -368,6 +394,26 @@ def _apply_profile_spec(config: _core.Config, svm_id: str, profile: str) -> _cor
     body = _models.SvmApplyProfile(profile=profile)
     query = _core.project_query(config, None)
     return _core.api_spec(config, "POST", f"/svms/{quote(svm_id, safe='')}/apply-profile", query=query, body=body)
+
+
+def _activity_spec(  # noqa: PLR0913, PLR0917 - one argument per query field
+    config: _core.Config,
+    svm_id: str,
+    from_ms: int | None,
+    to_ms: int | None,
+    limit: int | None,
+    cursor: str | None,
+) -> _core.RequestSpec:
+    query = _core.project_query(config, None)
+    if from_ms is not None:
+        query.append(("from", str(from_ms)))
+    if to_ms is not None:
+        query.append(("to", str(to_ms)))
+    if limit is not None:
+        query.append(("limit", str(limit)))
+    if cursor is not None:
+        query.append(("cursor", cursor))
+    return _core.api_spec(config, "GET", f"/svms/{quote(svm_id, safe='')}/activity", query=query)
 
 
 def _wait_spec(

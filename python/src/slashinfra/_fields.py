@@ -107,6 +107,37 @@ class AccessRulesSet(TypedDict):
     rules: list[AccessRuleSet]
 
 
+class ActivityEvent(TypedDict):
+    at_ms: int
+    reason: NotRequired[str]
+    type: Literal["wake", "sleep", "crash"]
+
+
+class ActivityHost(TypedDict):
+    blocked: int
+    connections: int
+    first_ms: int
+    name: str
+
+
+class ActivityItem(TypedDict):
+    at_ms: int
+    cpu_millis: int | None
+    disk_mib: int | None
+    events: list[ActivityEvent]
+    hosts: list[ActivityHost]
+    machine: str
+    memory_mib: int | None
+    more_events: int
+    more_hosts: int
+
+
+class ActivityPage(TypedDict):
+    items: list[ActivityItem]
+    next_cursor: str | None
+    visible_from_ms: int
+
+
 class AgentSession(TypedDict):
     agent: str
     at_ms: int
@@ -738,6 +769,9 @@ class InboxSet(TypedDict):
     webhook_url: NotRequired[str | None]
 
 
+Connection1: TypeAlias = str
+
+
 class Auth(TypedDict):
     dkim: str | None
     dmarc: str | None
@@ -802,6 +836,7 @@ class ConnectionHost(TypedDict):
 
 class Egress(TypedDict):
     allowed_domains: list[str]
+    blocked: bool
     connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
@@ -809,6 +844,11 @@ class Egress(TypedDict):
 class Inbox1(TypedDict):
     allowed_senders: list[str] | None
     enabled: bool
+
+
+class ReadableSecret(TypedDict):
+    env: str
+    secret_id: str
 
 
 class Readiness(TypedDict):
@@ -819,6 +859,7 @@ class Readiness(TypedDict):
 
 class Egress1(TypedDict):
     allowed_domains: NotRequired[list[str]]
+    blocked: NotRequired[bool]
     filtering: NotRequired[bool]
 
 
@@ -946,10 +987,25 @@ class ScheduleUpdate(TypedDict):
     timezone: NotRequired[str]
 
 
+class Rule(TypedDict):
+    domain: str
+    header: NotRequired[str]
+    placeholder: NotRequired[str]
+    value_format: Literal["raw", "basic_x_access_token"]
+    value_prefix: str
+
+
+class LastUse(TypedDict):
+    domains: list[str]
+    env: str | None
+    rules: list[Rule]
+
+
 class Secret(TypedDict):
     created_ms: int
     description: str | None
     id: str
+    last_use: NotRequired[LastUse | None]
     name: str
     project: str
     updated_ms: int
@@ -1077,6 +1133,7 @@ class SshKeyCreate(TypedDict):
 
 class Egress3(TypedDict):
     allowed_domains: list[str]
+    blocked: bool
     connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
@@ -1149,6 +1206,7 @@ class Svm(TypedDict):
     ]
     name: str | None
     project: str
+    readable_secrets: list[ReadableSecret]
     readiness: Readiness | None
     region: str | None
     secret_injections: list[SecretInjection4]
@@ -1176,6 +1234,7 @@ class SvmApplyProfile(TypedDict):
 
 class Egress4(TypedDict):
     allowed_domains: NotRequired[list[str]]
+    blocked: NotRequired[bool]
     filtering: NotRequired[bool]
 
 
@@ -1207,6 +1266,7 @@ class SvmCreate(TypedDict, closed=True):
     name: NotRequired[str]
     profile_id: NotRequired[str]
     project: NotRequired[str]
+    readable_secrets: NotRequired[list[ReadableSecret]]
     readiness: NotRequired[Readiness | None]
     region: NotRequired[str]
     secret_injections: NotRequired[list[SecretInjection5]]
@@ -1237,6 +1297,7 @@ class SvmCreated(TypedDict):
 
 class Egress5(TypedDict):
     allowed_domains: list[str]
+    blocked: bool
     connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
@@ -1310,6 +1371,7 @@ class SvmSourceImage(TypedDict):
 
 class Egress6(TypedDict):
     allowed_domains: NotRequired[list[str]]
+    blocked: NotRequired[bool]
     filtering: NotRequired[bool]
 
 
@@ -1329,6 +1391,7 @@ class SvmUpdate(TypedDict):
     env: NotRequired[dict[str, str]]
     labels: NotRequired[dict[str, str]]
     name: NotRequired[str | None]
+    readable_secrets: NotRequired[list[ReadableSecret]]
     readiness: NotRequired[Readiness | None]
     secret_injections: NotRequired[list[SecretInjection7]]
     toolsets: NotRequired[
@@ -1340,6 +1403,7 @@ class SvmUpdate(TypedDict):
 
 class Egress7(TypedDict):
     allowed_domains: list[str]
+    blocked: bool
     connection_hosts: NotRequired[list[ConnectionHost]]
     filtering: bool
 
@@ -1413,6 +1477,7 @@ class SvmUpdated(TypedDict):
     ]
     name: str | None
     project: str
+    readable_secrets: list[ReadableSecret]
     readiness: Readiness | None
     region: str | None
     secret_injections: list[SecretInjection8]
@@ -1714,6 +1779,7 @@ class McpConnection(TypedDict):
     client_host: str
     client_id: str
     client_name: str
+    connections: Literal["*"] | list[Connection1] | None
     created_ms: int
     id: str
     last_used_ms: int | None
@@ -1723,6 +1789,7 @@ class McpConnection(TypedDict):
 class McpConnectionSave(TypedDict, closed=True):
     access: Literal["read", "full"]
     client_id: str
+    connections: NotRequired[Literal["*"] | list[Connection1] | None]
     projects: ProjectScope
 
 
@@ -1758,6 +1825,7 @@ class Profile(TypedDict):
     labels: dict[str, str]
     name: str
     project: str
+    readable_secrets: list[ReadableSecret]
     readiness: Readiness | None
     secret_injections: list[SecretInjection]
     sleep: Sleep | None
@@ -1779,6 +1847,7 @@ class ProfileCreate(TypedDict):
     labels: NotRequired[dict[str, str]]
     name: str
     project: NotRequired[str]
+    readable_secrets: NotRequired[list[ReadableSecret]]
     readiness: NotRequired[Readiness | None]
     secret_injections: NotRequired[list[SecretInjection2]]
     sleep: NotRequired[SleepSet]
@@ -1796,6 +1865,7 @@ class ProfileUpdate(TypedDict):
     inbox: NotRequired[Inbox2]
     labels: NotRequired[dict[str, str]]
     name: NotRequired[str]
+    readable_secrets: NotRequired[list[ReadableSecret]]
     readiness: NotRequired[Readiness | None]
     secret_injections: NotRequired[list[SecretInjection2]]
     sleep: NotRequired[SleepSet]
@@ -1920,6 +1990,7 @@ class SvmDetail(TypedDict):
     permissions: list[Permission]
     ports: list[Port1]
     project: str
+    readable_secrets: list[ReadableSecret]
     readiness: Readiness | None
     region: str | None
     secret_injections: list[SecretInjection6]

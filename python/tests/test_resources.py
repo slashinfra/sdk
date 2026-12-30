@@ -285,12 +285,13 @@ def _profile_payload(name: str = "worker") -> dict[str, object]:
         "concurrency": 64,
         "created_ms": 1,
         "updated_ms": 1,
-        "egress": {"allowed_domains": [], "filtering": False},
+        "egress": {"allowed_domains": [], "filtering": False, "blocked": False},
         "env": {},
         "github": None,
         "inbox": {"allowed_senders": None, "enabled": False},
         "readiness": None,
         "secret_injections": [],
+        "readable_secrets": [],
         "sleep": None,
         "toolsets": ["node"],
     }
@@ -479,6 +480,7 @@ def case_mcp_connections(mode: str) -> None:
         "client_host": "claude.ai",
         "access": "full",
         "projects": ["proj_6f1c0f0e8a"],
+        "connections": None,
         "created_ms": 1767225600000,
         "last_used_ms": None,
     }

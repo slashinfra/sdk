@@ -627,6 +627,62 @@ def case_apply_profile_answers_what_it_added(mode: str) -> None:
     assert json.loads(requests[-1].content) == {"profile": "web-team"}
 
 
+def case_activity(mode: str) -> None:
+    requests: list[httpx.Request] = []
+    activity_page = {
+        "items": [
+            {
+                "machine": "6f1c0f0e8a",
+                "at_ms": 1767225600000,
+                "cpu_millis": 420,
+                "memory_mib": 1229,
+                "disk_mib": 3482,
+                "hosts": [
+                    {
+                        "name": "api.github.com",
+                        "connections": 12,
+                        "blocked": 3,
+                        "first_ms": 1767225600000,
+                    }
+                ],
+                "events": [{"type": "wake", "reason": "create", "at_ms": 1767225600000}],
+                "more_hosts": 0,
+                "more_events": 0,
+            }
+        ],
+        "next_cursor": "next-page",
+        "visible_from_ms": 1767225600000,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=svm_payload() if request.url.path == "/svms/user-ada" else activity_page)
+
+    def run(si: Any) -> object:
+        if mode == "sync":
+            return si.svms.get("user-ada").activity(
+                from_ms=1767225600000, to_ms=1767229200000, limit=500, cursor="previous-page"
+            )
+
+        async def go() -> object:
+            vm = await si.svms.get("user-ada")
+            return await vm.activity(from_ms=1767225600000, to_ms=1767229200000, limit=500, cursor="previous-page")
+
+        return go()
+
+    page = Harness(mode, handler, api_key="si_key_test.secret", base_url="https://api.test", project="staging").run(run)
+    assert page.items[0].hosts[0].name == "api.github.com"
+    assert page.next_cursor == "next-page"
+    request = requests[-1]
+    assert request.method == "GET"
+    assert request.url.path == "/svms/6f1c0f0e8a/activity"
+    assert request.url.params["project"] == "staging"
+    assert request.url.params["from"] == "1767225600000"
+    assert request.url.params["to"] == "1767229200000"
+    assert request.url.params["limit"] == "500"
+    assert request.url.params["cursor"] == "previous-page"
+
+
 def test_svms(monkeypatch) -> None:
     run_modes(monkeypatch, case_create_is_plain)
     run_modes(monkeypatch, case_create_sends_ttl_as_whole_seconds)
@@ -650,3 +706,4 @@ def test_svms(monkeypatch) -> None:
     run_modes(monkeypatch, case_svm_connections_add_and_remove)
     run_modes(monkeypatch, case_host_is_the_host_name_of_url_for_an_old_and_a_new_svm)
     run_modes(monkeypatch, case_apply_profile_answers_what_it_added)
+    run_modes(monkeypatch, case_activity)
