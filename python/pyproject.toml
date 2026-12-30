@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "slashinfra"
-version = "0.8.1"
+version = "0.9.0"
 description = "Run agents, apps and databases on Serverless Virtual Machines (SVM) with their own URL, inbox and desktop."
 readme = "README.md"
 requires-python = ">=3.11"
