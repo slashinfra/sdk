@@ -1762,10 +1762,6 @@
               "https://mcp.example.com/mcp"
             ],
             "type": "string"
-          },
-          "used_by": {
-            "$ref": "#/components/schemas/ConnectionUsedBy",
-            "description": "The SVMs and profiles that use a connection: a count and the first three."
           }
         },
         "required": [
@@ -2947,10 +2943,6 @@
               "https://mcp.example.com/mcp"
             ],
             "type": "string"
-          },
-          "used_by": {
-            "$ref": "#/components/schemas/ConnectionUsedBy",
-            "description": "The SVMs and profiles that use a connection: a count and the first three."
           }
         },
         "required": [
@@ -3505,32 +3497,6 @@
           }
         },
         "required": [],
-        "type": "object"
-      },
-      "ConnectionUsedBy": {
-        "description": "The SVMs and profiles that use a connection: a count and the first three.",
-        "properties": {
-          "count": {
-            "description": "How many SVMs and profiles use the connection.",
-            "examples": [
-              7
-            ],
-            "type": "integer"
-          },
-          "first": {
-            "description": "The first three users, for a compact list row.",
-            "items": {
-              "$ref": "#/components/schemas/ConnectionUsedByItem",
-              "description": "One SVM or profile that uses a connection."
-            },
-            "maxItems": 3,
-            "type": "array"
-          }
-        },
-        "required": [
-          "count",
-          "first"
-        ],
         "type": "object"
       },
       "ConnectionUsedByItem": {
@@ -6871,13 +6837,6 @@
               536870912
             ],
             "type": "integer"
-          },
-          "used_by": {
-            "description": "The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -6895,8 +6854,7 @@
           "created_ms",
           "expires_ms",
           "logical_bytes",
-          "stored_bytes",
-          "used_by"
+          "stored_bytes"
         ],
         "type": "object"
       },
@@ -7109,13 +7067,6 @@
               536870912
             ],
             "type": "integer"
-          },
-          "used_by": {
-            "description": "The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -7134,7 +7085,6 @@
           "expires_ms",
           "logical_bytes",
           "stored_bytes",
-          "used_by",
           "reused"
         ],
         "type": "object"

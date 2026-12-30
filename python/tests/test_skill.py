@@ -22,7 +22,6 @@ SNAPSHOT = {
     "expires_ms": None,
     "logical_bytes": 0,
     "stored_bytes": 0,
-    "used_by": [],
     "error_detail": None,
     "phase": None,
     "progress": None,

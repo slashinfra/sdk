@@ -143,7 +143,6 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                     table(
                         &[
                             "id", "name", "state", "stored", "created", "source", "image",
-                            "used by",
                         ],
                         rows.iter()
                             .map(|row| {
@@ -158,7 +157,6 @@ pub(super) fn run(command: &Snapshot, json_output: bool, project: Option<&str>) 
                                     timestamp(row["created_ms"].as_i64().unwrap_or(0)),
                                     text(row, "source"),
                                     image_column(row),
-                                    joined(row, "used_by"),
                                 ]
                             })
                             .collect(),
@@ -234,19 +232,4 @@ fn dependents(body: &str) -> Option<String> {
         return None;
     }
     Some(used_by.join(", "))
-}
-
-/// A JSON array such as `used_by`, as a comma-separated list.
-fn joined(row: &Value, field: &str) -> String {
-    let values: Vec<&str> = row
-        .get(field)
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |items| {
-            items.iter().filter_map(Value::as_str).collect()
-        });
-    if values.is_empty() {
-        "-".into()
-    } else {
-        values.join(",")
-    }
 }

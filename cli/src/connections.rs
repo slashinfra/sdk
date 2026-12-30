@@ -532,11 +532,6 @@ pub(super) fn run(
             if json_output {
                 write_json(&row)?;
             } else {
-                let used = row.get("used_by").and_then(Value::as_object);
-                let count = used
-                    .and_then(|used| used.get("count"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
                 println!("id:          {}", text(&row, "id"));
                 println!("name:        {}", name_of(&row, reference));
                 println!("project:     {}", text(&row, "project"));
@@ -549,7 +544,6 @@ pub(super) fn run(
                     println!("url:         {url}");
                 }
                 println!("status:      {}", text(&row, "status"));
-                println!("used by:     {count}");
                 if text(&row, "provider") == "github" {
                     print_repositories(&connection, reference)?;
                 }

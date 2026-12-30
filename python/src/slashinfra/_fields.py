@@ -285,6 +285,18 @@ class CommandWriteFilesResults(TypedDict):
     results: list[CommandWriteFileResult | CommandFailure]
 
 
+class Connection(TypedDict):
+    account: str
+    created_ms: int
+    id: str
+    name: NotRequired[str]
+    project: NotRequired[str]
+    provider: str
+    service: NotRequired[str]
+    status: Literal["active", "reconnect"]
+    url: NotRequired[str]
+
+
 class Basic(TypedDict):
     username: str
 
@@ -499,6 +511,22 @@ class SecretInjection(TypedDict):
     secret_id: str
     value_format: Literal["raw", "basic_x_access_token"]
     value_prefix: str
+
+
+class ConnectionDetail(TypedDict):
+    account: str
+    created_ms: int
+    env: dict[str, str]
+    has_client_secret: NotRequired[Literal[True]]
+    id: str
+    name: NotRequired[str]
+    project: NotRequired[str]
+    provider: str
+    secret_id: str
+    secret_injections: list[SecretInjection]
+    service: NotRequired[str]
+    status: Literal["active", "reconnect"]
+    url: NotRequired[str]
 
 
 class ConnectionFinish(TypedDict):
@@ -1740,11 +1768,6 @@ class ConnectionTailscaleAuthorization(TypedDict):
     setup: ConnectionTailscaleSetup
 
 
-class ConnectionUsedBy(TypedDict):
-    count: int
-    first: list[ConnectionUsedByItem]
-
-
 class Error(TypedDict):
     check: NotRequired[str]
     code: ErrorCode
@@ -1898,7 +1921,6 @@ class Snapshot(TypedDict):
     source: str | None
     state: Literal["creating", "ready", "failed"]
     stored_bytes: int
-    used_by: list[str]
 
 
 class SnapshotCreated(TypedDict):
@@ -1918,7 +1940,6 @@ class SnapshotCreated(TypedDict):
     source: str | None
     state: Literal["creating", "ready", "failed"]
     stored_bytes: int
-    used_by: list[str]
 
 
 SnapshotSource: TypeAlias = SnapshotSourceSvm | SnapshotSourceRegistry | SnapshotSourceArchive
@@ -2011,37 +2032,7 @@ class Usage(TypedDict):
     totals: UsageTotals
 
 
-class Connection(TypedDict):
-    account: str
-    created_ms: int
-    id: str
-    name: NotRequired[str]
-    project: NotRequired[str]
-    provider: str
-    service: NotRequired[str]
-    status: Literal["active", "reconnect"]
-    url: NotRequired[str]
-    used_by: NotRequired[ConnectionUsedBy]
-
-
 ConnectionCreateAnswer: TypeAlias = ConnectionAuthorization | ConnectionTailscaleAuthorization
-
-
-class ConnectionDetail(TypedDict):
-    account: str
-    created_ms: int
-    env: dict[str, str]
-    has_client_secret: NotRequired[Literal[True]]
-    id: str
-    name: NotRequired[str]
-    project: NotRequired[str]
-    provider: str
-    secret_id: str
-    secret_injections: list[SecretInjection]
-    service: NotRequired[str]
-    status: Literal["active", "reconnect"]
-    url: NotRequired[str]
-    used_by: NotRequired[ConnectionUsedBy]
 
 
 ConnectionFinishPreview: TypeAlias = ConnectionFinishPreviewSingle | ConnectionFinishPreviewInstallations

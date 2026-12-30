@@ -2629,8 +2629,6 @@ export interface components {
        * @example https://mcp.example.com/mcp
        */
       url?: string;
-      /** @description The SVMs and profiles that use a connection: a count and the first three. */
-      used_by?: components["schemas"]["ConnectionUsedBy"];
     };
     /** @description How the key is sent: `bearer` for `Authorization: Bearer`, `basic` for a username and password, or `header` for any other header. */
     ConnectionApiKeySendAs:
@@ -3163,8 +3161,6 @@ export interface components {
        * @example https://mcp.example.com/mcp
        */
       url?: string;
-      /** @description The SVMs and profiles that use a connection: a count and the first three. */
-      used_by?: components["schemas"]["ConnectionUsedBy"];
     };
     /** @description The finish code of the callback, an optional name and installation, and whether to preview the held result only. */
     ConnectionFinish: {
@@ -3429,16 +3425,6 @@ export interface components {
        * @example work-github
        */
       name?: string;
-    };
-    /** @description The SVMs and profiles that use a connection: a count and the first three. */
-    ConnectionUsedBy: {
-      /**
-       * @description How many SVMs and profiles use the connection.
-       * @example 7
-       */
-      count: number;
-      /** @description The first three users, for a compact list row. */
-      first: components["schemas"]["ConnectionUsedByItem"][];
     };
     /** @description One SVM or profile that uses a connection. */
     ConnectionUsedByItem: {
@@ -5174,8 +5160,6 @@ export interface components {
        * @example 536870912
        */
       stored_bytes: number;
-      /** @description The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted. */
-      used_by: string[];
     };
     SnapshotCreate: {
       /**
@@ -5291,8 +5275,6 @@ export interface components {
        * @example 536870912
        */
       stored_bytes: number;
-      /** @description The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted. */
-      used_by: string[];
     };
     /** @description The image reference, digest and config of an image snapshot. */
     SnapshotImage: {

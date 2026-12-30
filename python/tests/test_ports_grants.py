@@ -241,7 +241,6 @@ def _snapshot_payload() -> dict[str, object]:
         "expires_ms": None,
         "error": None,
         "source": "6f1c0f0e8a",
-        "used_by": [],
         "logical_bytes": 0,
         "stored_bytes": 0,
         "error_detail": None,

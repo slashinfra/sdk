@@ -177,13 +177,12 @@ class ConnectionsMixin:
             if method == 'GET' and base == '/connections/docs':
                 return 200, {}, {
                     'id': 'conn_m', 'project': 'proj_x', 'name': 'docs', 'provider': 'mcp', 'account': 'mcp.example.com',
-                    'url': 'https://mcp.example.com/mcp', 'status': 'active', 'created_ms': 0, 'used_by': {'count': 0, 'first': []},
+                    'url': 'https://mcp.example.com/mcp', 'status': 'active', 'created_ms': 0,
                 }
             if method == 'GET' and base == '/connections/sentry':
                 row = {
                     'id': 'conn_e', 'project': 'proj_x', 'name': 'sentry', 'provider': 'token', 'account': 'sentry',
                     'url': 'https://mcp.sentry.dev/mcp', 'status': 'active', 'created_ms': 0,
-                    'used_by': {'count': 0, 'first': []},
                 }
                 if not state.get('old_api'):
                     row['service'] = 'sentry'
@@ -358,13 +357,13 @@ class ConnectionsMixin:
         with self.subTest(step='show, rename, reconnect and rm use the connection routes'):
             requests.clear()
             shown = self.run_cli('connection', 'show', 'github')
-            self.assertIn('used by:     2', shown.stdout.decode())
+            self.assertIn('name:        github', shown.stdout.decode())
             self.assertNotIn('url:', shown.stdout.decode())
-            self.assertTrue(shown.stdout.decode().endswith('used by:     2\nrepositories:\n  api\n  web\n'))
+            self.assertTrue(shown.stdout.decode().endswith('status:      active\nrepositories:\n  api\n  web\n'))
             for status, notice in ((404, ''), (502, 'could not read the repositories from GitHub; try again in a moment\n')):
                 state['repositories_status'] = status
                 failed = self.run_cli('connection', 'show', 'github')
-                self.assertTrue(failed.stdout.decode().endswith('used by:     2\n'))
+                self.assertTrue(failed.stdout.decode().endswith('status:      active\n'))
                 self.assertEqual(failed.stderr.decode(), notice)
             state['repositories_status'] = None
             requests.clear()

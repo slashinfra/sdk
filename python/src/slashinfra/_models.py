@@ -574,6 +574,48 @@ class Status(StrEnum):
     reconnect = "reconnect"
 
 
+class Connection(BaseModel):
+    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
+    ]
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    name: Annotated[
+        str | None, Field(description="The name of the connection, unique in its project.", examples=["github"])
+    ] = None
+    project: Annotated[
+        str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
+    ] = None
+    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    service: Annotated[
+        str | None,
+        Field(
+            description="The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
+            examples=["sentry"],
+        ),
+    ] = None
+    status: Annotated[
+        Status,
+        Field(
+            description="`active` while the connection works, or `reconnect` when a person must connect it again.",
+            examples=["active"],
+        ),
+    ]
+    url: Annotated[
+        str | None,
+        Field(
+            description="The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.",
+            examples=["https://mcp.example.com/mcp"],
+        ),
+    ] = None
+
+
 class Basic(BaseModel):
     username: Annotated[str, Field(description="The username that goes before the key, without a colon.", min_length=1)]
 
@@ -1077,6 +1119,74 @@ class SecretInjection(BaseModel):
     value_prefix: Annotated[
         str, Field(description="The text before a raw value; empty when there is none.", examples=["Bearer "])
     ]
+
+
+class ConnectionDetail(BaseModel):
+    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
+    created_ms: Annotated[
+        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
+    ]
+    env: Annotated[
+        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
+        Field(
+            description="The environment that the rules need: `GH_TOKEN=injected` for GitHub, so `gh` sends a header for the vault to replace.",
+            examples=[{"GH_TOKEN": "injected"}],
+        ),
+    ]
+    has_client_secret: Annotated[
+        Literal[True] | None,
+        Field(
+            description="Present when the connection signs in with an OAuth app of yours that has a client secret: `PATCH` can replace it."
+        ),
+    ] = None
+    id: Annotated[
+        str,
+        Field(
+            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
+            examples=["conn_6f1c0f0e8a"],
+        ),
+    ]
+    name: Annotated[
+        str | None, Field(description="The name of the connection, unique in its project.", examples=["github"])
+    ] = None
+    project: Annotated[
+        str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
+    ] = None
+    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
+    secret_id: Annotated[
+        str,
+        Field(
+            description="The reference that an injection rule names: `connection:<id>`.",
+            examples=["connection:conn_6f1c0f0e8a"],
+        ),
+    ]
+    secret_injections: Annotated[
+        list[SecretInjection],
+        Field(
+            description="The expanded `inject` rules of the provider, with `secret_id` set to this connection: submit them in a create or a profile."
+        ),
+    ]
+    service: Annotated[
+        str | None,
+        Field(
+            description="The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
+            examples=["sentry"],
+        ),
+    ] = None
+    status: Annotated[
+        Status,
+        Field(
+            description="`active` while the connection works, or `reconnect` when a person must connect it again.",
+            examples=["active"],
+        ),
+    ]
+    url: Annotated[
+        str | None,
+        Field(
+            description="The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.",
+            examples=["https://mcp.example.com/mcp"],
+        ),
+    ] = None
 
 
 class ConnectionFinish(BaseModel):
@@ -4364,13 +4474,6 @@ class ConnectionTailscaleAuthorization(BaseModel):
     ]
 
 
-class ConnectionUsedBy(BaseModel):
-    count: Annotated[int, Field(description="How many SVMs and profiles use the connection.", examples=[7])]
-    first: Annotated[
-        list[ConnectionUsedByItem], Field(description="The first three users, for a compact list row.", max_length=3)
-    ]
-
-
 class Error(BaseModel):
     check: Annotated[
         str | None, Field(description="The storage check that failed, when the error is a failed check.")
@@ -4877,12 +4980,6 @@ class Snapshot(BaseModel):
             examples=[536870912],
         ),
     ]
-    used_by: Annotated[
-        list[str],
-        Field(
-            description="The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted."
-        ),
-    ]
 
 
 class SnapshotCreated(BaseModel):
@@ -4949,12 +5046,6 @@ class SnapshotCreated(BaseModel):
         Field(
             description="The compressed bytes that the snapshot uploaded when created; a chunk the shared store already held counts `0`, so this is not the current storage cost. `0` while it is creating.",
             examples=[536870912],
-        ),
-    ]
-    used_by: Annotated[
-        list[str],
-        Field(
-            description="The SVMs that read this snapshot, including asleep ones; a snapshot with an SVM here cannot be deleted."
         ),
     ]
 
@@ -5223,129 +5314,11 @@ class Usage(BaseModel):
     ]
 
 
-class Connection(BaseModel):
-    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
-    created_ms: Annotated[
-        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
-    ]
-    id: Annotated[
-        str,
-        Field(
-            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
-            examples=["conn_6f1c0f0e8a"],
-        ),
-    ]
-    name: Annotated[
-        str | None, Field(description="The name of the connection, unique in its project.", examples=["github"])
-    ] = None
-    project: Annotated[
-        str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
-    ] = None
-    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
-    service: Annotated[
-        str | None,
-        Field(
-            description="The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
-            examples=["sentry"],
-        ),
-    ] = None
-    status: Annotated[
-        Status,
-        Field(
-            description="`active` while the connection works, or `reconnect` when a person must connect it again.",
-            examples=["active"],
-        ),
-    ]
-    url: Annotated[
-        str | None,
-        Field(
-            description="The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.",
-            examples=["https://mcp.example.com/mcp"],
-        ),
-    ] = None
-    used_by: Annotated[
-        ConnectionUsedBy | None,
-        Field(description="The SVMs and profiles that use a connection: a count and the first three."),
-    ] = None
-
-
 class ConnectionCreateAnswer(RootModel[ConnectionAuthorization | ConnectionTailscaleAuthorization]):
     root: Annotated[
         ConnectionAuthorization | ConnectionTailscaleAuthorization,
         Field(description="The authorize URL of a redirect flow, or the Tailscale setup of a network connection."),
     ]
-
-
-class ConnectionDetail(BaseModel):
-    account: Annotated[str, Field(description="The account at the provider, for display.", examples=["ada"])]
-    created_ms: Annotated[
-        int, Field(description="The creation time in milliseconds since the Unix epoch.", examples=[1767225600000])
-    ]
-    env: Annotated[
-        dict[Annotated[str, StringConstraints(pattern=r"^.*$")], str],
-        Field(
-            description="The environment that the rules need: `GH_TOKEN=injected` for GitHub, so `gh` sends a header for the vault to replace.",
-            examples=[{"GH_TOKEN": "injected"}],
-        ),
-    ]
-    has_client_secret: Annotated[
-        Literal[True] | None,
-        Field(
-            description="Present when the connection signs in with an OAuth app of yours that has a client secret: `PATCH` can replace it."
-        ),
-    ] = None
-    id: Annotated[
-        str,
-        Field(
-            description="The connection id: `conn_` and ten symbols of the SVM id alphabet.",
-            examples=["conn_6f1c0f0e8a"],
-        ),
-    ]
-    name: Annotated[
-        str | None, Field(description="The name of the connection, unique in its project.", examples=["github"])
-    ] = None
-    project: Annotated[
-        str | None, Field(description="The id of the project that owns the connection.", examples=["proj_6f1c0f0e8a"])
-    ] = None
-    provider: Annotated[str, Field(description="The provider id of the vault registry.", examples=["github"])]
-    secret_id: Annotated[
-        str,
-        Field(
-            description="The reference that an injection rule names: `connection:<id>`.",
-            examples=["connection:conn_6f1c0f0e8a"],
-        ),
-    ]
-    secret_injections: Annotated[
-        list[SecretInjection],
-        Field(
-            description="The expanded `inject` rules of the provider, with `secret_id` set to this connection: submit them in a create or a profile."
-        ),
-    ]
-    service: Annotated[
-        str | None,
-        Field(
-            description="The catalog service id when the connection was made through one, such as `sentry`, or matched by its MCP address.",
-            examples=["sentry"],
-        ),
-    ] = None
-    status: Annotated[
-        Status,
-        Field(
-            description="`active` while the connection works, or `reconnect` when a person must connect it again.",
-            examples=["active"],
-        ),
-    ]
-    url: Annotated[
-        str | None,
-        Field(
-            description="The HTTPS URL of the remote MCP server, from the connection settings of an MCP connection.",
-            examples=["https://mcp.example.com/mcp"],
-        ),
-    ] = None
-    used_by: Annotated[
-        ConnectionUsedBy | None,
-        Field(description="The SVMs and profiles that use a connection: a count and the first three."),
-    ] = None
 
 
 class ConnectionFinishPreview(RootModel[ConnectionFinishPreviewSingle | ConnectionFinishPreviewInstallations]):

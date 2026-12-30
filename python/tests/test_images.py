@@ -26,7 +26,6 @@ def _snapshot(**overrides: object) -> dict[str, object]:
         "expires_ms": None,
         "logical_bytes": 1,
         "stored_bytes": 1,
-        "used_by": [],
         "phase": None,
         "progress": None,
         "image": {

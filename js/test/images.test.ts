@@ -22,7 +22,6 @@ function snapshot(overrides: Record<string, unknown> = {}): Record<string, unkno
     expires_ms: null,
     logical_bytes: 1,
     stored_bytes: 1,
-    used_by: [],
     phase: null,
     progress: null,
     image: {
