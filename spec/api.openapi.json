@@ -283,6 +283,160 @@
         ],
         "type": "object"
       },
+      "ActivityEvent": {
+        "properties": {
+          "at_ms": {
+            "description": "When it happened, in Unix epoch milliseconds",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why it woke or slept, such as `terminal` or `idle`; a crash has none",
+            "examples": [
+              "idle"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "What happened to the SVM",
+            "enum": [
+              "wake",
+              "sleep",
+              "crash"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "at_ms"
+        ],
+        "type": "object"
+      },
+      "ActivityHost": {
+        "properties": {
+          "blocked": {
+            "description": "Connections and lookups that the egress rules refused",
+            "type": "integer"
+          },
+          "connections": {
+            "description": "Connections opened in this minute; 0 means the name was only looked up",
+            "type": "integer"
+          },
+          "first_ms": {
+            "description": "When the host was first seen in this minute, in Unix epoch milliseconds",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The host name, or the address when the program used one",
+            "examples": [
+              "api.github.com"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "connections",
+          "blocked",
+          "first_ms"
+        ],
+        "type": "object"
+      },
+      "ActivityItem": {
+        "properties": {
+          "at_ms": {
+            "description": "The end of the minute, in Unix epoch milliseconds",
+            "type": "integer"
+          },
+          "cpu_millis": {
+            "description": "vCPU in use, in thousandths of a vCPU",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disk_mib": {
+            "description": "Disk space in use, in MiB",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "events": {
+            "description": "The wakes, sleeps and crashes of this minute, at most 10",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "description": "The hosts that the SVM tried to reach in this minute, at most 50",
+            "items": {
+              "$ref": "#/components/schemas/ActivityHost"
+            },
+            "type": "array"
+          },
+          "machine": {
+            "description": "The SVM id",
+            "type": "string"
+          },
+          "memory_mib": {
+            "description": "Memory in use inside the SVM, in MiB",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "more_events": {
+            "description": "Events of this minute beyond the 10 listed",
+            "type": "integer"
+          },
+          "more_hosts": {
+            "description": "Hosts of this minute beyond the 50 listed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "machine",
+          "at_ms",
+          "cpu_millis",
+          "memory_mib",
+          "disk_mib",
+          "hosts",
+          "events",
+          "more_hosts",
+          "more_events"
+        ],
+        "type": "object"
+      },
+      "ActivityPage": {
+        "properties": {
+          "items": {
+            "description": "The minutes that the SVM was awake, newest first",
+            "items": {
+              "$ref": "#/components/schemas/ActivityItem"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The opaque cursor of the next page, or `null` on the last page; send it back as `cursor`",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visible_from_ms": {
+            "description": "The earliest time that the plan can read",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "visible_from_ms"
+        ],
+        "type": "object"
+      },
       "AgentSession": {
         "description": "One agent session of an SVM.",
         "properties": {
@@ -18122,6 +18276,178 @@
             "label": "curl",
             "lang": "bash",
             "source": "curl -sS -X PATCH \"https://api.slashinfra.com/svms/build-1\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\" -H \"Content-Type: application/json\" \\\n  -d '{\"env\":{\"DEBUG\":\"1\"},\"egress\":{\"filtering\":true,\"allowed_domains\":[\"api.example.com\"]}}'"
+          }
+        ]
+      }
+    },
+    "/svms/{ref}/activity": {
+      "get": {
+        "description": "Returns what the SVM did, newest first, one item for each minute it was awake: vCPU, memory and disk in use, the hosts it tried to reach, and each wake, sleep and crash with its reason. Reading never wakes the SVM. After a delete the activity stays readable by the SVM id.",
+        "operationId": "svms.activity.list",
+        "parameters": [
+          {
+            "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name.",
+              "examples": [
+                "build-1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`.",
+              "examples": [
+                "default"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The earliest time, in Unix epoch milliseconds; before `visible_from_ms` answers 400 `invalid_range`",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "The earliest time, in Unix epoch milliseconds; before `visible_from_ms` answers 400 `invalid_range`",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The time to stop before, in Unix epoch milliseconds; now by default",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "The time to stop before, in Unix epoch milliseconds; now by default",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The most items to return: 1 to 500, 100 by default",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "The most items to return: 1 to 500, 100 by default",
+              "examples": [
+                "100"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            },
+            "description": "Response for status 200"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_limit`: The limit is not valid.\n`invalid_cursor`: The cursor is not valid.\n`invalid_range`: The time range is not valid."
+                }
+              }
+            },
+            "description": "`invalid_limit`: The limit is not valid.\n`invalid_cursor`: The cursor is not valid.\n`invalid_range`: The time range is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`unauthorized`: Sign in or send a valid API key."
+                }
+              }
+            },
+            "description": "`unauthorized`: Sign in or send a valid API key."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+                }
+              }
+            },
+            "description": "`forbidden`: This request is not allowed.\n`forbidden_permission`: The credential does not have this permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+                }
+              }
+            },
+            "description": "`svm_not_found`: This SVM does not exist.\n`project_not_found`: This project does not exist."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`invalid_request`: A field of the request is not valid."
+                }
+              }
+            },
+            "description": "`invalid_request`: A field of the request is not valid."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error",
+                  "description": "`internal`: Something went wrong on our side."
+                }
+              }
+            },
+            "description": "`internal`: Something went wrong on our side."
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List the activity of an SVM",
+        "tags": [
+          "SVMs"
+        ],
+        "x-codeSamples": [
+          {
+            "label": "curl",
+            "lang": "bash",
+            "source": "curl -sS \"https://api.slashinfra.com/svms/build-1/activity?limit=60\" \\\n  -H \"Authorization: Bearer $SI_API_KEY\""
           }
         ]
       }

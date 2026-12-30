@@ -578,6 +578,14 @@
       "project": null,
       "handle": false
     },
+    "svms.activity.list": {
+      "root": "vm",
+      "segments": [
+        "activity"
+      ],
+      "project": "query",
+      "handle": true
+    },
     "svms.applyProfile": {
       "root": "vm",
       "segments": [

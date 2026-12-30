@@ -4131,6 +4131,20 @@ export declare class Svm {
     signal?: AbortSignal;
   }): Promise<SvmAppliedProfile>;
   /**
+   * Return one page of what the SVM did, newest first.
+   *
+   * @example
+   * const page = await vm.activity({ limit: 60 });
+   * console.log(page.next_cursor);
+   */
+  activity(options?: {
+    from?: number;
+    to?: number;
+    limit?: number;
+    cursor?: string;
+    signal?: AbortSignal;
+  }): Promise<ActivityPage>;
+  /**
    * Wait until the SVM reaches a state, up to an optional deadline.
    *
    * `timeout` is the overall deadline in seconds; without it the wait runs
@@ -4204,6 +4218,38 @@ type SvmGetOrCreateOptions = SvmCreateOptions & {
  * await vm.update({ labels: { team: "core" } });
  */
 type SvmUpdate = Omit<components["schemas"]["SvmUpdate"], "github">;
+/**
+ * One event of a minute of activity: a wake, a sleep or a crash.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.items[0]?.events[0]?.type);
+ */
+type ActivityEvent = components["schemas"]["ActivityEvent"];
+/**
+ * One host that the SVM tried to reach in a minute.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.items[0]?.hosts[0]?.name);
+ */
+type ActivityHost = components["schemas"]["ActivityHost"];
+/**
+ * One minute of activity of an SVM.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.items[0]?.at_ms);
+ */
+type ActivityItem = components["schemas"]["ActivityItem"];
+/**
+ * One page of what an SVM did, newest first.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.next_cursor);
+ */
+type ActivityPage = components["schemas"]["ActivityPage"];
 /**
  * What applying a profile added and changed, as `<kind>:<name>`.
  *
@@ -4826,4 +4872,4 @@ export declare class WebhookSignatureError extends SlashinfraError {}
 export declare function verifyWebhook(body: string | Uint8Array, signature: string, secret: string, options?: {
   tolerance?: number;
 }): Promise<void>;
-export type { AccessRule, AccessRuleSet, AccessRules, AccessRulesSet, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionApiKeySendAs, ConnectionAttachAnswer, ConnectionAttachment, ConnectionAttachmentBody, ConnectionAttachmentFailure, ConnectionAttachmentTarget, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetachAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionRepositoryList, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };
+export type { AccessRule, AccessRuleSet, AccessRules, AccessRulesSet, ActivityEvent, ActivityHost, ActivityItem, ActivityPage, AgentEvent, AgentName, AgentRunOptions, AgentRunResult, AgentSession, AgentSessionInfo, AgentSessionList, AgentState, ArchiveInput, AuditActor, AuditActors, AuditEntry, AuditPage, BrowserConnectOptions, CommandExecOptions, CommandExecResult, CommandExecResults, CommandFailure, CommandReadFileOptions, CommandReadFileResult, CommandStartJobResult, CommandStartJobsOptions, CommandStartJobsResults, CommandStopJobResult, CommandStopJobsOptions, CommandStopJobsResults, CommandWaitJobResult, CommandWaitJobsOptions, CommandWaitJobsResults, CommandWriteFileResult, CommandWriteFilesOptions, CommandWriteFilesResults, Connection, ConnectionApiKeySendAs, ConnectionAttachAnswer, ConnectionAttachment, ConnectionAttachmentBody, ConnectionAttachmentFailure, ConnectionAttachmentTarget, ConnectionAuthorization, ConnectionCreate, ConnectionCreateAnswer, ConnectionDetachAnswer, ConnectionDetail, ConnectionFinish, ConnectionFinishAnswer, ConnectionFinishBody, ConnectionFinishPreview, ConnectionProvider, ConnectionReconnected, ConnectionRepositoryList, ConnectionTailscaleAuthorization, ConnectionUpdate, ConnectionUses, CursorPosition, DesktopClickOptions, DesktopScrollOptions, DesktopStartOptions, Exec, ExecEvent, ExecOptions, ExecResult, ExecStdin, FileEntry, FileHandle, FileWriteOptions, Grant, GrantCreate, GrantOptions, Inbox, InboxIssued, InboxSet, JobInfo, JobRunOptions, JobRunResult, JobStartOptions, JobState, JobWaitOptions, JobWaitResult, KeyWhoami, McpConnection, McpConnectionSave, McpConnectionSaveOptions, Message, MessageAttachment, MessageList, MessageReply, MessageSend, MessageSent, MessageSummary, Permission, PersonWhoami, Port, PortAccess, PortLink, PortOpenOptions, PortPresignOptions, PortShare, PortShareOptions, Preview, Profile, ProfileCreate, ProfileUpdate, Project, ProjectCreate, ProjectUpdate, RequestMethod, RequestOptions, RequestPath, RequestResult, Schedule, ScheduleCreate, ScheduleRun, ScheduleRunStarted, ScheduleUpdate, Secret, SecretCreate, SecretPreset, SecretPresetRule, SecretReplace, SecretUpdate, Service, ServiceAddOptions, ServiceState, Session, SlashinfraErrorOptions, SlashinfraOptions, Sleep, SleepSet, Snapshot, SnapshotCreate, SnapshotCreateFromSourceOptions, SnapshotCreateOptions, SnapshotCreated, SnapshotUpdate, SshKey, SshKeyCreate, SvmAppliedProfile, SvmCreate, SvmCreateOptions, SvmData, SvmDetail, SvmGetOrCreateOptions, SvmListOptions, SvmUpdate, SvmWhoami, TelegramConnect, TelegramConnected, TelegramPairCode, TelegramStatus, TelegramUsersSet, TerminalCreateOptions, TerminalInfo, TerminalState, TerminalStream, TerminalWaitOptions, Toolset, ToolsetList, UploadCreate, UploadCreated, Usage, WatchEvent, Whoami };

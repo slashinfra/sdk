@@ -466,7 +466,7 @@ export interface paths {
     get: operations["mcpConnections.list"];
     /**
      * Save an MCP connection
-     * @description Creates or updates the signed-in person’s connection to a stored OAuth client discovered by CIMD, with read or full access and its project scope. The client must be a discovered CIMD client, else 404 `mcp_connection_not_found`; an unknown project answers 404 `project_not_found`.
+     * @description Creates or updates the signed-in person’s connection to a stored OAuth client discovered by CIMD, with read or full access and its project scope. The client must be a discovered CIMD client, else 404 `mcp_connection_not_found`; an unknown project answers 404 `project_not_found`. Without `connections` the choice stays as it is, and a new connection gets none; an unknown id answers 404 `connection_not_found`, and ids need `connections:use`.
      */
     put: operations["mcpConnections.save"];
     post?: never;
@@ -1062,6 +1062,26 @@ export interface paths {
      * @description Changes the name, environment, domain filter, secret injections, readiness, concurrency, labels or toolsets; an omitted field keeps its stored value and a given block replaces it whole. Domain, injection, readiness and concurrency changes apply at once to a running SVM and at its next wake otherwise, toolsets at its next boot (`applies_at`), and `memory_mib`, `region`, the profile, the image and the snapshot are fixed at creation.
      */
     patch: operations["svms.update"];
+    trace?: never;
+  };
+  "/svms/{ref}/activity": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the activity of an SVM
+     * @description Returns what the SVM did, newest first, one item for each minute it was awake: vCPU, memory and disk in use, the hosts it tried to reach, and each wake, sleep and crash with its reason. Reading never wakes the SVM. After a delete the activity stays readable by the SVM id.
+     */
+    get: operations["svms.activity.list"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/svms/{ref}/apply-profile": {
@@ -1873,6 +1893,61 @@ export interface components {
     AccessRulesSet: {
       /** @description The rules that replace the stored list whole, at most 64. */
       rules: components["schemas"]["AccessRuleSet"][];
+    };
+    ActivityEvent: {
+      /** @description When it happened, in Unix epoch milliseconds */
+      at_ms: number;
+      /**
+       * @description Why it woke or slept, such as `terminal` or `idle`; a crash has none
+       * @example idle
+       */
+      reason?: string;
+      /**
+       * @description What happened to the SVM
+       * @enum {string}
+       */
+      type: "wake" | "sleep" | "crash";
+    };
+    ActivityHost: {
+      /** @description Connections and lookups that the egress rules refused */
+      blocked: number;
+      /** @description Connections opened in this minute; 0 means the name was only looked up */
+      connections: number;
+      /** @description When the host was first seen in this minute, in Unix epoch milliseconds */
+      first_ms: number;
+      /**
+       * @description The host name, or the address when the program used one
+       * @example api.github.com
+       */
+      name: string;
+    };
+    ActivityItem: {
+      /** @description The end of the minute, in Unix epoch milliseconds */
+      at_ms: number;
+      /** @description vCPU in use, in thousandths of a vCPU */
+      cpu_millis: number | null;
+      /** @description Disk space in use, in MiB */
+      disk_mib: number | null;
+      /** @description The wakes, sleeps and crashes of this minute, at most 10 */
+      events: components["schemas"]["ActivityEvent"][];
+      /** @description The hosts that the SVM tried to reach in this minute, at most 50 */
+      hosts: components["schemas"]["ActivityHost"][];
+      /** @description The SVM id */
+      machine: string;
+      /** @description Memory in use inside the SVM, in MiB */
+      memory_mib: number | null;
+      /** @description Events of this minute beyond the 10 listed */
+      more_events: number;
+      /** @description Hosts of this minute beyond the 50 listed */
+      more_hosts: number;
+    };
+    ActivityPage: {
+      /** @description The minutes that the SVM was awake, newest first */
+      items: components["schemas"]["ActivityItem"][];
+      /** @description The opaque cursor of the next page, or `null` on the last page; send it back as `cursor` */
+      next_cursor: string | null;
+      /** @description The earliest time that the plan can read */
+      visible_from_ms: number;
     };
     /** @description One agent session of an SVM. */
     AgentSession: {
@@ -3714,6 +3789,13 @@ export interface components {
        * @example Claude Code
        */
       client_name: string;
+      /**
+       * @description The connections whose tools the client gets, by id, or `*` for every connection in its projects. `null` means none. With `read` access only read only tools are passed on.
+       * @example [
+       *       "conn_6f1c0f0e8a"
+       *     ]
+       */
+      connections: "*" | string[] | null;
       /** @description When the connection was created, in milliseconds since the Unix epoch. */
       created_ms: number;
       /**
@@ -3732,6 +3814,13 @@ export interface components {
       access: "read" | "full";
       /** @description The client id URL of a stored client discovered by CIMD. */
       client_id: string;
+      /**
+       * @description The connections whose tools the client gets, by id, or `*` for every connection in its projects. `null` means none. With `read` access only read only tools are passed on.
+       * @example [
+       *       "conn_6f1c0f0e8a"
+       *     ]
+       */
+      connections?: "*" | string[] | null;
       /** @description The project ids that the connection may name, or `*` for the whole organization. */
       projects: components["schemas"]["ProjectScope"];
     };
@@ -3917,9 +4006,14 @@ export interface components {
        * @example 1767225600000
        */
       created_ms: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
+      /** @description The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`. */
       egress: {
         allowed_domains: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.
+         * @example false
+         */
+        blocked: boolean;
         /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
         connection_hosts?: {
           /**
@@ -3988,6 +4082,19 @@ export interface components {
        * @example proj_6f1c0f0e8a
        */
       project: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /**
        * @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready.
        * @example {
@@ -4096,9 +4203,14 @@ export interface components {
        * @example true
        */
       default?: boolean;
-      /** @description The optional domain filter of a workload; filtering is off by default. */
+      /** @description The optional outbound access of a workload; it is open by default. */
       egress?: {
         allowed_domains?: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.
+         * @example false
+         */
+        blocked?: boolean;
         /**
          * @description Whether domain filtering is on; it is off by default.
          * @example true
@@ -4154,6 +4266,19 @@ export interface components {
        * @example staging
        */
       project?: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets?: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /** @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready. */
       readiness?: {
         /**
@@ -4241,9 +4366,14 @@ export interface components {
       concurrency?: number;
       /** @description Replaces the connections attached to the profile whole. */
       connections?: components["schemas"]["ConnectionAttachment"][];
-      /** @description The optional domain filter of a workload; filtering is off by default. */
+      /** @description The optional outbound access of a workload; it is open by default. */
       egress?: {
         allowed_domains?: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.
+         * @example false
+         */
+        blocked?: boolean;
         /**
          * @description Whether domain filtering is on; it is off by default.
          * @example true
@@ -4289,6 +4419,19 @@ export interface components {
        * @example production
        */
       name?: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets?: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /** @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready. */
       readiness?: {
         /**
@@ -4741,6 +4884,43 @@ export interface components {
        * @example sec_6f1c0f0e8a
        */
       id: string;
+      /** @description How the latest SVM or profile with the secret uses it, or `null` when none does; only `GET /secrets` answers it. */
+      last_use?: {
+        domains: string[];
+        /**
+         * @description The variable that holds the value, or `null`.
+         * @example OPENAI_API_KEY
+         */
+        env: string | null;
+        rules: {
+          /**
+           * @description The exact HTTPS destination hostname.
+           * @example api.openai.com
+           */
+          domain: string;
+          /**
+           * @description The lowercased request header to replace.
+           * @example authorization
+           */
+          header?: string;
+          /**
+           * @description The request-target token to replace; a rule has a header or a placeholder.
+           * @example __TELEGRAM_BOT_TOKEN__
+           */
+          placeholder?: string;
+          /**
+           * @description `raw`, or `basic_x_access_token` for the Basic credential that git uses.
+           * @example raw
+           * @enum {string}
+           */
+          value_format: "raw" | "basic_x_access_token";
+          /**
+           * @description The text before a raw value; empty when there is none.
+           * @example Bearer
+           */
+          value_prefix: string;
+        }[];
+      } | null;
       /**
        * @description The name of the secret, unique in its project.
        * @example openai
@@ -4770,7 +4950,7 @@ export interface components {
        */
       description?: string | null;
       /**
-       * @description The name of the secret, unique in its project: `^[a-z][a-z0-9-]{0,31}$`; an existing name answers 409 `name_taken`.
+       * @description The name of the secret, unique in its project: `^[A-Za-z][A-Za-z0-9._-]{0,63}$`, never a secret id; an existing name answers 409 `name_taken`.
        * @example openai
        */
       name: string;
@@ -5278,9 +5458,14 @@ export interface components {
        * @example 51200
        */
       disk_mib: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
+      /** @description The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`. */
       egress: {
         allowed_domains: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.
+         * @example false
+         */
+        blocked: boolean;
         /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
         connection_hosts?: {
           /**
@@ -5417,6 +5602,19 @@ export interface components {
        * @example proj_6f1c0f0e8a
        */
       project: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /**
        * @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready.
        * @example {
@@ -5561,9 +5759,14 @@ export interface components {
       concurrency?: number;
       /** @description The connections attached to the new SVM; a create that names one needs `connections:use` unless its profile names it. A plain string or `{ connection }` is one attachment, and the list adds up with the profile's connections. */
       connections?: components["schemas"]["ConnectionAttachment"][];
-      /** @description The optional domain filter of a workload; filtering is off by default. */
+      /** @description The optional outbound access of a workload; it is open by default. */
       egress?: {
         allowed_domains?: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.
+         * @example false
+         */
+        blocked?: boolean;
         /**
          * @description Whether domain filtering is on; it is off by default.
          * @example true
@@ -5635,6 +5838,19 @@ export interface components {
        * @example staging
        */
       project?: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets?: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /** @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready. */
       readiness?: {
         /**
@@ -5838,9 +6054,14 @@ export interface components {
        * @example 51200
        */
       disk_mib: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
+      /** @description The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`. */
       egress: {
         allowed_domains: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.
+         * @example false
+         */
+        blocked: boolean;
         /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
         connection_hosts?: {
           /**
@@ -6063,6 +6284,19 @@ export interface components {
        * @example proj_6f1c0f0e8a
        */
       project: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /**
        * @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready.
        * @example {
@@ -6206,9 +6440,14 @@ export interface components {
       concurrency?: number;
       /** @description The connections attached to the SVM, replacing the list whole; adding one needs `connections:use`, and removing one never does. A plain string or `{ connection }` is one attachment. */
       connections?: components["schemas"]["ConnectionAttachment"][];
-      /** @description The optional domain filter of a workload; filtering is off by default. */
+      /** @description The optional outbound access of a workload; it is open by default. */
       egress?: {
         allowed_domains?: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable, and `filtering` and `allowed_domains` wait until it is off. False for something new; an update that leaves it out keeps the stored value.
+         * @example false
+         */
+        blocked?: boolean;
         /**
          * @description Whether domain filtering is on; it is off by default.
          * @example true
@@ -6239,6 +6478,19 @@ export interface components {
        * @example build-2
        */
       name?: string | null;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets?: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /** @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready. */
       readiness?: {
         /**
@@ -6349,9 +6601,14 @@ export interface components {
        * @example 51200
        */
       disk_mib: number;
-      /** @description The domain filter of a workload; with filtering on, it permits only the listed destinations plus the hosts of attached connections. */
+      /** @description The outbound access of a workload; with filtering on, it permits only the listed destinations, the platform API and its sign-in server, and the hosts of attached connections and of `secret_injections`. */
       egress: {
         allowed_domains: string[];
+        /**
+         * @description Whether outbound access is blocked: only the platform API and its sign-in server stay reachable.
+         * @example false
+         */
+        blocked: boolean;
         /** @description The hosts of attached connections that control allows while they are attached; never part of `allowed_domains` and empty or absent for a workload without connections. */
         connection_hosts?: {
           /**
@@ -6488,6 +6745,19 @@ export interface components {
        * @example proj_6f1c0f0e8a
        */
       project: string;
+      /** @description The secrets that become variables of the SVM, replaced whole; a variable name that `env` or another entry holds answers 400 `invalid_env`. */
+      readable_secrets: {
+        /**
+         * @description The variable that holds the value.
+         * @example OPENAI_API_KEY
+         */
+        env: string;
+        /**
+         * @description The id of a secret of the project.
+         * @example sec_6f1c0f0e8a
+         */
+        secret_id: string;
+      }[];
       /**
        * @description The readiness of a declared service port: a request that waits on a wake is released when the port is ready.
        * @example {
@@ -8862,6 +9132,7 @@ export interface operations {
       /**
        * @description `mcp_connection_not_found`: There is no such MCP connection.
        *     `project_not_found`: This project does not exist.
+       *     `connection_not_found`: This connection does not exist.
        */
       404: {
         headers: {
@@ -11898,6 +12169,104 @@ export interface operations {
       };
       /** @description `invalid_toolset`: The toolset is not valid. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  "svms.activity.list": {
+    parameters: {
+      query?: {
+        /** @description The project id or name, `default` when omitted; an unknown project answers 404 `project_not_found`. */
+        project?: string;
+        /** @description The earliest time, in Unix epoch milliseconds; before `visible_from_ms` answers 400 `invalid_range` */
+        from?: string;
+        /** @description The time to stop before, in Unix epoch milliseconds; now by default */
+        to?: string;
+        /** @description The most items to return: 1 to 500, 100 by default */
+        limit?: string;
+        /** @description The `next_cursor` of the previous page */
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The SVM id, or its name in the organization of the key: ten symbols of `0123456789abcdefghjkmnpqrstvwxyz` is an id, any other reference is a name. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Response for status 200 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActivityPage"];
+        };
+      };
+      /**
+       * @description `invalid_limit`: The limit is not valid.
+       *     `invalid_cursor`: The cursor is not valid.
+       *     `invalid_range`: The time range is not valid.
+       */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `unauthorized`: Sign in or send a valid API key. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `forbidden`: This request is not allowed.
+       *     `forbidden_permission`: The credential does not have this permission.
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /**
+       * @description `svm_not_found`: This SVM does not exist.
+       *     `project_not_found`: This project does not exist.
+       */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `invalid_request`: A field of the request is not valid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description `internal`: Something went wrong on our side. */
+      500: {
         headers: {
           [name: string]: unknown;
         };

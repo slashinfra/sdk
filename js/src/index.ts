@@ -105,6 +105,10 @@ export {
 export { WebhookSignatureError, verifyWebhook } from "./webhooks.js";
 export { Svm } from "./svm/index.js";
 export type {
+  ActivityEvent,
+  ActivityHost,
+  ActivityItem,
+  ActivityPage,
   SvmCreate,
   SvmCreateOptions,
   SvmData,

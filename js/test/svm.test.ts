@@ -297,6 +297,50 @@ it("runs the svm scenarios", async () => {
     expect(new URL(requests[0]?.url ?? "").searchParams.get("timeout_s")).toBe("1");
     expect(new URL(requests[1]?.url ?? "").pathname).toBe("/svms/6f1c0f0e8a");
   });
+  await step("lists the activity of the SVM with filters", async () => {
+    const activityPage = {
+      items: [
+        {
+          machine: "6f1c0f0e8a",
+          at_ms: 1767225600000,
+          cpu_millis: 420,
+          memory_mib: 1229,
+          disk_mib: 3482,
+          hosts: [
+            {
+              name: "api.github.com",
+              connections: 12,
+              blocked: 3,
+              first_ms: 1767225600000,
+            },
+          ],
+          events: [{ type: "wake", reason: "create", at_ms: 1767225600000 }],
+          more_hosts: 0,
+          more_events: 0,
+        },
+      ],
+      next_cursor: "next-page",
+      visible_from_ms: 1767225600000,
+    };
+    const { vm, requests } = await createVm(() => json(activityPage));
+
+    const result = await vm.activity({
+      from: 1767225600000,
+      to: 1767229200000,
+      limit: 500,
+      cursor: "previous-page",
+    });
+
+    expect(result).toEqual(activityPage);
+    expect(requests[0]?.method).toBe("GET");
+    const url = new URL(requests[0]?.url ?? "");
+    expect(url.pathname).toBe("/svms/6f1c0f0e8a/activity");
+    expect(url.searchParams.get("project")).toBe("proj_6f1c0f0e8a");
+    expect(url.searchParams.get("from")).toBe("1767225600000");
+    expect(url.searchParams.get("to")).toBe("1767229200000");
+    expect(url.searchParams.get("limit")).toBe("500");
+    expect(url.searchParams.get("cursor")).toBe("previous-page");
+  });
   await step("attaches and detaches connections through the handle", async () => {
     const { vm, requests } = await createVm(() =>
       json({

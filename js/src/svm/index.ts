@@ -4,7 +4,7 @@ import type { ArchiveInput } from "../api/snapshots.js";
 import type { Exec } from "./types.js";
 import { Agents } from "./agents.js";
 import { ConnectionFailedError, NotFoundError, SlashinfraError } from "../errors.js";
-import { type HttpClient, type ApiRequestOptions, type HttpMethod } from "../http.js";
+import { type HttpClient, type ApiRequestOptions, type HttpMethod, type Query } from "../http.js";
 import { Files } from "./files.js";
 import { Jobs } from "./jobs.js";
 import { Grants } from "./grants.js";
@@ -17,6 +17,7 @@ import { SvmSnapshots } from "./snapshots.js";
 import { Browser, Desktop } from "./desktop.js";
 import { Terminals, type TerminalStream } from "./terminals.js";
 import { type ApiCalls } from "./shared.js";
+import { withSignal } from "../api/shared.js";
 import { SvmConnections } from "./connections.js";
 
 type ForkSvm = (
@@ -288,6 +289,39 @@ export class Svm {
       `/svms/${encodeURIComponent(this.id)}/apply-profile`,
       { body: { profile }, ...options },
     );
+  }
+
+  /**
+   * Return one page of what the SVM did, newest first.
+   *
+   * @example
+   * const page = await vm.activity({ limit: 60 });
+   * console.log(page.next_cursor);
+   */
+  activity(options?: {
+    from?: number;
+    to?: number;
+    limit?: number;
+    cursor?: string;
+    signal?: AbortSignal;
+  }): Promise<ActivityPage> {
+    const query: Query = {};
+    if (options?.from !== undefined) {
+      query.from = options.from;
+    }
+    if (options?.to !== undefined) {
+      query.to = options.to;
+    }
+    if (options?.limit !== undefined) {
+      query.limit = options.limit;
+    }
+    if (options?.cursor !== undefined) {
+      query.cursor = options.cursor;
+    }
+    return this.#call<ActivityPage>("GET", `/svms/${encodeURIComponent(this.id)}/activity`, {
+      query,
+      ...withSignal(options?.signal),
+    });
   }
 
   /**
@@ -632,6 +666,42 @@ export type SvmGetOrCreateOptions = SvmCreateOptions & { name: string };
  * await vm.update({ labels: { team: "core" } });
  */
 export type SvmUpdate = Omit<components["schemas"]["SvmUpdate"], "github">;
+
+/**
+ * One event of a minute of activity: a wake, a sleep or a crash.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.items[0]?.events[0]?.type);
+ */
+export type ActivityEvent = components["schemas"]["ActivityEvent"];
+
+/**
+ * One host that the SVM tried to reach in a minute.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.items[0]?.hosts[0]?.name);
+ */
+export type ActivityHost = components["schemas"]["ActivityHost"];
+
+/**
+ * One minute of activity of an SVM.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.items[0]?.at_ms);
+ */
+export type ActivityItem = components["schemas"]["ActivityItem"];
+
+/**
+ * One page of what an SVM did, newest first.
+ *
+ * @example
+ * const page = await vm.activity({ limit: 60 });
+ * console.log(page.next_cursor);
+ */
+export type ActivityPage = components["schemas"]["ActivityPage"];
 
 /**
  * What applying a profile added and changed, as `<kind>:<name>`.
