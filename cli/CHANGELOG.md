@@ -1,5 +1,17 @@
 # CLI changelog
 
+## [0.16.0](https://github.com/slashinfra/sdk/compare/cli-v0.15.0...cli-v0.16.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* snapshots and connections no longer list what uses them
+
+### Features
+
+* **cli:** show the activity of an SVM ([bda7b2a](https://github.com/slashinfra/sdk/commit/bda7b2abf145a11da0a717a4330a2b25635ddf43))
+* snapshots and connections no longer list what uses them ([82dceb0](https://github.com/slashinfra/sdk/commit/82dceb0a7f5b7eb33b863499b9b11cb40cef5c5e))
+
 ## [0.15.0](https://github.com/slashinfra/sdk/compare/cli-v0.14.0...cli-v0.15.0) (2026-12-29)
 
 
