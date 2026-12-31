@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.10.0](https://github.com/slashinfra/sdk/compare/js-v0.9.0...js-v0.10.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* snapshots and connections no longer list what uses them
+
+### Features
+
+* **js:** list the activity of an SVM ([32e4fa3](https://github.com/slashinfra/sdk/commit/32e4fa3e2e6b0d08f2fb397596b98adcb8611a8e))
+* snapshots and connections no longer list what uses them ([82dceb0](https://github.com/slashinfra/sdk/commit/82dceb0a7f5b7eb33b863499b9b11cb40cef5c5e))
+
 ## [0.9.0](https://github.com/slashinfra/sdk/compare/js-v0.8.1...js-v0.9.0) (2026-12-30)
 
 
