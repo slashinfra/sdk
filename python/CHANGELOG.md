@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Releases are managed by release-please.
 
+## [0.10.0](https://github.com/slashinfra/sdk/compare/python-v0.9.0...python-v0.10.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* snapshots and connections no longer list what uses them
+
+### Features
+
+* **python:** list the activity of an SVM ([cc3dc28](https://github.com/slashinfra/sdk/commit/cc3dc28474a12622395ca6ad0b9313e64f770c21))
+* snapshots and connections no longer list what uses them ([82dceb0](https://github.com/slashinfra/sdk/commit/82dceb0a7f5b7eb33b863499b9b11cb40cef5c5e))
+
 ## [0.9.0](https://github.com/slashinfra/sdk/compare/python-v0.8.1...python-v0.9.0) (2026-12-30)
 
 
