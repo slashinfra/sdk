@@ -121,7 +121,7 @@ pub(super) fn event(
     error: Option<&str>,
     started: Instant,
 ) -> Option<Event> {
-    if !state.enabled {
+    if !state.enabled || !counts().unwrap_or(false) {
         return None;
     }
     let Ok(distinct_id) = install_id() else {
@@ -185,8 +185,20 @@ pub(super) fn platform_properties() -> Map<String, Value> {
     properties
 }
 
-/// The install id of the config, created and stored on the first event.
+/// Whether this run is use of the public service: a local or test API is not, unless a person chose where its events go.
+fn counts() -> Result<bool> {
+    Ok(environment()?.si_telemetry_url.is_some()
+        || crate::client::api_base()? == crate::client::PUBLIC_API)
+}
+
+/// The install id of the config, created and stored on the first event. SVMs and CI jobs come and go, so each kind shares one id.
 fn install_id() -> Result<String> {
+    if crate::oauth::is_svm()? {
+        return Ok("svm".into());
+    }
+    if ci() {
+        return Ok("ci".into());
+    }
     update_config(|config| {
         if !config.telemetry_id.is_empty() {
             return Ok(config.telemetry_id.clone());

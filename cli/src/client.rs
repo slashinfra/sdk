@@ -34,6 +34,9 @@ pub(super) struct Connection {
     pub(super) named_svm: Option<String>,
 }
 
+/// The public API, which every install uses unless a person chose another one.
+pub(super) const PUBLIC_API: &str = "https://api.slashinfra.com";
+
 /// The API origin of the process: `SI_API_URL`, then the saved `api_url`, then production.
 pub(super) fn api_base_from(config: &Config, environment: &Environment) -> String {
     environment
@@ -41,7 +44,7 @@ pub(super) fn api_base_from(config: &Config, environment: &Environment) -> Strin
         .clone()
         .unwrap_or_else(|| {
             if config.api_url.is_empty() {
-                "https://api.slashinfra.com".into()
+                PUBLIC_API.into()
             } else {
                 config.api_url.clone()
             }

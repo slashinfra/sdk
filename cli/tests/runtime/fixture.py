@@ -458,7 +458,7 @@ class RuntimeFixture(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         origin = 'http://127.0.0.1:' + str(self.server.server_port)
-        self.environment = {**os.environ, 'SI_CONFIG_DIR': self.home.name, 'SI_API_KEY': 'si_key_abcdefghijklmnopqrst.fixture-secret', 'SI_API_URL': origin, 'SI_TEST_SVM_ORIGIN': origin, 'SI_TEST_DOWNLOAD_ORIGIN': 'http://127.0.0.1:1', 'SI_TELEMETRY': '0', 'NO_COLOR': '1'}
+        self.environment = {**os.environ, 'SI_CONFIG_DIR': self.home.name, 'SI_API_KEY': 'si_key_abcdefghijklmnopqrst.fixture-secret', 'SI_API_URL': origin, 'SI_TEST_SVM_ORIGIN': origin, 'SI_TEST_DOWNLOAD_ORIGIN': 'http://127.0.0.1:1', 'SI_TELEMETRY': '0', 'SI_TEST_SVM_IDENTITY_PATH': '/nonexistent/si-identity', 'NO_COLOR': '1'}
         # A fresh cache keeps the update notice out of these commands and keeps the background refresh off the network.
         (pathlib.Path(self.home.name)/'latest.json').write_text(json.dumps({'checked_at': int(time.time()), 'version': VERSION}))
         # The developer's environment and SSH session must not change the paths or the output that a test asserts.

@@ -880,6 +880,11 @@ pub(super) fn inside_svm(api_base: &str) -> Result<bool> {
     Ok(credential_source_for(api_base)?.is_some_and(|(_, workload)| workload))
 }
 
+/// Whether this computer is an SVM, whatever credential the process uses.
+pub(super) fn is_svm() -> Result<bool> {
+    Ok(identity_program_path()?.exists())
+}
+
 fn credential_source_for(api_base: &str) -> Result<Option<(String, bool)>> {
     let environment = environment()?;
     if let Some(key) = environment
@@ -895,8 +900,7 @@ fn credential_source_for(api_base: &str) -> Result<Option<(String, bool)>> {
     {
         return Ok(Some((format!("login:{login_id}"), false)));
     }
-    let identity_path = identity_program_path()?;
-    if identity_path.exists() {
+    if is_svm()? {
         return Ok(Some((workload_credential(api_base)?, true)));
     }
     Ok(None)

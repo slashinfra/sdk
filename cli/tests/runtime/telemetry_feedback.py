@@ -77,3 +77,20 @@ class TelemetryFeedbackMixin:
                 for value in variables.values():
                     if value:
                         self.assertNotIn(value.encode(), raw)
+
+        # SVMs and CI jobs come and go: each kind is one install, and no id is stored.
+        config = pathlib.Path(self.home.name)/'config.json'
+        identity = pathlib.Path(self.home.name)/'si-identity'
+        identity.write_text('')
+        for variables, expected in [({'SI_TEST_SVM_IDENTITY_PATH': str(identity)}, 'svm'), ({'CI': 'true'}, 'ci')]:
+            with self.subTest(install=expected):
+                config.write_text(json.dumps({'api_url': self.environment['SI_API_URL']}))
+                payload, raw = command_event(variables)
+                self.assertEqual(payload['properties']['distinct_id'], expected)
+                self.assertNotIn('telemetry_id', json.loads(config.read_text()))
+
+        # Another API than the public one is not use of the service. The proxy keeps a wrong send on this computer.
+        proxy = self.environment.pop('SI_TELEMETRY_URL')
+        config.write_text(json.dumps({'api_url': self.environment['SI_API_URL']}))
+        self.run_cli('schema', environment={'HTTPS_PROXY': proxy})
+        self.assertNotIn('telemetry_id', json.loads(config.read_text()))
