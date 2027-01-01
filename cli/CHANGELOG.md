@@ -1,5 +1,12 @@
 # CLI changelog
 
+## [0.16.1](https://github.com/slashinfra/sdk/compare/cli-v0.16.0...cli-v0.16.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **cli:** count SVMs and CI jobs as one install each in usage data ([022d2d1](https://github.com/slashinfra/sdk/commit/022d2d1d5740c8c7429f954b4decdd08b80ea916))
+
 ## [0.16.0](https://github.com/slashinfra/sdk/compare/cli-v0.15.0...cli-v0.16.0) (2026-12-31)
 
 
